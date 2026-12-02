@@ -1,5 +1,5 @@
 import type { AgentRef, PluginSidebarViewProps } from "@getpaseo/plugin/client";
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Platform, View, type ScrollView } from "react-native";
 import type { RelationshipFamily } from "./relationship-model";
 
@@ -56,7 +56,36 @@ const LANE_GAP = 6;
 const EPSILON = 0.5;
 const SCROLL_MARGIN = 8;
 const CROSSING_HALO_PAD = 2;
+const MAX_LANE_CACHE_ENTRIES = 32;
 const EMPTY_LAYOUT: RailLayout = { rails: [], laneCount: 0 };
+
+/**
+ * Bounded module-level cache remembering the last measured `laneCount` per layout/family key so
+ * unmounting and remounting (e.g. returning from Settings on iOS native) preserves the gutter width
+ * on frame 1 without flashing back to 0.
+ */
+const laneCountCache = new Map<string, number>();
+
+function rememberLaneCount(key: string, laneCount: number) {
+  if (laneCountCache.has(key)) laneCountCache.delete(key);
+  laneCountCache.set(key, laneCount);
+  if (laneCountCache.size > MAX_LANE_CACHE_ENTRIES) {
+    const oldest = laneCountCache.keys().next().value;
+    if (oldest !== undefined) laneCountCache.delete(oldest);
+  }
+}
+
+/** Reset cached lane counts (intended for isolated unit tests). */
+export function clearLaneCountCache() {
+  laneCountCache.clear();
+}
+
+function buildCacheKey(families: readonly RelationshipFamily[], layoutKey?: string): string {
+  const familySig = families
+    .map((family) => `${family.parent.key}:${family.children.map((child) => child.key).join(",")}`)
+    .join(";");
+  return `${layoutKey ?? ""}|${familySig}`;
+}
 
 /**
  * Mid-tone family palette readable on both light and dark sidebars, intentionally avoiding
@@ -122,6 +151,25 @@ function measureInWindowOf(node: MeasurableNode): Promise<{ y: number; height: n
   });
 }
 
+function supportsSyncRect(
+  node: MeasurableNode | null | undefined,
+): node is MeasurableNode & { getBoundingClientRect: () => { top: number; height: number } } {
+  return typeof node?.getBoundingClientRect === "function";
+}
+
+function measureRelativeSync(node: MeasurableNode, container: MeasurableNode): Anchor | null {
+  if (!supportsSyncRect(node) || !supportsSyncRect(container)) return null;
+  try {
+    const childRect = node.getBoundingClientRect();
+    const hostRect = container.getBoundingClientRect();
+    if (!childRect || !hostRect || childRect.height <= 0) return null;
+    const top = childRect.top - hostRect.top;
+    return { center: top + childRect.height / 2, top, bottom: top + childRect.height };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Measure a row anchor relative to the scroll content container. Prefers `measureLayout`, then
  * falls back to `measureInWindow` deltas (native & web) and DOM rects (web) so measurement stays
@@ -153,16 +201,7 @@ async function measureRelative(node: MeasurableNode, container: MeasurableNode):
     }
   }
 
-  if (typeof node.getBoundingClientRect === "function" && typeof container.getBoundingClientRect === "function") {
-    const childRect = node.getBoundingClientRect();
-    const hostRect = container.getBoundingClientRect();
-    if (childRect.height > 0) {
-      const top = childRect.top - hostRect.top;
-      return { center: top + childRect.height / 2, top, bottom: top + childRect.height };
-    }
-  }
-
-  return null;
+  return measureRelativeSync(node, container);
 }
 
 type Span = { top: number; bottom: number };
@@ -277,11 +316,60 @@ function minimalScrollTarget(point: Anchor, scrollY: number, viewportHeight: num
   return wasCollapsed ? Math.max(0, point.top - SCROLL_MARGIN) : null;
 }
 
+/**
+ * Build the complete rail layout from active families and their measured anchors. Shared by both
+ * synchronous DOM measurement and asynchronous native measurement so both produce identical output.
+ */
+export function buildRailLayout(
+  activeFamilies: readonly RelationshipFamily[],
+  byKey: ReadonlyMap<string, Anchor>,
+): RailLayout {
+  const candidates: {
+    parentKey: string;
+    parent: number;
+    children: readonly RailChildPoint[];
+    top: number;
+    bottom: number;
+  }[] = [];
+  for (const family of activeFamilies) {
+    const parentAnchor = byKey.get(family.parent.key);
+    if (!parentAnchor) continue;
+    const children = family.children.flatMap((child) => {
+      const point = byKey.get(child.key);
+      return point ? [{ key: child.key, y: point.center }] : [];
+    });
+    if (!children.length) continue;
+    const ys = children.map((child) => child.y);
+    candidates.push({
+      parentKey: family.parent.key,
+      parent: parentAnchor.center,
+      children,
+      top: Math.min(parentAnchor.center, ...ys),
+      bottom: Math.max(parentAnchor.center, ...ys),
+    });
+  }
+  return assignLanes(candidates);
+}
+
+export interface RelationshipRailOptions {
+  /** Key capturing fold state, layout order, and row-height appearance settings for sync re-measure and cache isolation. */
+  layoutKey?: string;
+  /** Synchronous check for whether at least one cross-workspace family has its parent and a child currently visible. */
+  hasVisibleFamily?: boolean;
+}
+
+type RailState = { layout: RailLayout; measured: boolean };
+const INITIAL_RAIL_STATE: RailState = { layout: EMPTY_LAYOUT, measured: false };
+
 export function useRelationshipRail(
   families: readonly RelationshipFamily[],
   content: RefObject<View | null>,
   scroll: RefObject<ScrollView | null>,
+  options?: RelationshipRailOptions,
 ) {
+  const layoutKey = options?.layoutKey;
+  const hasVisibleFamily = options?.hasVisibleFamily;
+  const cacheKey = buildCacheKey(families, layoutKey);
   const nodes = useRef(new Map<string, View>());
   const focusTarget = useRef<{ key: string; focus: boolean; wasCollapsed: boolean; id: number } | null>(null);
   const frame = useRef<FrameHandle | null>(null);
@@ -292,9 +380,13 @@ export function useRelationshipRail(
   const viewportHeightRef = useRef(0);
   const familiesRef = useRef<readonly RelationshipFamily[]>(families);
   familiesRef.current = families;
+  const cacheKeyRef = useRef(cacheKey);
+  cacheKeyRef.current = cacheKey;
+  const hasVisibleFamilyRef = useRef<boolean | undefined>(hasVisibleFamily);
+  hasVisibleFamilyRef.current = hasVisibleFamily;
   const trackedKeysRef = useRef<Set<string>>(new Set());
-  const layoutRef = useRef<RailLayout>(EMPTY_LAYOUT);
-  const [layout, setLayout] = useState<RailLayout>(EMPTY_LAYOUT);
+  const stateRef = useRef<RailState>(INITIAL_RAIL_STATE);
+  const [state, setState] = useState<RailState>(INITIAL_RAIL_STATE);
 
   const tracked = new Set<string>();
   for (const family of families) {
@@ -303,10 +395,30 @@ export function useRelationshipRail(
   }
   trackedKeysRef.current = tracked;
 
-  const updateLayout = useCallback((next: RailLayout) => {
-    if (sameLayout(layoutRef.current, next)) return;
-    layoutRef.current = next;
-    setLayout(next);
+  const cachedLaneCount = families.length ? laneCountCache.get(cacheKey) : undefined;
+  const effectiveLaneCount = !families.length
+    ? 0
+    : state.measured
+      ? state.layout.laneCount
+      : cachedLaneCount !== undefined
+        ? cachedLaneCount
+        : options?.hasVisibleFamily
+          ? 1
+          : 0;
+  const effectiveLaneCountRef = useRef(effectiveLaneCount);
+  effectiveLaneCountRef.current = effectiveLaneCount;
+
+  const commitLayout = useCallback((next: RailLayout, measuredCacheKey: string, hasFamilies: boolean) => {
+    if (hasFamilies) {
+      rememberLaneCount(measuredCacheKey, next.laneCount);
+    }
+    const prev = stateRef.current;
+    if (sameLayout(prev.layout, next)) {
+      if (prev.measured || effectiveLaneCountRef.current === next.laneCount) return;
+    }
+    const updated: RailState = { layout: next, measured: true };
+    stateRef.current = updated;
+    setState(updated);
   }, []);
 
   const measure = useCallback((agent: AgentRef | string): Promise<Anchor | null> => {
@@ -316,6 +428,59 @@ export function useRelationshipRail(
     if (!node || !container) return Promise.resolve(null);
     return measureRelative(node, container);
   }, [content]);
+
+  const measureSyncNow = useCallback((): boolean => {
+    if (Platform.OS !== "web") return false;
+    const container = content.current as MeasurableNode | null;
+    if (!supportsSyncRect(container)) return false;
+
+    const activeFamilies = familiesRef.current;
+    const activeCacheKey = cacheKeyRef.current;
+
+    if (!activeFamilies.length) {
+      if (!focusTarget.current) {
+        if (frame.current !== null) {
+          cancelFrame(frame.current);
+          frame.current = null;
+        }
+        request.current++;
+      }
+      commitLayout(EMPTY_LAYOUT, activeCacheKey, false);
+      return !focusTarget.current;
+    }
+
+    const keys = new Set<string>();
+    for (const family of activeFamilies) {
+      keys.add(family.parent.key);
+      for (const child of family.children) keys.add(child.key);
+    }
+
+    const registered: [string, MeasurableNode][] = [];
+    for (const key of keys) {
+      const node = nodes.current.get(key) as MeasurableNode | undefined;
+      if (!node) continue;
+      if (!supportsSyncRect(node)) return false;
+      registered.push([key, node]);
+    }
+    if (!registered.length && hasVisibleFamilyRef.current !== false) return false;
+
+    const byKey = new Map<string, Anchor>();
+    for (const [key, node] of registered) {
+      const anchor = measureRelativeSync(node, container);
+      if (anchor) byKey.set(key, anchor);
+    }
+
+    const next = buildRailLayout(activeFamilies, byKey);
+    if (!focusTarget.current) {
+      if (frame.current !== null) {
+        cancelFrame(frame.current);
+        frame.current = null;
+      }
+      request.current++;
+    }
+    commitLayout(next, activeCacheKey, true);
+    return !focusTarget.current;
+  }, [commitLayout, content]);
 
   const refresh = useCallback(() => {
     if (frame.current !== null) cancelFrame(frame.current);
@@ -339,8 +504,9 @@ export function useRelationshipRail(
         });
       }
       const activeFamilies = familiesRef.current;
+      const activeCacheKey = cacheKeyRef.current;
       if (!activeFamilies.length) {
-        updateLayout(EMPTY_LAYOUT);
+        commitLayout(EMPTY_LAYOUT, activeCacheKey, false);
         return;
       }
       // Measure every referenced row anchor once per batched frame.
@@ -357,36 +523,12 @@ export function useRelationshipRail(
           const anchor = anchors[index];
           if (anchor) byKey.set(key, anchor);
         });
-        const candidates: {
-          parentKey: string;
-          parent: number;
-          children: readonly RailChildPoint[];
-          top: number;
-          bottom: number;
-        }[] = [];
-        for (const family of activeFamilies) {
-          const parentAnchor = byKey.get(family.parent.key);
-          if (!parentAnchor) continue;
-          const children = family.children.flatMap((child) => {
-            const point = byKey.get(child.key);
-            return point ? [{ key: child.key, y: point.center }] : [];
-          });
-          if (!children.length) continue;
-          const ys = children.map((child) => child.y);
-          candidates.push({
-            parentKey: family.parent.key,
-            parent: parentAnchor.center,
-            children,
-            top: Math.min(parentAnchor.center, ...ys),
-            bottom: Math.max(parentAnchor.center, ...ys),
-          });
-        }
-        updateLayout(assignLanes(candidates));
+        commitLayout(buildRailLayout(activeFamilies, byKey), activeCacheKey, true);
       });
     });
-  }, [measure, scroll, updateLayout]);
+  }, [commitLayout, measure, scroll]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
@@ -396,16 +538,17 @@ export function useRelationshipRail(
     };
   }, []);
 
-  useEffect(() => {
-    refresh();
-  }, [families, refresh]);
+  useLayoutEffect(() => {
+    if (!measureSyncNow()) refresh();
+  }, [families, hasVisibleFamily, layoutKey, measureSyncNow, refresh]);
 
   const register = useCallback((key: string, node: View | null) => {
-    const had = nodes.current.has(key);
+    const prev = nodes.current.get(key);
+    if (prev === (node ?? undefined)) return;
     if (node) nodes.current.set(key, node);
     else nodes.current.delete(key);
     const relevant = focusTarget.current?.key === key || trackedKeysRef.current.has(key);
-    if (relevant && (node !== null || had)) refresh();
+    if (relevant && (node !== null || prev !== undefined)) refresh();
   }, [refresh]);
 
   const revealAgent = useCallback((key: string, options?: { focus?: boolean; wasCollapsed?: boolean }) => {
@@ -426,7 +569,7 @@ export function useRelationshipRail(
     viewportHeightRef.current = height;
   }, []);
 
-  const gutterExtra = layout.laneCount > 0 ? layout.laneCount * LANE_STEP : 0;
+  const gutterExtra = effectiveLaneCount > 0 ? effectiveLaneCount * LANE_STEP : 0;
 
   return {
     register,
@@ -434,9 +577,9 @@ export function useRelationshipRail(
     revealAgent,
     onScroll,
     onViewportHeight,
-    rails: families.length ? layout.rails : EMPTY_LAYOUT.rails,
-    laneCount: families.length ? layout.laneCount : 0,
-    gutterExtra: families.length ? gutterExtra : 0,
+    rails: families.length ? state.layout.rails : EMPTY_LAYOUT.rails,
+    laneCount: effectiveLaneCount,
+    gutterExtra,
   };
 }
 
