@@ -92,7 +92,7 @@ function sampleCrossProjectData() {
   };
 }
 
-test("relationship-model orders connected families before standalone agents and tracks multi-level guides", () => {
+test("relationship-model keeps the model order without a comparator and tracks multi-level guides", () => {
   const load = createLoader();
   const model = load("client/relationship-model.ts");
   const solo = ref("agent", "h1", "solo");
@@ -112,12 +112,36 @@ test("relationship-model orders connected families before standalone agents and 
   ]);
 
   const rows = plain(model.relationshipRows(rel));
-  assert.deepEqual(rows.map((r) => r.agent.id), ["root", "c1", "g1", "c2", "solo"]);
-  assert.deepEqual(rows.map((r) => r.depth), [0, 1, 2, 1, 0]);
-  assert.deepEqual(rows.map((r) => r.last), [true, false, true, true, true]);
-  assert.deepEqual(rows[2].guides, [true], "grandchild under non-last child keeps ancestor vertical guide");
+  assert.deepEqual(rows.map((r) => r.agent.id), ["solo", "root", "c1", "g1", "c2"]);
+  assert.deepEqual(rows.map((r) => r.depth), [0, 0, 1, 2, 1]);
+  assert.deepEqual(rows.map((r) => r.last), [true, true, false, true, true]);
+  assert.deepEqual(rows[3].guides, [true], "grandchild under non-last child keeps ancestor vertical guide");
   assert.equal(model.activeFamily(rel, c1.key).parent.key, root.key);
   assert.equal(model.activeFamily(rel, solo.key), null);
+});
+
+test("relationship-model sorts roots and each family's children with the same comparator", () => {
+  const load = createLoader();
+  const model = load("client/relationship-model.ts");
+  const names = { a: "À", b: "B", c: "c", d: "d", e: "e" };
+  const agent = (id) => ref("agent", "h1", id);
+  const [a, b, c, d, e] = ["a", "b", "c", "d", "e"].map(agent);
+
+  // Listed in the reverse order; c and e are subagents of a, in other workspaces.
+  const rel = model.agentRelationships([
+    { key: "w:h1:w-e", items: [e] },
+    { key: "w:h1:w-d", items: [d] },
+    { key: "w:h1:w-c", items: [c] },
+    { key: "w:h1:w-b", items: [b] },
+    { key: "w:h1:w-a", items: [a] },
+    { key: `a:${a.key}`, items: [e, c] },
+  ]);
+  const byName = (left, right) => names[left.id].localeCompare(names[right.id]);
+
+  const rows = plain(model.relationshipRows(rel, byName));
+  assert.deepEqual(rows.map((r) => r.agent.id), ["a", "c", "e", "b", "d"]);
+  assert.deepEqual(rows.map((r) => r.depth), [0, 1, 1, 0, 0]);
+  assert.deepEqual(rows.map((r) => r.last), [true, false, true, true, true]);
 });
 
 test("project view keeps workspace rows as the single entry without duplicate drawers/chips and never scrolls on click", async (t) => {
@@ -377,6 +401,29 @@ test("By relation view displays clickable tree rows with full project names, no 
   });
   assert.deepEqual(harness.openedAgents, [data.refs.aPerm]);
   assert.equal(harness.scrollCalls.length, 0, "clicking a tree row must not call scrollTo");
+});
+
+test("By relation status dots match By project: a workspace's only agent shows the workspace status", (t) => {
+  const data = sampleCrossProjectData();
+  // The agents look idle, but their workspaces carry Paseo's status (unread finish, needs input).
+  const workspaces = data.workspaces.map((item) =>
+    item.id === "ws-rep" ? { ...item, indicator: "attention" } : item.id === "ws-perm" ? { ...item, indicator: "needs_input" } : item);
+  const agents = data.agents.map((item) => ({ ...item, status: "idle", requiresAttention: false }));
+  const harness = makeHarness({
+    projects: data.projects, workspaces, agents, groups: data.groups, activeAgent: null, activeWorkspace: null,
+  });
+  const renderer = harness.mount();
+  t.after(() => harness.unmount());
+  act(() => renderer.root.findByProps({ accessibilityLabel: "按关系", accessibilityRole: "button" }).props.onPress());
+
+  const dotColor = (label) => {
+    const row = renderer.root.findByProps({ accessibilityLabel: label, accessibilityRole: "button" });
+    const dot = row.findAll((node) => node.type === "View" && node.props.style?.width === 6 && node.props.style?.height === 6);
+    return dot[0]?.props.style.backgroundColor;
+  };
+  assert.equal(dotColor("打开MOM报表"), theme.colors.statusSuccess, "unread finish is green, as in By project");
+  assert.equal(dotColor("打开MOM 权限工作台"), theme.colors.statusWarning, "needs input is orange");
+  assert.equal(dotColor("打开MOM CLI"), "transparent");
 });
 
 test("always-visible rail uses deterministic family color, promotes active/hovered family, echoes ChildBadge color, and respects collapsed folds", async (t) => {
@@ -805,4 +852,461 @@ test("bindSidebarKeys handles Arrow nav, group/project fold, P/[/], and ignores 
 
   cleanup();
   assert.equal(handler, null);
+});
+
+test("web useRelationshipRail measures synchronously before paint with zero redundant re-renders", async (t) => {
+  const load = createLoader({
+    "react-native": { Platform: { OS: "web" }, View: "View" },
+  });
+  const { useRelationshipRail, clearLaneCountCache, LANE_STEP } = load("client/relationship-rail.tsx");
+  clearLaneCountCache();
+
+  const p1 = ref("agent", "h1", "p1");
+  const c1 = ref("agent", "h1", "c1");
+  const p2 = ref("agent", "h1", "p2");
+  const c2 = ref("agent", "h1", "c2");
+  const families = [
+    { parent: p1, children: [c1] },
+    { parent: p2, children: [c2] },
+  ];
+
+  // Two overlapping families -> 2 lanes (16px) so we verify real measurement, not a 1-lane fallback.
+  const rects = {
+    container: { top: 100, height: 600 },
+    [p1.key]: { top: 120, height: 28 },
+    [c1.key]: { top: 240, height: 28 },
+    [p2.key]: { top: 160, height: 28 },
+    [c2.key]: { top: 280, height: 28 },
+  };
+
+  let renders = 0;
+  let hookApi;
+  const scrollRef = { current: { scrollTo() {} } };
+
+  function Row({ agentKey, register }) {
+    const nodeRef = React.useCallback((node) => register(agentKey, node), [agentKey, register]);
+    return React.createElement("View", { ref: nodeRef, testID: agentKey });
+  }
+
+  function Harness({ activeFamilies, layoutKey, visibleKeys, hasVisibleFamily = true }) {
+    renders += 1;
+    const contentRef = React.useRef(null);
+    hookApi = useRelationshipRail(activeFamilies, contentRef, scrollRef, { layoutKey, hasVisibleFamily });
+    return React.createElement(
+      "View",
+      { ref: contentRef, testID: "container" },
+      visibleKeys.map((key) => React.createElement(Row, { key, agentKey: key, register: hookApi.register })),
+    );
+  }
+
+  const createNodeMock = (element) => {
+    const id = element.props?.testID;
+    if (!id || !(id in rects)) return {};
+    return { getBoundingClientRect: () => rects[id] };
+  };
+
+  let renderer;
+  // Synchronous mount only — NO setTimeout or RAF flush.
+  act(() => {
+    renderer = create(
+      React.createElement(Harness, {
+        activeFamilies: families,
+        layoutKey: "open",
+        visibleKeys: [p1.key, c1.key, p2.key, c2.key],
+      }),
+      { createNodeMock },
+    );
+  });
+  t.after(() => act(() => renderer.unmount()));
+
+  assert.equal(hookApi.rails.length, 2, "web sync measurement populates rails before paint");
+  assert.equal(hookApi.laneCount, 2, "web sync measurement resolves exact overlapping lane count");
+  assert.equal(hookApi.gutterExtra, 2 * LANE_STEP, "web sync gutterExtra lands directly on 16px");
+
+  // Pending register RAF was cancelled; waiting afterwards must trigger zero redundant renders.
+  const rendersAfterMount = renders;
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  assert.equal(renders, rendersAfterMount, "no redundant post-mount render after sync web layout");
+
+  // Layout key change (folding family 2) also settles synchronously without extra renders.
+  act(() => {
+    renderer.update(
+      React.createElement(Harness, {
+        activeFamilies: families,
+        layoutKey: "folded-p2",
+        visibleKeys: [p1.key, c1.key],
+      }),
+    );
+  });
+  assert.equal(hookApi.rails.length, 1);
+  assert.equal(hookApi.laneCount, 1);
+  assert.equal(hookApi.gutterExtra, LANE_STEP);
+
+  const rendersAfterFold = renders;
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  assert.equal(renders, rendersAfterFold, "sync fold update triggers no redundant async render");
+
+  // Folding all remaining visible families clears rails and gutterExtra synchronously before paint.
+  act(() => {
+    renderer.update(
+      React.createElement(Harness, {
+        activeFamilies: families,
+        layoutKey: "folded-all",
+        visibleKeys: [],
+        hasVisibleFamily: false,
+      }),
+    );
+  });
+  assert.equal(hookApi.rails.length, 0, "folding all visible families clears rails synchronously");
+  assert.equal(hookApi.laneCount, 0, "folding all visible families clears laneCount synchronously");
+  assert.equal(hookApi.gutterExtra, 0, "folding all visible families clears gutterExtra synchronously");
+
+  const rendersAfterFoldAll = renders;
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  assert.equal(renders, rendersAfterFoldAll, "sync full-fold clear triggers no redundant async render");
+});
+
+test("native iOS remount preserves cached 2-lane gutterExtra on frame 1 before async measureLayout resolves", async (t) => {
+  const load = createLoader({
+    "react-native": { Platform: { OS: "ios" }, View: "View" },
+  });
+  const { useRelationshipRail, clearLaneCountCache, LANE_STEP } = load("client/relationship-rail.tsx");
+  clearLaneCountCache();
+
+  const p1 = ref("agent", "h1", "p1");
+  const c1 = ref("agent", "h1", "c1");
+  const p2 = ref("agent", "h1", "p2");
+  const c2 = ref("agent", "h1", "c2");
+  const families = [
+    { parent: p1, children: [c1] },
+    { parent: p2, children: [c2] },
+  ];
+  const yByKey = {
+    [p1.key]: 20,
+    [c1.key]: 160,
+    [p2.key]: 80,
+    [c2.key]: 220,
+  };
+
+  let hookApi;
+  let capturedGutters = [];
+  const scrollRef = { current: { scrollTo() {} } };
+
+  function Row({ agentKey, register }) {
+    const nodeRef = React.useCallback((node) => register(agentKey, node), [agentKey, register]);
+    return React.createElement("View", { ref: nodeRef, testID: agentKey });
+  }
+
+  function Harness({ layoutKey = "open", hasVisibleFamily = true }) {
+    const contentRef = React.useRef(null);
+    hookApi = useRelationshipRail(families, contentRef, scrollRef, { layoutKey, hasVisibleFamily });
+    capturedGutters.push(hookApi.gutterExtra);
+    return React.createElement(
+      "View",
+      { ref: contentRef, testID: "container" },
+      [p1.key, c1.key, p2.key, c2.key].map((key) =>
+        React.createElement(Row, { key, agentKey: key, register: hookApi.register }),
+      ),
+    );
+  }
+
+  // Native iOS nodes only expose measureLayout (no getBoundingClientRect).
+  const createNodeMock = (element) => {
+    const id = element.props?.testID;
+    if (id === "container") return {};
+    if (id && id in yByKey) {
+      return {
+        measureLayout: (_container, onOk) => onOk(0, yByKey[id], 260, 28),
+      };
+    }
+    return {};
+  };
+
+  // First mount: async measurement resolves 2 overlapping lanes (gutterExtra = 16).
+  let firstRenderer;
+  act(() => {
+    firstRenderer = create(React.createElement(Harness), { createNodeMock });
+  });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  assert.equal(hookApi.rails.length, 2);
+  assert.equal(hookApi.laneCount, 2);
+  assert.equal(hookApi.gutterExtra, 2 * LANE_STEP);
+
+  // Unmount (e.g. navigate to Settings).
+  act(() => firstRenderer.unmount());
+
+  // Remount (return from Settings): frame 1 immediately preserves 16px BEFORE async measureLayout runs.
+  capturedGutters = [];
+  let secondRenderer;
+  act(() => {
+    secondRenderer = create(React.createElement(Harness), { createNodeMock });
+  });
+  t.after(() => act(() => secondRenderer.unmount()));
+
+  assert.equal(capturedGutters[0], 2 * LANE_STEP, "first render on remount must keep cached 16px gutter");
+  assert.equal(hookApi.gutterExtra, 2 * LANE_STEP, "gutterExtra must not flash back to 0 before measureLayout");
+  assert.equal(hookApi.rails.length, 0, "stale rail Y coordinates are never drawn before fresh measurement");
+
+  // Once async measureLayout resolves, rails appear while gutterExtra stays steady at 16px.
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  assert.equal(hookApi.rails.length, 2);
+  assert.equal(hookApi.gutterExtra, 2 * LANE_STEP);
+  assert.ok(capturedGutters.every((g) => g === 2 * LANE_STEP), "gutterExtra stayed 16px on every frame of remount");
+});
+
+test("native cold start reserves 1 lane when visible, stays 0 when folded, isolates cache by layoutKey, and settles to 0 on fold", async (t) => {
+  const load = createLoader({
+    "react-native": { Platform: { OS: "ios" }, View: "View" },
+  });
+  const { useRelationshipRail, clearLaneCountCache, LANE_STEP } = load("client/relationship-rail.tsx");
+  clearLaneCountCache();
+
+  const p1 = ref("agent", "h1", "p1");
+  const c1 = ref("agent", "h1", "c1");
+  const families = [{ parent: p1, children: [c1] }];
+  const scrollRef = { current: { scrollTo() {} } };
+
+  let hookApi;
+
+  function Row({ agentKey, register }) {
+    const nodeRef = React.useCallback((node) => register(agentKey, node), [agentKey, register]);
+    return React.createElement("View", { ref: nodeRef, testID: agentKey });
+  }
+
+  function Harness({ layoutKey, hasVisibleFamily, visibleKeys }) {
+    const contentRef = React.useRef(null);
+    hookApi = useRelationshipRail(families, contentRef, scrollRef, { layoutKey, hasVisibleFamily });
+    return React.createElement(
+      "View",
+      { ref: contentRef, testID: "container" },
+      visibleKeys.map((key) => React.createElement(Row, { key, agentKey: key, register: hookApi.register })),
+    );
+  }
+
+  const createNodeMock = (element) => {
+    const id = element.props?.testID;
+    if (id === p1.key) return { measureLayout: (_c, onOk) => onOk(0, 20, 260, 28) };
+    if (id === c1.key) return { measureLayout: (_c, onOk) => onOk(0, 80, 260, 28) };
+    return {};
+  };
+
+  // 1) Empty cache + hasVisibleFamily: true -> frame 1 reserves LANE_STEP (8px).
+  let openRenderer;
+  act(() => {
+    openRenderer = create(
+      React.createElement(Harness, {
+        layoutKey: "open",
+        hasVisibleFamily: true,
+        visibleKeys: [p1.key, c1.key],
+      }),
+      { createNodeMock },
+    );
+  });
+  t.after(() => act(() => openRenderer.unmount()));
+  assert.equal(hookApi.gutterExtra, LANE_STEP, "cold start with visible family reserves 8px on frame 1");
+
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  assert.equal(hookApi.rails.length, 1);
+  assert.equal(hookApi.gutterExtra, LANE_STEP);
+
+  // 2) Fresh mount with different layoutKey ("folded") + hasVisibleFamily: false -> cache does NOT leak from "open".
+  let foldedRenderer;
+  act(() => {
+    foldedRenderer = create(
+      React.createElement(Harness, {
+        layoutKey: "folded",
+        hasVisibleFamily: false,
+        visibleKeys: [],
+      }),
+      { createNodeMock },
+    );
+  });
+  t.after(() => act(() => foldedRenderer.unmount()));
+  assert.equal(hookApi.gutterExtra, 0, "folded mount with empty/different layoutKey stays 0 on frame 1");
+
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  assert.equal(hookApi.gutterExtra, 0);
+  assert.equal(hookApi.rails.length, 0);
+
+  // 3) Folding in place changes layoutKey and settles back to 0 after async measurement.
+  act(() => {
+    openRenderer.update(
+      React.createElement(Harness, {
+        layoutKey: "folded-after-open",
+        hasVisibleFamily: false,
+        visibleKeys: [],
+      }),
+    );
+  });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  assert.equal(hookApi.laneCount, 0);
+  assert.equal(hookApi.gutterExtra, 0, "in-place fold settles back to 0 after measurement");
+  assert.equal(hookApi.rails.length, 0);
+
+  // 4) Cold start where hasVisibleFamily was optimistic (true) but measured rows have height 0 -> settles to 0.
+  clearLaneCountCache();
+  let zeroHeightRenderer;
+  act(() => {
+    zeroHeightRenderer = create(
+      React.createElement(Harness, {
+        layoutKey: "zero-height",
+        hasVisibleFamily: true,
+        visibleKeys: [p1.key, c1.key],
+      }),
+      {
+        createNodeMock: (element) =>
+          element.props?.testID === "container"
+            ? {}
+            : { measureLayout: (_c, onOk) => onOk(0, 20, 260, 0) },
+      },
+    );
+  });
+  t.after(() => act(() => zeroHeightRenderer.unmount()));
+  assert.equal(hookApi.gutterExtra, LANE_STEP);
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  assert.equal(hookApi.gutterExtra, 0, "optimistic cold reservation settles to 0 when measured layout is empty");
+});
+
+test("GroupsView applies accurate first-frame paddingLeft for unfolded, collapsed, and pinned workspaces", async (t) => {
+  const data = sampleCrossProjectData();
+  const contentPaddingLeft = (renderer) => {
+    const contentView = renderer.root.findByType("ScrollView").children[0];
+    return flattenStyle(contentView.props.style).paddingLeft ?? 0;
+  };
+
+  // 1) Web with sync DOM rects: unfolded family paints with paddingLeft=8 and rail immediately on frame 1 (no wait).
+  const webOpen = makeHarness({
+    platform: "web",
+    syncRect: true,
+    projects: data.projects,
+    workspaces: data.workspaces,
+    agents: data.agents,
+    groups: data.groups,
+  });
+  const webOpenRenderer = webOpen.mount();
+  t.after(() => webOpen.unmount());
+  assert.equal(contentPaddingLeft(webOpenRenderer), 8, "web unfolded sidebar gets 8px paddingLeft synchronously");
+  assert.equal(
+    webOpenRenderer.root.findAllByProps({ accessibilityElementsHidden: true, pointerEvents: "none" }).length,
+    1,
+    "web unfolded sidebar mounts RelationshipRail on frame 1",
+  );
+
+  // 2) Native iOS cold start: unfolded family reserves paddingLeft=8 immediately before async measureLayout.
+  const iosOpen = makeHarness({
+    platform: "ios",
+    projects: data.projects,
+    workspaces: data.workspaces,
+    agents: data.agents,
+    groups: data.groups,
+  });
+  const iosOpenRenderer = iosOpen.mount();
+  t.after(() => iosOpen.unmount());
+  assert.equal(contentPaddingLeft(iosOpenRenderer), 8, "iOS unfolded sidebar reserves 8px paddingLeft on frame 1");
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  assert.equal(contentPaddingLeft(iosOpenRenderer), 8);
+
+  // 3) Collapsed group hides the whole family -> paddingLeft stays 0 on frame 1 and after settle.
+  const collapsedGroup = makeHarness({
+    platform: "ios",
+    projects: data.projects,
+    workspaces: data.workspaces,
+    agents: data.agents,
+    groups: data.groups,
+    collapsed: ["g:mom"],
+  });
+  const collapsedGroupRenderer = collapsedGroup.mount();
+  t.after(() => collapsedGroup.unmount());
+  assert.equal(contentPaddingLeft(collapsedGroupRenderer), 0, "collapsed group keeps 0 paddingLeft on frame 1");
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  assert.equal(contentPaddingLeft(collapsedGroupRenderer), 0);
+
+  // 4) Collapsed parent project hides the family -> paddingLeft stays 0 on frame 1 and after settle.
+  const collapsedProject = makeHarness({
+    platform: "web",
+    syncRect: true,
+    projects: data.projects,
+    workspaces: data.workspaces,
+    agents: data.agents,
+    groups: data.groups,
+    collapsed: [`p:${data.refs.pCli.key}`],
+  });
+  const collapsedProjectRenderer = collapsedProject.mount();
+  t.after(() => collapsedProject.unmount());
+  assert.equal(contentPaddingLeft(collapsedProjectRenderer), 0, "collapsed parent project keeps 0 paddingLeft");
+
+  // 5) Pinned parent & child workspaces stay visible even when their group & projects are collapsed -> paddingLeft=8!
+  const pinnedWorkspaces = data.workspaces.map((ws) =>
+    ws.id === "ws-cli" || ws.id === "ws-rep" ? { ...ws, pinnedAt: "2026-01-01T00:00:00Z" } : ws,
+  );
+  const pinnedCollapsed = makeHarness({
+    platform: "ios",
+    projects: data.projects,
+    workspaces: pinnedWorkspaces,
+    agents: data.agents,
+    groups: data.groups,
+    collapsed: ["g:mom", `p:${data.refs.pCli.key}`, `p:${data.refs.pRep.key}`],
+  });
+  const pinnedRenderer = pinnedCollapsed.mount();
+  t.after(() => pinnedCollapsed.unmount());
+  assert.equal(
+    contentPaddingLeft(pinnedRenderer),
+    8,
+    "pinned parent & child workspaces still reserve 8px paddingLeft when their group/projects are collapsed",
+  );
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  assert.equal(contentPaddingLeft(pinnedRenderer), 8);
+  assert.equal(
+    pinnedRenderer.root.findAllByProps({ accessibilityElementsHidden: true, pointerEvents: "none" }).length,
+    1,
+    "pinned family still renders rail while its group/projects stay collapsed",
+  );
+
+  // 6) Only parent pinned while all children are inside collapsed group -> no visible child -> paddingLeft stays 0.
+  const parentOnlyPinned = data.workspaces.map((ws) =>
+    ws.id === "ws-cli" ? { ...ws, pinnedAt: "2026-01-01T00:00:00Z" } : ws,
+  );
+  const halfPinned = makeHarness({
+    platform: "ios",
+    projects: data.projects,
+    workspaces: parentOnlyPinned,
+    agents: data.agents,
+    groups: data.groups,
+    collapsed: ["g:mom"],
+  });
+  const halfPinnedRenderer = halfPinned.mount();
+  t.after(() => halfPinned.unmount());
+  assert.equal(
+    contentPaddingLeft(halfPinnedRenderer),
+    0,
+    "pinned parent with all children folded keeps 0 paddingLeft on frame 1",
+  );
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  assert.equal(contentPaddingLeft(halfPinnedRenderer), 0);
 });

@@ -254,7 +254,10 @@ function flattenStyle(style) {
 }
 
 function makeHarness({
+  platform = "web",
+  compact = false,
   locale = "zh-CN",
+  syncRect = false,
   projects = [],
   workspaces = [],
   agents = [],
@@ -368,6 +371,7 @@ function makeHarness({
   };
 
   const load = createLoader({
+    "react-native": { Platform: { OS: platform } },
     "@getpaseo/plugin/client": sdkClient,
   });
 
@@ -387,7 +391,7 @@ function makeHarness({
 
   const viewProps = {
     theme,
-    layout: { compact: false, platform: "web" },
+    layout: { compact, platform },
     active: { workspace: activeWorkspace, agent: activeAgent },
     navigation: {
       openWorkspace: (r) => openedWorkspaces.push(r),
@@ -406,7 +410,7 @@ function makeHarness({
     }
     if (element.type === "View") {
       const y = viewCounter++ * 32;
-      return {
+      const mock = {
         measureLayout: (_relative, onSuccess) => onSuccess(0, y, 280, 28),
         measureInWindow: (cb) => cb(0, y, 280, 28),
         addEventListener: (_type, fn) => keyListeners.push(fn),
@@ -416,6 +420,9 @@ function makeHarness({
         },
         querySelectorAll: () => [],
       };
+      // Web layout: rows can be measured synchronously, before paint.
+      if (syncRect) mock.getBoundingClientRect = () => ({ top: 100 + y, height: 28 });
+      return mock;
     }
     return {};
   };

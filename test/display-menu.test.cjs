@@ -116,17 +116,13 @@ test("picking the trailing choice already showing empties the slot", async (t) =
   assert.equal(saved.at(-1).rowTrailing, "timestamp");
 });
 
-test(
-  "Settings… closes the menu and opens the appearance settings",
-  { todo: "Settings… does nothing on compact layouts (#35)" },
-  async (t) => {
-    const { renderer, press, opened } = await openMenu({ compact: true });
-    t.after(() => act(() => renderer.unmount()));
-    await press("display.settings");
-    assert.deepEqual(opened, ["appearance"]);
-    assert.equal(isOpen(renderer), false);
-  },
-);
+test("Settings… closes the compact sheet and opens the appearance settings", async (t) => {
+  const { renderer, press, opened } = await openMenu({ compact: true });
+  t.after(() => act(() => renderer.unmount()));
+  await press("display.settings");
+  assert.deepEqual(opened, ["appearance"]);
+  assert.equal(isOpen(renderer), false);
+});
 
 test("Settings… closes the wide dropdown and opens the appearance settings", async (t) => {
   const { renderer, press, opened } = await openMenu({ compact: false });

@@ -142,7 +142,6 @@ test("By project honours workspaceSort: name, created, and lastPrompt", (t) => {
 
 test(
   "By relation honours workspaceSort: name, created, and lastPrompt",
-  { todo: "By relation ignores workspaceSort (#41)" },
   (t) => {
     const byName = mountFixture(t, { workspaceSort: "name" }, { byRelation: true });
     assert.deepEqual(workspaceRowTitles(byName.renderer), ["Mid task", "Zeta task", "Alpha task", "Beta task"]);
@@ -296,7 +295,6 @@ test("By project renders green statusSuccess dot for finished-unread (attention)
 
 test(
   "By relation renders green statusSuccess dot for finished-unread (attention) workspace",
-  { todo: "By relation colors the dot from agent status, not the workspace indicator (#42)" },
   (t) => {
     const byRelation = mountFixture(t, {}, { byRelation: true });
     assert.deepEqual(statusOfRow(byRelation.renderer, byRelation.harness.load, "Alpha task"), {
