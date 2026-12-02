@@ -1,386 +1,8 @@
 const assert = require("node:assert/strict");
-const { existsSync, readFileSync } = require("node:fs");
-const path = require("node:path");
 const { test } = require("node:test");
-const vm = require("node:vm");
 const React = require("react");
 const { act, create } = require("react-test-renderer");
-const ts = require("typescript");
-
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
-const ROOT = path.join(__dirname, "..");
-
-const theme = {
-  colors: {
-    surface0: "#ffffff",
-    surface1: "#f3f5f8",
-    surface2: "#e6eaf0",
-    border: "#d0d7de",
-    foreground: "#1c2128",
-    foregroundMuted: "#57606a",
-    accent: "#2563eb",
-    accentForeground: "#ffffff",
-    statusSuccess: "#1a7f37",
-    statusWarning: "#bf8700",
-    statusDanger: "#cf222e",
-  },
-};
-
-function resolveTs(fromFile, specifier) {
-  const base = path.resolve(path.dirname(fromFile), specifier);
-  for (const candidate of [base, `${base}.ts`, `${base}.tsx`]) {
-    if (existsSync(candidate)) return candidate;
-  }
-  throw new Error(`Cannot resolve ${specifier} from ${fromFile}`);
-}
-
-/**
- * Loads real plugin TypeScript modules in an isolated VM graph, substituting only
- * React Native primitives and the Paseo SDK hooks/UI.
- */
-function createLoader(overrides = {}, globals = {}) {
-  const cache = new Map();
-  const load = (relPath) => {
-    const abs = path.resolve(ROOT, relPath);
-    if (cache.has(abs)) return cache.get(abs);
-    const source = readFileSync(abs, "utf8");
-    const { outputText } = ts.transpileModule(source, {
-      compilerOptions: {
-        module: ts.ModuleKind.CommonJS,
-        target: ts.ScriptTarget.ES2020,
-        jsx: ts.JsxEmit.ReactJSX,
-      },
-    });
-    const module = { exports: {} };
-    cache.set(abs, module.exports);
-    const context = {
-      exports: module.exports,
-      module,
-      console,
-      setTimeout,
-      clearTimeout,
-      setInterval,
-      clearInterval,
-      ...globals,
-      require(name) {
-        if (name in overrides) return overrides[name];
-        if (name === "react") return React;
-        if (name === "react/jsx-runtime") return require("react/jsx-runtime");
-        if (name === "zod") return require("zod");
-        if (name.startsWith(".")) return load(resolveTs(abs, name));
-        throw new Error(`Unexpected import: ${name} (from ${relPath})`);
-      },
-    };
-    vm.runInNewContext(outputText, context);
-    cache.set(abs, module.exports);
-    return module.exports;
-  };
-  return load;
-}
-
-const ref = (kind, hostId, id) => ({ kind, hostId, id, key: `${hostId}:${id}` });
-const plain = (value) => JSON.parse(JSON.stringify(value));
-
-function textOf(node) {
-  if (node == null || typeof node === "boolean") return "";
-  if (typeof node === "string" || typeof node === "number") return String(node);
-  return (node.children ?? []).map(textOf).join("");
-}
-
-function flattenStyle(style) {
-  if (!style) return {};
-  if (Array.isArray(style)) return Object.assign({}, ...style.map(flattenStyle));
-  return style;
-}
-
-function makeHarness({
-  platform = "web",
-  compact = false,
-  locale = "zh-CN",
-  projects = [],
-  workspaces = [],
-  agents = [],
-  groups = [],
-  parents = {},
-  collapsed = [],
-  activeAgent = null,
-  activeWorkspace = null,
-  appearance = {},
-} = {}) {
-  const workspaceRefCalls = [];
-  const openedAgents = [];
-  const openedWorkspaces = [];
-  const savedLayouts = [];
-  const scrollCalls = [];
-  const keyListeners = [];
-
-  let currentCollapsed = [...collapsed];
-  let layoutRevision = 1;
-  let listener = null;
-
-  const projectMap = new Map(projects.map((p) => [p.ref.key, p]));
-  const workspaceMap = new Map(workspaces.map((w) => [w.ref.key, w]));
-  const agentMap = new Map(agents.map((a) => [a.ref.key, a]));
-
-  function queryItems(list, query = {}) {
-    let filtered = query.where ? list.filter(query.where) : [...list];
-    if (query.orderBy) {
-      if (typeof query.orderBy === "function") {
-        filtered.sort(query.orderBy);
-      } else if (Array.isArray(query.orderBy)) {
-        const [field, dir] = query.orderBy;
-        filtered.sort((a, b) => {
-          const cmp = String(a[field] ?? "").localeCompare(String(b[field] ?? ""));
-          return dir === "desc" ? -cmp : cmp;
-        });
-      } else {
-        const field = query.orderBy;
-        filtered.sort((a, b) => String(a[field] ?? "").localeCompare(String(b[field] ?? "")));
-      }
-    }
-    if (!query.groupBy) return filtered.map((item) => item.ref);
-    const grouped = new Map();
-    for (const item of filtered) {
-      const raw = query.groupBy(item);
-      const keys = Array.isArray(raw) ? raw : [raw];
-      for (const entry of keys) {
-        const key = typeof entry === "string" ? entry : entry.key;
-        if (!grouped.has(key)) grouped.set(key, []);
-        grouped.get(key).push(item.ref);
-      }
-    }
-    return [...grouped.entries()].map(([key, items]) => ({ key, title: null, color: null, items }));
-  }
-
-  const rn = {
-    Platform: { OS: platform },
-    View: "View",
-    Text: "Text",
-    Pressable: "Pressable",
-    TextInput: "TextInput",
-    Image: "Image",
-    ScrollView: "ScrollView",
-    Easing: { linear: (v) => v },
-    Animated: {
-      View: "AnimatedView",
-      Value: class {
-        constructor(v) { this.value = v; }
-        interpolate() { return "0deg"; }
-        setValue(v) { this.value = v; }
-      },
-      timing: () => ({ start() {}, stop() {} }),
-      loop: () => ({ start() {}, stop() {} }),
-    },
-    PanResponder: { create: () => ({ panHandlers: {} }) },
-  };
-
-  const sdkClient = {
-    defineTranslations: (config) => ({
-      ...config,
-      message: (key) => ({ key }),
-    }),
-    useTranslation: () => ({ locale }),
-    useSettings: (doc) => {
-      if (doc.id === "groups") {
-        return {
-          status: "ready",
-          revision: "g1",
-          values: { groups, parents },
-          saving: false,
-          saveError: null,
-          save: async () => true,
-          reset: async () => true,
-          reload: async () => {},
-        };
-      }
-      if (doc.id === "layout") {
-        return {
-          status: "ready",
-          revision: `l${layoutRevision}`,
-          values: { collapsed: currentCollapsed },
-          saving: false,
-          saveError: null,
-          save: async (next) => {
-            savedLayouts.push(next.collapsed);
-            currentCollapsed = [...next.collapsed];
-            layoutRevision += 1;
-            listener?.();
-            return true;
-          },
-          reset: async () => true,
-          reload: async () => {},
-        };
-      }
-      if (doc.id === "decorations") {
-        return {
-          status: "ready",
-          revision: "d1",
-          values: { groups: {}, projects: {}, workspaces: {} },
-          saving: false,
-          saveError: null,
-          save: async () => true,
-          reset: async () => true,
-          reload: async () => {},
-        };
-      }
-      return {
-        status: "ready",
-        revision: "a1",
-        values: doc.schema.parse(doc.id === "appearance" ? appearance : {}),
-        saving: false,
-        saveError: null,
-        save: async () => true,
-        reset: async () => true,
-        reload: async () => {},
-      };
-    },
-    useHosts: () => [
-      { serverId: "host-a", label: "MacBook", status: "online" },
-      { serverId: "host-b", label: "Linux Box", status: "online" },
-    ],
-    useProjects: (query) => queryItems(projects, query),
-    useWorkspaces: (query) => queryItems(workspaces, query),
-    useAgents: (query) => queryItems(agents, query),
-    useProject: (projectRef, selector) => {
-      const snap = projectMap.get(projectRef.key) ?? null;
-      return snap && selector ? selector(snap) : snap;
-    },
-    useWorkspace: (wsRef, selector) => {
-      workspaceRefCalls.push(wsRef);
-      const key = typeof wsRef === "string" ? wsRef : wsRef.key;
-      const snap = workspaceMap.get(key) ?? null;
-      return snap && selector ? selector(snap) : snap;
-    },
-    useAgent: (agentRef, selector) => {
-      const key = typeof agentRef === "string" ? agentRef : agentRef.key;
-      const snap = agentMap.get(key) ?? null;
-      return snap && selector ? selector(snap) : snap;
-    },
-    useRpc: () => async () => ({ serverId: "host-a", projectIds: [] }),
-    usePaseo: () => ({}),
-  };
-
-  const sdkUi = {
-    Icon: "Icon",
-    ScrollView: "ScrollView",
-    TextInput: "TextInput",
-    Modal: Object.assign(({ children }) => React.createElement("Modal", null, children), {
-      Content: ({ children }) => React.createElement("ModalContent", null, children),
-    }),
-    SettingsAction: "SettingsAction",
-    SettingsCard: "SettingsCard",
-    SettingsSection: "SettingsSection",
-    SettingsSelect: "SettingsSelect",
-    SettingsSwitch: "SettingsSwitch",
-    useToast: () => ({ show() {}, error() {} }),
-  };
-
-  const load = createLoader({
-    "react-native": rn,
-    "@getpaseo/plugin": {
-      defineSettings: (config) => config,
-      defineRpc: (config) => config,
-    },
-    "@getpaseo/plugin/client": sdkClient,
-    "@getpaseo/plugin/client/ui": sdkUi,
-    "@tanstack/react-query": {
-      useQuery: () => ({ data: undefined, isLoading: false, refetch: async () => {} }),
-      useQueryClient: () => ({ invalidateQueries: async () => {} }),
-    },
-  });
-
-  const entry = load("index.client.tsx").default;
-  let SidebarComponent = null;
-  entry({
-    openSettings() {},
-    addSettingsScreen() { return () => {}; },
-    addSidebarView(contribution) {
-      SidebarComponent = contribution.Component;
-      return () => {};
-    },
-  });
-  assert.ok(SidebarComponent, "index.client.tsx should register the sidebar view");
-
-  let viewProps = {
-    theme,
-    layout: { compact, platform },
-    active: { workspace: activeWorkspace, agent: activeAgent },
-    navigation: {
-      openWorkspace: (r) => openedWorkspaces.push(r),
-      openAgent: (r) => openedAgents.push(r),
-      openTerminal: () => {},
-      openProject: () => {},
-    },
-    dismiss: () => {},
-  };
-
-  let renderer;
-  let viewCounter = 0;
-  const createNodeMock = (element) => {
-    if (element.type === "ScrollView") {
-      return { scrollTo: (opts) => scrollCalls.push(opts) };
-    }
-    if (element.type === "View") {
-      const y = (viewCounter++) * 32;
-      return {
-        measureLayout: (_relative, onSuccess) => onSuccess(0, y, 280, 28),
-        addEventListener: (_type, fn) => keyListeners.push(fn),
-        removeEventListener: (_type, fn) => {
-          const idx = keyListeners.indexOf(fn);
-          if (idx >= 0) keyListeners.splice(idx, 1);
-        },
-        querySelectorAll: () => [],
-      };
-    }
-    return {};
-  };
-
-  const renderTree = () => React.createElement(SidebarComponent, viewProps);
-  listener = () => {
-    if (renderer) renderer.update(renderTree());
-  };
-
-  return {
-    load,
-    mount() {
-      act(() => {
-        renderer = create(renderTree(), { createNodeMock });
-      });
-      return renderer;
-    },
-    fireKeyOnAgent(agentKey, key) {
-      const row = {
-        getAttribute: (attr) => (attr === "data-pg-agent" ? agentKey : null),
-        closest: (sel) => (sel === "[data-pg-nav]" ? row : null),
-      };
-      let prevented = false;
-      for (const fn of [...keyListeners]) {
-        fn({
-          target: row,
-          key,
-          isComposing: false,
-          defaultPrevented: false,
-          altKey: false,
-          ctrlKey: false,
-          metaKey: false,
-          shiftKey: false,
-          preventDefault: () => { prevented = true; },
-          stopPropagation: () => {},
-        });
-      }
-      return prevented;
-    },
-    unmount() {
-      act(() => renderer.unmount());
-    },
-    workspaceRefCalls,
-    openedAgents,
-    openedWorkspaces,
-    savedLayouts,
-    scrollCalls,
-  };
-}
+const { createLoader, flattenStyle, makeHarness, plain, ref, textOf, theme } = require("./helpers/loader.cjs");
 
 function sampleCrossProjectData() {
   const pCli = ref("project", "host-a", "mom_cli");
@@ -470,7 +92,7 @@ function sampleCrossProjectData() {
   };
 }
 
-test("relationship-model orders connected families before standalone agents and tracks multi-level guides", () => {
+test("relationship-model keeps the model order without a comparator and tracks multi-level guides", () => {
   const load = createLoader();
   const model = load("client/relationship-model.ts");
   const solo = ref("agent", "h1", "solo");
@@ -490,12 +112,36 @@ test("relationship-model orders connected families before standalone agents and 
   ]);
 
   const rows = plain(model.relationshipRows(rel));
-  assert.deepEqual(rows.map((r) => r.agent.id), ["root", "c1", "g1", "c2", "solo"]);
-  assert.deepEqual(rows.map((r) => r.depth), [0, 1, 2, 1, 0]);
-  assert.deepEqual(rows.map((r) => r.last), [true, false, true, true, true]);
-  assert.deepEqual(rows[2].guides, [true], "grandchild under non-last child keeps ancestor vertical guide");
+  assert.deepEqual(rows.map((r) => r.agent.id), ["solo", "root", "c1", "g1", "c2"]);
+  assert.deepEqual(rows.map((r) => r.depth), [0, 0, 1, 2, 1]);
+  assert.deepEqual(rows.map((r) => r.last), [true, true, false, true, true]);
+  assert.deepEqual(rows[3].guides, [true], "grandchild under non-last child keeps ancestor vertical guide");
   assert.equal(model.activeFamily(rel, c1.key).parent.key, root.key);
   assert.equal(model.activeFamily(rel, solo.key), null);
+});
+
+test("relationship-model sorts roots and each family's children with the same comparator", () => {
+  const load = createLoader();
+  const model = load("client/relationship-model.ts");
+  const names = { a: "À", b: "B", c: "c", d: "d", e: "e" };
+  const agent = (id) => ref("agent", "h1", id);
+  const [a, b, c, d, e] = ["a", "b", "c", "d", "e"].map(agent);
+
+  // Listed in the reverse order; c and e are subagents of a, in other workspaces.
+  const rel = model.agentRelationships([
+    { key: "w:h1:w-e", items: [e] },
+    { key: "w:h1:w-d", items: [d] },
+    { key: "w:h1:w-c", items: [c] },
+    { key: "w:h1:w-b", items: [b] },
+    { key: "w:h1:w-a", items: [a] },
+    { key: `a:${a.key}`, items: [e, c] },
+  ]);
+  const byName = (left, right) => names[left.id].localeCompare(names[right.id]);
+
+  const rows = plain(model.relationshipRows(rel, byName));
+  assert.deepEqual(rows.map((r) => r.agent.id), ["a", "c", "e", "b", "d"]);
+  assert.deepEqual(rows.map((r) => r.depth), [0, 1, 1, 0, 0]);
+  assert.deepEqual(rows.map((r) => r.last), [true, false, true, true, true]);
 });
 
 test("project view keeps workspace rows as the single entry without duplicate drawers/chips and never scrolls on click", async (t) => {
@@ -790,6 +436,76 @@ test("By relation view shows workspace labels only when Labels display setting i
     hiddenRenderer.root.findByProps({ accessibilityLabel: "按关系", accessibilityRole: "button" }).props.onPress();
   });
   assert.equal(textOf(hiddenRenderer.toJSON()).includes("urgent"), false, "label chip is hidden in By relation when showLabels is false");
+});
+
+test("By relation uses branch title for single-agent workspaces when Title is Branch and falls back when branch is null", (t) => {
+  const data = sampleCrossProjectData();
+  data.workspaces[3].branch = null;
+  const wShared = ref("workspace", "host-a", "ws-shared");
+  const aShared1 = ref("agent", "host-a", "ag-shared-1");
+  const aShared2 = ref("agent", "host-a", "ag-shared-2");
+  data.workspaces.push({
+    ref: wShared, hostId: "host-a", project: data.refs.pGroups, pinnedAt: null, labels: [], background: false,
+    branch: "feat/shared", createdAt: "2026-01-05T00:00:00Z", lastPromptAt: null, parentAgent: null,
+    indicator: "done", indicatorLabel: null, id: "ws-shared", projectId: "paseo-project-groups",
+    projectDisplayName: "paseo-project-groups", name: "Shared WS", title: "Shared WS",
+    status: "done", statusEnteredAt: null, archivingAt: null, diffStat: null,
+  });
+  data.agents.push(
+    {
+      ref: aShared1, hostId: "host-a", workspace: wShared, parentAgent: null, id: "ag-shared-1", workspaceId: "ws-shared",
+      status: "idle", background: false, createdAt: "2026-01-05T00:00:00Z", title: "Shared Agent 1", requiresAttention: false,
+    },
+    {
+      ref: aShared2, hostId: "host-a", workspace: wShared, parentAgent: null, id: "ag-shared-2", workspaceId: "ws-shared",
+      status: "idle", background: false, createdAt: "2026-01-06T00:00:00Z", title: "Shared Agent 2", requiresAttention: false,
+    },
+  );
+
+  const harness = makeHarness({
+    projects: data.projects,
+    workspaces: data.workspaces,
+    agents: data.agents,
+    groups: data.groups,
+    appearance: { workspaceTitle: "branch" },
+  });
+  const renderer = harness.mount();
+  t.after(() => harness.unmount());
+
+  const relToggle = renderer.root.findByProps({ accessibilityLabel: "按关系", accessibilityRole: "button" });
+  act(() => relToggle.props.onPress());
+
+  const treeText = textOf(renderer.toJSON());
+  assert.ok(treeText.includes("feat/reports"), "single-agent workspace shows its branch");
+  assert.ok(treeText.includes("feat/perm"), "cross-host single-agent workspace shows its branch");
+  assert.ok(!treeText.includes("MOM报表"), "branch replaces agent title on single-agent workspace");
+  assert.ok(!treeText.includes("MOM 权限工作台"), "branch replaces agent title on cross-host single-agent workspace");
+  assert.ok(treeText.includes("项目分组插件"), "single-agent workspace with branch: null keeps its title");
+  assert.ok(treeText.includes("Shared Agent 1") && treeText.includes("Shared Agent 2"), "agents sharing a workspace keep their own titles");
+  assert.ok(!treeText.includes("feat/shared"), "shared workspace does not replace agent titles with branch");
+});
+
+test("By relation status dots match By project: a workspace's only agent shows the workspace status", (t) => {
+  const data = sampleCrossProjectData();
+  // The agents look idle, but their workspaces carry Paseo's status (unread finish, needs input).
+  const workspaces = data.workspaces.map((item) =>
+    item.id === "ws-rep" ? { ...item, indicator: "attention" } : item.id === "ws-perm" ? { ...item, indicator: "needs_input" } : item);
+  const agents = data.agents.map((item) => ({ ...item, status: "idle", requiresAttention: false }));
+  const harness = makeHarness({
+    projects: data.projects, workspaces, agents, groups: data.groups, activeAgent: null, activeWorkspace: null,
+  });
+  const renderer = harness.mount();
+  t.after(() => harness.unmount());
+  act(() => renderer.root.findByProps({ accessibilityLabel: "按关系", accessibilityRole: "button" }).props.onPress());
+
+  const dotColor = (label) => {
+    const row = renderer.root.findByProps({ accessibilityLabel: label, accessibilityRole: "button" });
+    const dot = row.findAll((node) => node.type === "View" && node.props.style?.width === 6 && node.props.style?.height === 6);
+    return dot[0]?.props.style.backgroundColor;
+  };
+  assert.equal(dotColor("打开MOM报表"), theme.colors.statusSuccess, "unread finish is green, as in By project");
+  assert.equal(dotColor("打开MOM 权限工作台"), theme.colors.statusWarning, "needs input is orange");
+  assert.equal(dotColor("打开MOM CLI"), "transparent");
 });
 
 test("always-visible rail uses deterministic family color, promotes active/hovered family, echoes ChildBadge color, and respects collapsed folds", async (t) => {
@@ -1218,4 +934,461 @@ test("bindSidebarKeys handles Arrow nav, group/project fold, P/[/], and ignores 
 
   cleanup();
   assert.equal(handler, null);
+});
+
+test("web useRelationshipRail measures synchronously before paint with zero redundant re-renders", async (t) => {
+  const load = createLoader({
+    "react-native": { Platform: { OS: "web" }, View: "View" },
+  });
+  const { useRelationshipRail, clearLaneCountCache, LANE_STEP } = load("client/relationship-rail.tsx");
+  clearLaneCountCache();
+
+  const p1 = ref("agent", "h1", "p1");
+  const c1 = ref("agent", "h1", "c1");
+  const p2 = ref("agent", "h1", "p2");
+  const c2 = ref("agent", "h1", "c2");
+  const families = [
+    { parent: p1, children: [c1] },
+    { parent: p2, children: [c2] },
+  ];
+
+  // Two overlapping families -> 2 lanes (16px) so we verify real measurement, not a 1-lane fallback.
+  const rects = {
+    container: { top: 100, height: 600 },
+    [p1.key]: { top: 120, height: 28 },
+    [c1.key]: { top: 240, height: 28 },
+    [p2.key]: { top: 160, height: 28 },
+    [c2.key]: { top: 280, height: 28 },
+  };
+
+  let renders = 0;
+  let hookApi;
+  const scrollRef = { current: { scrollTo() {} } };
+
+  function Row({ agentKey, register }) {
+    const nodeRef = React.useCallback((node) => register(agentKey, node), [agentKey, register]);
+    return React.createElement("View", { ref: nodeRef, testID: agentKey });
+  }
+
+  function Harness({ activeFamilies, layoutKey, visibleKeys, hasVisibleFamily = true }) {
+    renders += 1;
+    const contentRef = React.useRef(null);
+    hookApi = useRelationshipRail(activeFamilies, contentRef, scrollRef, { layoutKey, hasVisibleFamily });
+    return React.createElement(
+      "View",
+      { ref: contentRef, testID: "container" },
+      visibleKeys.map((key) => React.createElement(Row, { key, agentKey: key, register: hookApi.register })),
+    );
+  }
+
+  const createNodeMock = (element) => {
+    const id = element.props?.testID;
+    if (!id || !(id in rects)) return {};
+    return { getBoundingClientRect: () => rects[id] };
+  };
+
+  let renderer;
+  // Synchronous mount only — NO setTimeout or RAF flush.
+  act(() => {
+    renderer = create(
+      React.createElement(Harness, {
+        activeFamilies: families,
+        layoutKey: "open",
+        visibleKeys: [p1.key, c1.key, p2.key, c2.key],
+      }),
+      { createNodeMock },
+    );
+  });
+  t.after(() => act(() => renderer.unmount()));
+
+  assert.equal(hookApi.rails.length, 2, "web sync measurement populates rails before paint");
+  assert.equal(hookApi.laneCount, 2, "web sync measurement resolves exact overlapping lane count");
+  assert.equal(hookApi.gutterExtra, 2 * LANE_STEP, "web sync gutterExtra lands directly on 16px");
+
+  // Pending register RAF was cancelled; waiting afterwards must trigger zero redundant renders.
+  const rendersAfterMount = renders;
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  assert.equal(renders, rendersAfterMount, "no redundant post-mount render after sync web layout");
+
+  // Layout key change (folding family 2) also settles synchronously without extra renders.
+  act(() => {
+    renderer.update(
+      React.createElement(Harness, {
+        activeFamilies: families,
+        layoutKey: "folded-p2",
+        visibleKeys: [p1.key, c1.key],
+      }),
+    );
+  });
+  assert.equal(hookApi.rails.length, 1);
+  assert.equal(hookApi.laneCount, 1);
+  assert.equal(hookApi.gutterExtra, LANE_STEP);
+
+  const rendersAfterFold = renders;
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  assert.equal(renders, rendersAfterFold, "sync fold update triggers no redundant async render");
+
+  // Folding all remaining visible families clears rails and gutterExtra synchronously before paint.
+  act(() => {
+    renderer.update(
+      React.createElement(Harness, {
+        activeFamilies: families,
+        layoutKey: "folded-all",
+        visibleKeys: [],
+        hasVisibleFamily: false,
+      }),
+    );
+  });
+  assert.equal(hookApi.rails.length, 0, "folding all visible families clears rails synchronously");
+  assert.equal(hookApi.laneCount, 0, "folding all visible families clears laneCount synchronously");
+  assert.equal(hookApi.gutterExtra, 0, "folding all visible families clears gutterExtra synchronously");
+
+  const rendersAfterFoldAll = renders;
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  assert.equal(renders, rendersAfterFoldAll, "sync full-fold clear triggers no redundant async render");
+});
+
+test("native iOS remount preserves cached 2-lane gutterExtra on frame 1 before async measureLayout resolves", async (t) => {
+  const load = createLoader({
+    "react-native": { Platform: { OS: "ios" }, View: "View" },
+  });
+  const { useRelationshipRail, clearLaneCountCache, LANE_STEP } = load("client/relationship-rail.tsx");
+  clearLaneCountCache();
+
+  const p1 = ref("agent", "h1", "p1");
+  const c1 = ref("agent", "h1", "c1");
+  const p2 = ref("agent", "h1", "p2");
+  const c2 = ref("agent", "h1", "c2");
+  const families = [
+    { parent: p1, children: [c1] },
+    { parent: p2, children: [c2] },
+  ];
+  const yByKey = {
+    [p1.key]: 20,
+    [c1.key]: 160,
+    [p2.key]: 80,
+    [c2.key]: 220,
+  };
+
+  let hookApi;
+  let capturedGutters = [];
+  const scrollRef = { current: { scrollTo() {} } };
+
+  function Row({ agentKey, register }) {
+    const nodeRef = React.useCallback((node) => register(agentKey, node), [agentKey, register]);
+    return React.createElement("View", { ref: nodeRef, testID: agentKey });
+  }
+
+  function Harness({ layoutKey = "open", hasVisibleFamily = true }) {
+    const contentRef = React.useRef(null);
+    hookApi = useRelationshipRail(families, contentRef, scrollRef, { layoutKey, hasVisibleFamily });
+    capturedGutters.push(hookApi.gutterExtra);
+    return React.createElement(
+      "View",
+      { ref: contentRef, testID: "container" },
+      [p1.key, c1.key, p2.key, c2.key].map((key) =>
+        React.createElement(Row, { key, agentKey: key, register: hookApi.register }),
+      ),
+    );
+  }
+
+  // Native iOS nodes only expose measureLayout (no getBoundingClientRect).
+  const createNodeMock = (element) => {
+    const id = element.props?.testID;
+    if (id === "container") return {};
+    if (id && id in yByKey) {
+      return {
+        measureLayout: (_container, onOk) => onOk(0, yByKey[id], 260, 28),
+      };
+    }
+    return {};
+  };
+
+  // First mount: async measurement resolves 2 overlapping lanes (gutterExtra = 16).
+  let firstRenderer;
+  act(() => {
+    firstRenderer = create(React.createElement(Harness), { createNodeMock });
+  });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  assert.equal(hookApi.rails.length, 2);
+  assert.equal(hookApi.laneCount, 2);
+  assert.equal(hookApi.gutterExtra, 2 * LANE_STEP);
+
+  // Unmount (e.g. navigate to Settings).
+  act(() => firstRenderer.unmount());
+
+  // Remount (return from Settings): frame 1 immediately preserves 16px BEFORE async measureLayout runs.
+  capturedGutters = [];
+  let secondRenderer;
+  act(() => {
+    secondRenderer = create(React.createElement(Harness), { createNodeMock });
+  });
+  t.after(() => act(() => secondRenderer.unmount()));
+
+  assert.equal(capturedGutters[0], 2 * LANE_STEP, "first render on remount must keep cached 16px gutter");
+  assert.equal(hookApi.gutterExtra, 2 * LANE_STEP, "gutterExtra must not flash back to 0 before measureLayout");
+  assert.equal(hookApi.rails.length, 0, "stale rail Y coordinates are never drawn before fresh measurement");
+
+  // Once async measureLayout resolves, rails appear while gutterExtra stays steady at 16px.
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  assert.equal(hookApi.rails.length, 2);
+  assert.equal(hookApi.gutterExtra, 2 * LANE_STEP);
+  assert.ok(capturedGutters.every((g) => g === 2 * LANE_STEP), "gutterExtra stayed 16px on every frame of remount");
+});
+
+test("native cold start reserves 1 lane when visible, stays 0 when folded, isolates cache by layoutKey, and settles to 0 on fold", async (t) => {
+  const load = createLoader({
+    "react-native": { Platform: { OS: "ios" }, View: "View" },
+  });
+  const { useRelationshipRail, clearLaneCountCache, LANE_STEP } = load("client/relationship-rail.tsx");
+  clearLaneCountCache();
+
+  const p1 = ref("agent", "h1", "p1");
+  const c1 = ref("agent", "h1", "c1");
+  const families = [{ parent: p1, children: [c1] }];
+  const scrollRef = { current: { scrollTo() {} } };
+
+  let hookApi;
+
+  function Row({ agentKey, register }) {
+    const nodeRef = React.useCallback((node) => register(agentKey, node), [agentKey, register]);
+    return React.createElement("View", { ref: nodeRef, testID: agentKey });
+  }
+
+  function Harness({ layoutKey, hasVisibleFamily, visibleKeys }) {
+    const contentRef = React.useRef(null);
+    hookApi = useRelationshipRail(families, contentRef, scrollRef, { layoutKey, hasVisibleFamily });
+    return React.createElement(
+      "View",
+      { ref: contentRef, testID: "container" },
+      visibleKeys.map((key) => React.createElement(Row, { key, agentKey: key, register: hookApi.register })),
+    );
+  }
+
+  const createNodeMock = (element) => {
+    const id = element.props?.testID;
+    if (id === p1.key) return { measureLayout: (_c, onOk) => onOk(0, 20, 260, 28) };
+    if (id === c1.key) return { measureLayout: (_c, onOk) => onOk(0, 80, 260, 28) };
+    return {};
+  };
+
+  // 1) Empty cache + hasVisibleFamily: true -> frame 1 reserves LANE_STEP (8px).
+  let openRenderer;
+  act(() => {
+    openRenderer = create(
+      React.createElement(Harness, {
+        layoutKey: "open",
+        hasVisibleFamily: true,
+        visibleKeys: [p1.key, c1.key],
+      }),
+      { createNodeMock },
+    );
+  });
+  t.after(() => act(() => openRenderer.unmount()));
+  assert.equal(hookApi.gutterExtra, LANE_STEP, "cold start with visible family reserves 8px on frame 1");
+
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  assert.equal(hookApi.rails.length, 1);
+  assert.equal(hookApi.gutterExtra, LANE_STEP);
+
+  // 2) Fresh mount with different layoutKey ("folded") + hasVisibleFamily: false -> cache does NOT leak from "open".
+  let foldedRenderer;
+  act(() => {
+    foldedRenderer = create(
+      React.createElement(Harness, {
+        layoutKey: "folded",
+        hasVisibleFamily: false,
+        visibleKeys: [],
+      }),
+      { createNodeMock },
+    );
+  });
+  t.after(() => act(() => foldedRenderer.unmount()));
+  assert.equal(hookApi.gutterExtra, 0, "folded mount with empty/different layoutKey stays 0 on frame 1");
+
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  assert.equal(hookApi.gutterExtra, 0);
+  assert.equal(hookApi.rails.length, 0);
+
+  // 3) Folding in place changes layoutKey and settles back to 0 after async measurement.
+  act(() => {
+    openRenderer.update(
+      React.createElement(Harness, {
+        layoutKey: "folded-after-open",
+        hasVisibleFamily: false,
+        visibleKeys: [],
+      }),
+    );
+  });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  assert.equal(hookApi.laneCount, 0);
+  assert.equal(hookApi.gutterExtra, 0, "in-place fold settles back to 0 after measurement");
+  assert.equal(hookApi.rails.length, 0);
+
+  // 4) Cold start where hasVisibleFamily was optimistic (true) but measured rows have height 0 -> settles to 0.
+  clearLaneCountCache();
+  let zeroHeightRenderer;
+  act(() => {
+    zeroHeightRenderer = create(
+      React.createElement(Harness, {
+        layoutKey: "zero-height",
+        hasVisibleFamily: true,
+        visibleKeys: [p1.key, c1.key],
+      }),
+      {
+        createNodeMock: (element) =>
+          element.props?.testID === "container"
+            ? {}
+            : { measureLayout: (_c, onOk) => onOk(0, 20, 260, 0) },
+      },
+    );
+  });
+  t.after(() => act(() => zeroHeightRenderer.unmount()));
+  assert.equal(hookApi.gutterExtra, LANE_STEP);
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  assert.equal(hookApi.gutterExtra, 0, "optimistic cold reservation settles to 0 when measured layout is empty");
+});
+
+test("GroupsView applies accurate first-frame paddingLeft for unfolded, collapsed, and pinned workspaces", async (t) => {
+  const data = sampleCrossProjectData();
+  const contentPaddingLeft = (renderer) => {
+    const contentView = renderer.root.findByType("ScrollView").children[0];
+    return flattenStyle(contentView.props.style).paddingLeft ?? 0;
+  };
+
+  // 1) Web with sync DOM rects: unfolded family paints with paddingLeft=8 and rail immediately on frame 1 (no wait).
+  const webOpen = makeHarness({
+    platform: "web",
+    syncRect: true,
+    projects: data.projects,
+    workspaces: data.workspaces,
+    agents: data.agents,
+    groups: data.groups,
+  });
+  const webOpenRenderer = webOpen.mount();
+  t.after(() => webOpen.unmount());
+  assert.equal(contentPaddingLeft(webOpenRenderer), 8, "web unfolded sidebar gets 8px paddingLeft synchronously");
+  assert.equal(
+    webOpenRenderer.root.findAllByProps({ accessibilityElementsHidden: true, pointerEvents: "none" }).length,
+    1,
+    "web unfolded sidebar mounts RelationshipRail on frame 1",
+  );
+
+  // 2) Native iOS cold start: unfolded family reserves paddingLeft=8 immediately before async measureLayout.
+  const iosOpen = makeHarness({
+    platform: "ios",
+    projects: data.projects,
+    workspaces: data.workspaces,
+    agents: data.agents,
+    groups: data.groups,
+  });
+  const iosOpenRenderer = iosOpen.mount();
+  t.after(() => iosOpen.unmount());
+  assert.equal(contentPaddingLeft(iosOpenRenderer), 8, "iOS unfolded sidebar reserves 8px paddingLeft on frame 1");
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  assert.equal(contentPaddingLeft(iosOpenRenderer), 8);
+
+  // 3) Collapsed group hides the whole family -> paddingLeft stays 0 on frame 1 and after settle.
+  const collapsedGroup = makeHarness({
+    platform: "ios",
+    projects: data.projects,
+    workspaces: data.workspaces,
+    agents: data.agents,
+    groups: data.groups,
+    collapsed: ["g:mom"],
+  });
+  const collapsedGroupRenderer = collapsedGroup.mount();
+  t.after(() => collapsedGroup.unmount());
+  assert.equal(contentPaddingLeft(collapsedGroupRenderer), 0, "collapsed group keeps 0 paddingLeft on frame 1");
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  assert.equal(contentPaddingLeft(collapsedGroupRenderer), 0);
+
+  // 4) Collapsed parent project hides the family -> paddingLeft stays 0 on frame 1 and after settle.
+  const collapsedProject = makeHarness({
+    platform: "web",
+    syncRect: true,
+    projects: data.projects,
+    workspaces: data.workspaces,
+    agents: data.agents,
+    groups: data.groups,
+    collapsed: [`p:${data.refs.pCli.key}`],
+  });
+  const collapsedProjectRenderer = collapsedProject.mount();
+  t.after(() => collapsedProject.unmount());
+  assert.equal(contentPaddingLeft(collapsedProjectRenderer), 0, "collapsed parent project keeps 0 paddingLeft");
+
+  // 5) Pinned parent & child workspaces stay visible even when their group & projects are collapsed -> paddingLeft=8!
+  const pinnedWorkspaces = data.workspaces.map((ws) =>
+    ws.id === "ws-cli" || ws.id === "ws-rep" ? { ...ws, pinnedAt: "2026-01-01T00:00:00Z" } : ws,
+  );
+  const pinnedCollapsed = makeHarness({
+    platform: "ios",
+    projects: data.projects,
+    workspaces: pinnedWorkspaces,
+    agents: data.agents,
+    groups: data.groups,
+    collapsed: ["g:mom", `p:${data.refs.pCli.key}`, `p:${data.refs.pRep.key}`],
+  });
+  const pinnedRenderer = pinnedCollapsed.mount();
+  t.after(() => pinnedCollapsed.unmount());
+  assert.equal(
+    contentPaddingLeft(pinnedRenderer),
+    8,
+    "pinned parent & child workspaces still reserve 8px paddingLeft when their group/projects are collapsed",
+  );
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  assert.equal(contentPaddingLeft(pinnedRenderer), 8);
+  assert.equal(
+    pinnedRenderer.root.findAllByProps({ accessibilityElementsHidden: true, pointerEvents: "none" }).length,
+    1,
+    "pinned family still renders rail while its group/projects stay collapsed",
+  );
+
+  // 6) Only parent pinned while all children are inside collapsed group -> no visible child -> paddingLeft stays 0.
+  const parentOnlyPinned = data.workspaces.map((ws) =>
+    ws.id === "ws-cli" ? { ...ws, pinnedAt: "2026-01-01T00:00:00Z" } : ws,
+  );
+  const halfPinned = makeHarness({
+    platform: "ios",
+    projects: data.projects,
+    workspaces: parentOnlyPinned,
+    agents: data.agents,
+    groups: data.groups,
+    collapsed: ["g:mom"],
+  });
+  const halfPinnedRenderer = halfPinned.mount();
+  t.after(() => halfPinned.unmount());
+  assert.equal(
+    contentPaddingLeft(halfPinnedRenderer),
+    0,
+    "pinned parent with all children folded keeps 0 paddingLeft on frame 1",
+  );
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  assert.equal(contentPaddingLeft(halfPinnedRenderer), 0);
 });

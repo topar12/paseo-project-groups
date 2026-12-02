@@ -655,6 +655,63 @@ function GroupsList(view: PluginSidebarViewProps) {
     () => (byRelation || !look.showRelations ? [] : families),
     [byRelation, families, look.showRelations],
   );
+  const pinnedKeys = useMemo(() => new Set(pinned.map((workspace) => workspace.key)), [pinned]);
+  const hasVisibleFamily = useMemo(() => {
+    if (!railFamilies.length) return false;
+    const isAgentVisible = (agentKey: string): boolean => {
+      const workspace = relationships.workspaces.get(agentKey);
+      if (!workspace) return false;
+      if (pinnedKeys.has(workspace)) return true;
+      const project = workspaceProjects.get(workspace);
+      if (!project || collapsed.has(`p:${project}`)) return false;
+      const containingProject = parents[project];
+      const nestedUnder =
+        containingProject && layout.children.get(containingProject)?.includes(project) ? containingProject : undefined;
+      if (nestedUnder && collapsed.has(`p:${nestedUnder}`)) return false;
+      const section = sectionOf(layout, project);
+      if (section === undefined) return false;
+      const sectionFoldKey = section === null ? ungroupedKeyOf(nestedUnder ?? project) : `g:${section}`;
+      return !collapsed.has(sectionFoldKey);
+    };
+    return railFamilies.some(
+      (item) => isAgentVisible(item.parent.key) && item.children.some((child) => isAgentVisible(child.key)),
+    );
+  }, [collapsed, layout, parents, pinnedKeys, railFamilies, relationships.workspaces, ungroupedKeyOf, workspaceProjects]);
+  const railLayoutKey = useMemo(() => {
+    const ready = groupsState.status === "ready" && layoutState.status === "ready" ? 1 : 0;
+    const collapsedPart = [...collapsedList].sort().join(",");
+    const groupsPart = [...layout.groups.entries()].map(([id, keys]) => `${id}:${keys.join(",")}`).join(";");
+    const childrenPart = [...layout.children.entries()].map(([parent, keys]) => `${parent}>${keys.join(",")}`).join(";");
+    const ungroupedPart = layout.ungrouped.join(",");
+    const pinnedPart = pinned.map((workspace) => workspace.key).join(",");
+    const lookPart = [
+      look.row,
+      look.groupGap,
+      look.showBranch ? 1 : 0,
+      look.showLabels ? 1 : 0,
+      look.showPinned ? 1 : 0,
+      look.projectIndent,
+      look.workspaceIndent,
+      look.workspaceSort,
+      look.showBackground ? 1 : 0,
+    ].join(":");
+    return `${ready}|${collapsedPart}|${groupsPart}|${childrenPart}|${ungroupedPart}|${pinnedPart}|${lookPart}`;
+  }, [
+    collapsedList,
+    groupsState.status,
+    layout,
+    layoutState.status,
+    look.groupGap,
+    look.projectIndent,
+    look.row,
+    look.showBackground,
+    look.showBranch,
+    look.showLabels,
+    look.showPinned,
+    look.workspaceIndent,
+    look.workspaceSort,
+    pinned,
+  ]);
   const {
     register,
     refresh,
@@ -664,8 +721,10 @@ function GroupsList(view: PluginSidebarViewProps) {
     rails,
     laneCount,
     gutterExtra,
-  } = useRelationshipRail(railFamilies, contentRef, scrollRef);
-  useEffect(() => { refresh(); }, [collapsedList, layout, refresh]);
+  } = useRelationshipRail(railFamilies, contentRef, scrollRef, {
+    layoutKey: railLayoutKey,
+    hasVisibleFamily,
+  });
 
   /** Normal click/tap opens the agent directly without disturbing sidebar scroll or folds. */
   const openAgent = useCallback((agent: AgentRef) => {
