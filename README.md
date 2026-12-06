@@ -29,7 +29,7 @@ Installing does not change the sidebar. Open **Settings → Sidebar** and set **
 - Give groups and projects a color and an icon (any Lucide icon, searchable by name) or emoji. Workspaces get a color.
 - Projects use their Paseo image unless you choose a plugin icon or emoji.
 - Folded projects and groups show the most urgent workspace status on their icon, and a light fill when they hold the workspace you have open.
-- Pinned workspaces show their project's name. A project whose workspaces are all pinned shows a pin and a count instead of a fold arrow.
+- Pinned workspaces show their project's name. A project whose workspaces are all pinned shows a pin instead of a fold arrow.
 - See which agents started which: lines join a parent agent's workspace with its sub-agents' workspaces, and **By relation** shows all agents as a tree. Turn the lines off in the settings if you don't need them.
 - Move through the list with the keyboard in the desktop app and browser, including jumps to an agent's parent and siblings.
 - Use the ⋯ menus to move, rename, label, pin, archive or remove things, mark a workspace as read or unread, and open a project's settings.

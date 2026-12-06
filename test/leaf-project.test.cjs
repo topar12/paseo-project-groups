@@ -38,9 +38,11 @@ function makeWorkspace({
   };
 }
 
-function makeProject(id, displayName, hostId = "host-a") {
+function makeProject(id, displayName, hostId = "host-a", tupleKey = false) {
+  const projectRef = ref("project", hostId, id);
+  if (tupleKey) projectRef.key = JSON.stringify([hostId, id]);
   return {
-    ref: ref("project", hostId, id),
+    ref: projectRef,
     hostId,
     displayName,
     rootPath: `/${id}`,
@@ -79,6 +81,7 @@ function makeDynamicSidebar({
   locale = "en",
   compact = false,
   platform = "web",
+  hosts = [{ serverId: "host-a", label: "MacBook", status: "online" }],
   projects = [],
   workspaces = [],
   groups = [],
@@ -187,7 +190,7 @@ function makeDynamicSidebar({
         }
         return ready(`a${appearanceRevision}`, doc.schema.parse(currentAppearance));
       },
-      useHosts: () => [{ serverId: "host-a", label: "MacBook", status: "online" }],
+      useHosts: () => hosts,
       useProjects: (query) => queryItems(currentProjects, query),
       useWorkspaces: (query) => {
         workspaceQueries.push(query);
@@ -281,8 +284,9 @@ test("exported isListed and hasListedRows share exact listing semantics", () => 
   assert.equal(rows.hasListedRows(2, 3), true);
 });
 
-test("all-pinned project row hides chevron and aria-expanded, shows Pin + count inline, ignores click, keeps actions", async (t) => {
-  const pOpenWeb = makeProject("prj-openweb", "pd-openweb");
+test("all-pinned project row places Pin icon in chevron slot, keeps title container clean, ignores click, keeps actions", async (t) => {
+  const pOpenWeb = makeProject("prj-openweb", "pd-openweb", "host-a", true);
+  const pOtherHost = makeProject("prj-other", "OtherApp", "host-b", true);
   const wPinned = makeWorkspace({
     id: "w-pinned",
     project: pOpenWeb.ref,
@@ -299,7 +303,11 @@ test("all-pinned project row hides chevron and aria-expanded, shows Pin + count 
       locale: "en",
       compact: layoutMode.compact,
       platform: layoutMode.platform,
-      projects: [pOpenWeb],
+      hosts: [
+        { serverId: "host-a", label: "MacBook", status: "online" },
+        { serverId: "host-b", label: "Linux", status: "online" },
+      ],
+      projects: [pOpenWeb, pOtherHost],
       workspaces: [wPinned],
       groups: [{ id: "g1", name: "Work", projects: [pOpenWeb.ref.key] }],
     });
@@ -313,23 +321,67 @@ test("all-pinned project row hides chevron and aria-expanded, shows Pin + count 
     assert.equal(row.props.accessibilityHint, "Drag to move to another group");
     assert.equal(row.props.onPress, undefined, `${layoutMode.label}: clicking leaf row must be a no-op`);
 
-    // Spacer matching chevron width (look.icon - 1) keeps alignment.
     const { DEFAULT_APPEARANCE, lookFrom } = sidebar.load("client/look.tsx");
-    const chevronSize = lookFrom(DEFAULT_APPEARANCE).icon - 1;
-    const spacer = row.children.find(
-      (child) => child && typeof child === "object" && child.type === "View" && flattenStyle(child.props.style).width === chevronSize,
-    );
-    assert.ok(spacer, `${layoutMode.label}: leaf row keeps chevron-width spacer`);
+    const look = lookFrom(DEFAULT_APPEARANCE);
+    const chevronSize = look.icon - 1;
+    const expectedPinSize = Math.max(9, look.icon - 3);
 
-    // Pin icon + count lives next to project name (NOT inside RowActions, which fades to opacity 0 on compact/hover).
+    // Pin indicator sits directly in the chevron slot before project icon and project name.
     const badges = pinBadgesIn(row);
-    assert.equal(badges.length, 1, `${layoutMode.label}: renders inline Pin + count badge`);
-    assert.equal(badges[0].props.accessibilityLabel, "1 pinned workspace");
-    assert.equal(textOf(badges[0]), "1");
-    // Ensure badge is NOT inside an opacity: 0 wrapper even on compact/touch.
-    let parent = badges[0].parent;
+    assert.equal(badges.length, 1, `${layoutMode.label}: renders one Pin indicator in chevron slot`);
+    const pinSlot = badges[0];
+    assert.equal(pinSlot.props.accessibilityLabel, "1 pinned workspace");
+    assert.equal(textOf(pinSlot), "", `${layoutMode.label}: Pin slot renders icon only without numeric count`);
+
+    const slotStyle = flattenStyle(pinSlot.props.style);
+    assert.equal(slotStyle.width, chevronSize, `${layoutMode.label}: Pin slot matches chevron width (look.icon - 1)`);
+    assert.equal(slotStyle.alignItems, "center", `${layoutMode.label}: Pin slot centers icon horizontally`);
+    assert.equal(slotStyle.justifyContent, "center", `${layoutMode.label}: Pin slot centers icon vertically`);
+
+    const pinIcon = pinSlot.find((node) => node.type === "Icon" && node.props.name === "Pin");
+    assert.equal(pinIcon.props.size, expectedPinSize, `${layoutMode.label}: Pin icon size is Math.max(9, look.icon - 3)`);
+
+    // Verify slot ordering inside row: Pin slot -> project icon -> title container (name + HostTag).
+    const directChildren = row.children.filter((child) => child && typeof child === "object");
+    const pinSlotIndex = directChildren.indexOf(pinSlot);
+    assert.notEqual(pinSlotIndex, -1, `${layoutMode.label}: Pin slot must be a direct child of the project row`);
+
+    const iconIndex = directChildren.findIndex(
+      (child) =>
+        child.findAll(
+          (sub) => sub.type === "Pressable" && sub.props.accessibilityLabel === "Change icon and color of pd-openweb",
+        ).length > 0,
+    );
+    assert.notEqual(iconIndex, -1, `${layoutMode.label}: project icon button is present`);
+    assert.ok(pinSlotIndex < iconIndex, `${layoutMode.label}: Pin slot appears before project icon`);
+
+    const titleContainerIndex = directChildren.findIndex(
+      (child) =>
+        child.type === "View" &&
+        child.children.some((sub) => sub && typeof sub === "object" && sub.type === "Text" && textOf(sub) === "pd-openweb"),
+    );
+    assert.notEqual(titleContainerIndex, -1, `${layoutMode.label}: title container is present`);
+    assert.ok(iconIndex < titleContainerIndex, `${layoutMode.label}: project icon appears before title container`);
+
+    const titleContainer = directChildren[titleContainerIndex];
+    assert.equal(
+      titleContainer.findAll((node) => node.type === "Icon" && node.props.name === "Pin").length,
+      0,
+      `${layoutMode.label}: title container must not render a Pin icon`,
+    );
+    const titleTexts = titleContainer
+      .findAll((node) => node.type === "Text")
+      .map((node) => textOf(node));
+    assert.deepEqual(
+      titleTexts,
+      ["pd-openweb", "MacBook"],
+      `${layoutMode.label}: title container holds only project name and HostTag without extra count`,
+    );
+
+    // Ensure Pin slot stays visible on both wide web and compact/touch (not inside RowActions.detail or opacity: 0).
+    let parent = pinSlot.parent;
     while (parent && parent !== row) {
-      assert.notEqual(flattenStyle(parent.props.style).opacity, 0, `${layoutMode.label}: Pin badge must stay visible`);
+      assert.notEqual(flattenStyle(parent.props.style).opacity, 0, `${layoutMode.label}: Pin slot must stay visible`);
       parent = parent.parent;
     }
 
@@ -347,7 +399,7 @@ test("all-pinned project row hides chevron and aria-expanded, shows Pin + count 
   }
 });
 
-test("Pin + count badge renders localized accessibilityLabel in all 4 locales for singular and plural", (t) => {
+test("Pin icon in chevron slot renders localized accessibilityLabel in all 4 locales for singular and plural", (t) => {
   const cases = [
     { locale: "en", one: "1 pinned workspace", two: "2 pinned workspaces" },
     { locale: "es", one: "1 espacio de trabajo fijado", two: "2 espacios de trabajo fijados" },
@@ -376,12 +428,12 @@ test("Pin + count badge renders localized accessibilityLabel in all 4 locales fo
     const rowTwo = renderer.root.findByProps({ accessibilityLabel: "Two", accessibilityRole: "button" });
     const badgeOne = pinBadgesIn(rowOne)[0];
     const badgeTwo = pinBadgesIn(rowTwo)[0];
-    assert.ok(badgeOne, `${locale}: badge for 1 pinned workspace`);
-    assert.ok(badgeTwo, `${locale}: badge for 2 pinned workspaces`);
+    assert.ok(badgeOne, `${locale}: Pin slot for 1 pinned workspace`);
+    assert.ok(badgeTwo, `${locale}: Pin slot for 2 pinned workspaces`);
     assert.equal(badgeOne.props.accessibilityLabel, one);
-    assert.equal(textOf(badgeOne), "1");
+    assert.equal(textOf(badgeOne), "");
     assert.equal(badgeTwo.props.accessibilityLabel, two);
-    assert.equal(textOf(badgeTwo), "2");
+    assert.equal(textOf(badgeTwo), "");
   }
 });
 
@@ -482,11 +534,24 @@ test("empty project and background-only project are leaf rows without Pin badge;
   const renderer = sidebar.mount();
   t.after(() => sidebar.unmount());
 
+  const { DEFAULT_APPEARANCE, lookFrom } = sidebar.load("client/look.tsx");
+  const chevronSize = lookFrom(DEFAULT_APPEARANCE).icon - 1;
+
   for (const name of ["EmptyRepo", "BgOnly"]) {
     const row = findProjectRow(renderer, name);
     assert.equal(chevronsIn(row).length, 0, `${name} has no chevron when no listed workspaces`);
     assert.equal(row.props.accessibilityState, undefined, `${name} has no aria-expanded`);
     assert.equal(pinBadgesIn(row).length, 0, `${name} must not show Pin icon`);
+    const spacer = row.children.find(
+      (child) =>
+        child &&
+        typeof child === "object" &&
+        child.type === "View" &&
+        flattenStyle(child.props.style).width === chevronSize,
+    );
+    assert.ok(spacer, `${name} keeps empty chevron-width spacer View`);
+    assert.equal(spacer.findAll((node) => node.type === "Icon").length, 0, `${name} spacer contains no icon`);
+    assert.equal(spacer.props.accessible, undefined, `${name} spacer is purely layout without accessibility metadata`);
   }
 
   // Enabling showBackground reveals the background workspace under BgOnly and restores its chevron.

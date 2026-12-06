@@ -26,7 +26,7 @@ The fold button in the toolbar folds every group, Ungrouped section, project and
 
 Folding a project or group hides its workspaces but not their status. The folded row shows the most urgent one on its icon: needs input, failed, running, or ready to review. Ungrouped does the same. If the workspace you have open is inside, the folded row also gets a light fill, so you can see where it went.
 
-Pinned workspaces sit in the Pinned section at the top, with their project's name on the line under the title. A project whose workspaces are all pinned has no fold arrow. A pin and a number next to its name show how many of them are pinned.
+Pinned workspaces sit in the Pinned section at the top, with their project's name on the line under the title. A project whose workspaces are all pinned shows a pin in place of the fold arrow.
 
 The ⋯ button on a project moves it to another group, puts it under another project, starts a new workspace, opens its Project settings, copies its path or removes it. The ⋯ button on a workspace renames it, sets its labels, marks it as read or unread, pins it, copies the path or branch, or archives it. Project settings opens in the desktop app and in a browser; the phone app has no such item, because the plugin can't open that page there.
 

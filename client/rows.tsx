@@ -937,6 +937,15 @@ export function ProjectBlock({
           {holdsActive ? <ActiveFill theme={view.theme} inset={0} /> : null}
           {expandable ? (
             <Icon name={collapsed ? "ChevronRight" : "ChevronDown"} size={look.icon - 1} color={muted} />
+          ) : pinnedCount > 0 ? (
+            <View
+              accessible
+              accessibilityRole="text"
+              accessibilityLabel={t("project.pinnedCount", { count: pinnedCount })}
+              style={{ width: look.icon - 1, alignItems: "center", justifyContent: "center" }}
+            >
+              <Icon name="Pin" size={Math.max(9, look.icon - 3)} color={muted} />
+            </View>
           ) : (
             <View style={{ width: look.icon - 1 }} />
           )}
@@ -966,19 +975,6 @@ export function ProjectBlock({
             >
               {name}
             </Text>
-            {!expandable && pinnedCount > 0 ? (
-              <View
-                accessible
-                accessibilityRole="text"
-                accessibilityLabel={t("project.pinnedCount", { count: pinnedCount })}
-                style={{ flexDirection: "row", alignItems: "center", gap: 2, flexShrink: 0 }}
-              >
-                <Icon name="Pin" size={look.small} color={muted} />
-                <Text selectable={false} numberOfLines={1} style={styles.detail}>
-                  {pinnedCount}
-                </Text>
-              </View>
-            ) : null}
             {hostLabel ? <HostTag label={hostLabel} theme={view.theme} /> : null}
           </View>
           <RowActions
