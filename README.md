@@ -4,7 +4,7 @@ Sort Paseo sidebar projects into groups you can drag, fold and color.
 
 **Languages:** English, Korean (한국어), Simplified Chinese (简体中文), Spanish (Español)
 
-**Guide:** [English](OVERVIEW.md) · [한국어](OVERVIEW.ko.md) · [简体中文](OVERVIEW.zh-CN.md)
+**Guide:** [English](OVERVIEW.md) · [한국어](OVERVIEW.ko.md) · [简体中文](OVERVIEW.zh-CN.md) · [Español](OVERVIEW.es.md)
 
 ![Project groups](assets/thumbnail.png)
 
