@@ -13,7 +13,7 @@ function actionsFor(daemon, t) {
 }
 
 function fakeDaemon({ serverId = "srv_local", projects = ["prj_a", "prj_b"], removed = ["wks_1"] } = {}) {
-  const calls = { removed: [], closed: 0 };
+  const calls = { removed: [], renamed: [], closed: 0 };
   return {
     calls,
     daemon: {
@@ -22,6 +22,10 @@ function fakeDaemon({ serverId = "srv_local", projects = ["prj_a", "prj_b"], rem
       removeProject: async (projectId) => {
         calls.removed.push(projectId);
         return { removedWorkspaceIds: removed };
+      },
+      renameProject: async (projectId, customName) => {
+        calls.renamed.push([projectId, customName]);
+        return { customName };
       },
       close: async () => {
         calls.closed++;
@@ -94,4 +98,28 @@ test("the removal RPC requires a non-empty host ID", () => {
     assert.equal(removeProjectRpc.input.safeParse({ projectId: "prj_a", hostId }).success, false);
   }
   assert.equal(removeProjectRpc.input.safeParse({ projectId: "prj_a", hostId: "srv_local" }).success, true);
+});
+
+test("renaming goes to the plugin's daemon, trimmed, and null goes back to Paseo's name", async (t) => {
+  const { daemon, calls } = fakeDaemon();
+  const actions = actionsFor(daemon, t);
+  assert.deepEqual(plain(await actions.renameProject({ projectId: "prj_a", hostId: "srv_local", name: "  App  " })), { done: true });
+  assert.deepEqual(plain(await actions.renameProject({ projectId: "prj_a", hostId: "srv_local", name: null })), { done: true });
+  assert.deepEqual(calls.renamed, [["prj_a", "App"], ["prj_a", null]]);
+});
+
+test("a project of another host is not renamed, and the answer says so", async (t) => {
+  const { daemon, calls } = fakeDaemon();
+  const actions = actionsFor(daemon, t);
+  assert.deepEqual(plain(await actions.renameProject({ projectId: "prj_a", hostId: "srv_other", name: "App" })), { done: false });
+  assert.deepEqual(calls.renamed, []);
+});
+
+test("a rename the daemon rejects fails with the daemon's reason", async (t) => {
+  const { daemon } = fakeDaemon();
+  daemon.renameProject = async () => {
+    throw new Error("Project not found");
+  };
+  const actions = actionsFor(daemon, t);
+  await assert.rejects(actions.renameProject({ projectId: "prj_x", hostId: "srv_local", name: "App" }), /Project not found/);
 });

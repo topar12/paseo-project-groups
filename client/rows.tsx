@@ -193,6 +193,52 @@ function useHover(layout: PluginSidebarViewProps["layout"]) {
   return { show: alwaysShow || hovered, hovered, onHoverIn, onHoverOut };
 }
 
+/**
+ * A group or project name being edited in its row. The field is uncontrolled so IME composition
+ * stays native, and it keeps the name it started from if the name changes meanwhile. Submit and
+ * blur both save; Escape cancels.
+ */
+function NameField({
+  initial,
+  label,
+  theme,
+  onSubmit,
+  onCancel,
+}: {
+  initial: string;
+  label: string;
+  theme: Theme;
+  onSubmit: (name: string) => void;
+  onCancel: () => void;
+}) {
+  const styles = useRowStyles(theme);
+  const [start] = useState(initial);
+  const draft = useRef(initial);
+  const submit = () => onSubmit(draft.current);
+  return (
+    <TextInput
+      accessibilityLabel={label}
+      autoFocus
+      selectTextOnFocus
+      autoCapitalize="none"
+      autoCorrect={false}
+      // Avoid sending intermediate IME text back to the native input.
+      defaultValue={start}
+      onChangeText={(text) => {
+        draft.current = text;
+      }}
+      onSubmitEditing={submit}
+      onBlur={submit}
+      onKeyPress={(event) => {
+        if (event.nativeEvent.key === "Escape") onCancel();
+      }}
+      placeholder={label}
+      placeholderTextColor={theme.colors.foregroundMuted}
+      style={styles.input}
+    />
+  );
+}
+
 export function GroupHeader({
   group,
   statusKeys,
@@ -226,8 +272,6 @@ export function GroupHeader({
   const controller = useDrag();
   const slotRef = useDragSlot(`g:${group.id}`, { kind: "group", groupId: group.id });
   const hover = useHover(view.layout);
-  const [initialName, setInitialName] = useState(group.name);
-  const draftName = useRef(group.name);
   const muted = view.theme.colors.foregroundMuted;
   const t = useT();
   const decorations = useDecorations();
@@ -247,37 +291,18 @@ export function GroupHeader({
   }, [controller, onToggle, group.id]);
   const handle = useDragHandle({ kind: "group", id: group.id, label: group.name }, toggle);
 
-  const beginRename = useCallback(() => {
-    draftName.current = group.name;
-    setInitialName(group.name);
-    onStartRename(group.id);
-  }, [group.id, group.name, onStartRename]);
-
-  const submit = useCallback(() => onRename(group.id, draftName.current), [group.id, onRename]);
+  const beginRename = useCallback(() => onStartRename(group.id), [group.id, onStartRename]);
 
   if (renaming) {
     return (
       <View ref={slotRef} style={styles.header}>
         <Icon name="FolderPen" size={look.icon} color={muted} />
-        <TextInput
-          accessibilityLabel={t("group.nameLabel")}
-          autoFocus
-          selectTextOnFocus
-          autoCapitalize="none"
-          autoCorrect={false}
-          // Avoid sending intermediate IME text back to the native input.
-          defaultValue={initialName}
-          onChangeText={(text) => {
-            draftName.current = text;
-          }}
-          onSubmitEditing={submit}
-          onBlur={submit}
-          onKeyPress={(event) => {
-            if (event.nativeEvent.key === "Escape") onCancelRename();
-          }}
-          placeholder={t("group.nameLabel")}
-          placeholderTextColor={muted}
-          style={styles.input}
+        <NameField
+          initial={group.name}
+          label={t("group.nameLabel")}
+          theme={view.theme}
+          onSubmit={(name) => onRename(group.id, name)}
+          onCancel={onCancelRename}
         />
       </View>
     );
@@ -849,6 +874,9 @@ export function ProjectBlock({
   view,
   onToggle,
   onMenu,
+  renameFrom = null,
+  onRename = NOOP,
+  onCancelRename = NOOP,
   renderWorkspace,
   hostLabel = null,
   children,
@@ -866,6 +894,14 @@ export function ProjectBlock({
   view: PluginSidebarViewProps;
   onToggle: (key: string) => void;
   onMenu: (reference: ProjectRef) => void;
+  /**
+   * While renaming from the project's ⋯ menu, the name it showed then; the name becomes a text
+   * field starting from it. Null otherwise.
+   */
+  renameFrom?: string | null;
+  /** Called with the typed name. Submit and blur both call it. */
+  onRename?: (reference: ProjectRef, typed: string) => void;
+  onCancelRename?: () => void;
   renderWorkspace: (workspace: WorkspaceRef, indent: number, rowIndex?: number) => ReactNode;
   /** Host name shown after the project name when several hosts are connected; null hides it. */
   hostLabel?: string | null;
@@ -920,94 +956,116 @@ export function ProjectBlock({
     // A sub-project is no drop slot of its own: its parent's slot spans it, so a drop next to it
     // lands next to the parent.
     <View ref={nested ? undefined : slotRef} style={dragging ? { opacity: 0.4 } : undefined}>
-      <View {...handle.pressCapture}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={expandable ? t(collapsed ? "common.expand" : "common.collapse", { name }) : name}
-          accessibilityState={expandable ? { expanded: !collapsed } : undefined}
-          {...sidebarNavProps({ pgNav: "" })}
-          accessibilityHint={t("project.dragHint")}
-          onPress={expandable ? toggle : undefined}
-          onLongPress={handle.onLongPress}
-          onPressOut={handle.onPressOut}
-          onHoverIn={hover.onHoverIn}
-          onHoverOut={hover.onHoverOut}
-          style={[styles.row, styles.rounded, { paddingLeft: look.projectIndent + shift }]}
-        >
-          {holdsActive ? <ActiveFill theme={view.theme} inset={0} /> : null}
-          {expandable ? (
-            <Icon name={collapsed ? "ChevronRight" : "ChevronDown"} size={look.icon - 1} color={muted} />
-          ) : pinnedCount > 0 ? (
-            <View
-              accessible
-              accessibilityRole="text"
-              accessibilityLabel={t("project.pinnedCount", { count: pinnedCount })}
-              style={{ width: look.icon - 1, alignItems: "center", justifyContent: "center" }}
-            >
-              <Icon name="Pin" size={Math.max(9, look.icon - 3)} color={muted} />
+      {renameFrom !== null ? (
+        <View style={[styles.row, styles.rounded, { paddingLeft: look.projectIndent + shift }]}>
+          <View style={{ width: look.icon - 1 }} />
+          <Icon name="FolderPen" size={look.icon} color={muted} />
+          <NameField
+            initial={renameFrom}
+            label={t("project.nameLabel")}
+            theme={view.theme}
+            onSubmit={(typed) => onRename(reference, typed)}
+            onCancel={onCancelRename}
+          />
+        </View>
+      ) : (
+        <View {...handle.pressCapture}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={expandable ? t(collapsed ? "common.expand" : "common.collapse", { name }) : name}
+            accessibilityState={expandable ? { expanded: !collapsed } : undefined}
+            {...sidebarNavProps({ pgNav: "" })}
+            accessibilityHint={t("project.dragHint")}
+            onPress={expandable ? toggle : undefined}
+            onLongPress={handle.onLongPress}
+            onPressOut={handle.onPressOut}
+            onHoverIn={hover.onHoverIn}
+            onHoverOut={hover.onHoverOut}
+            style={[styles.row, styles.rounded, { paddingLeft: look.projectIndent + shift }]}
+          >
+            {holdsActive ? <ActiveFill theme={view.theme} inset={0} /> : null}
+            {expandable ? (
+              <Icon name={collapsed ? "ChevronRight" : "ChevronDown"} size={look.icon - 1} color={muted} />
+            ) : pinnedCount > 0 ? (
+              <View
+                accessible
+                accessibilityRole="text"
+                accessibilityLabel={t("project.pinnedCount", { count: pinnedCount })}
+                style={{ width: look.icon - 1, alignItems: "center", justifyContent: "center" }}
+              >
+                <Icon name="Pin" size={Math.max(9, look.icon - 3)} color={muted} />
+              </View>
+            ) : (
+              <View style={{ width: look.icon - 1 }} />
+            )}
+            <Badged status={status} theme={view.theme} reserve={look.showFoldedStatus}>
+              {decoration.icon || look.showProjectIcons ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t("group.decorate", { name })}
+                  hitSlop={4}
+                  onPress={decorate}
+                  onHoverIn={hover.onHoverIn}
+                >
+                  <ProjectIcon
+                    reference={reference}
+                    icon={decoration.icon}
+                    color={decoration.color ?? muted}
+                    size={look.icon}
+                  />
+                </Pressable>
+              ) : null}
+            </Badged>
+            <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 }}>
+              <Text
+                selectable={false}
+                numberOfLines={1}
+                style={[nameText, decoration.color ? { color: decoration.color } : null]}
+              >
+                {name}
+              </Text>
+              {hostLabel ? <HostTag label={hostLabel} theme={view.theme} /> : null}
             </View>
-          ) : (
-            <View style={{ width: look.icon - 1 }} />
-          )}
-          <Badged status={status} theme={view.theme} reserve={look.showFoldedStatus}>
-            {decoration.icon || look.showProjectIcons ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t("group.decorate", { name })}
-                hitSlop={4}
+            <RowActions
+              show={hover.show}
+              slots={3}
+              iconSize={look.icon}
+              detail={
+                collapsed && workspaces.length + subProjects.length ? (
+                  <Text selectable={false} style={styles.detail}>
+                    {workspaces.length + subProjects.length}
+                  </Text>
+                ) : null
+              }
+            >
+              <ActionButton
+                icon="Palette"
+                label={t("group.decorate", { name })}
+                color={muted}
+                size={look.icon}
                 onPress={decorate}
                 onHoverIn={hover.onHoverIn}
-              >
-                <ProjectIcon
-                  reference={reference}
-                  icon={decoration.icon}
-                  color={decoration.color ?? muted}
-                  size={look.icon}
-                />
-              </Pressable>
-            ) : null}
-          </Badged>
-          <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 }}>
-            <Text
-              selectable={false}
-              numberOfLines={1}
-              style={[nameText, decoration.color ? { color: decoration.color } : null]}
-            >
-              {name}
-            </Text>
-            {hostLabel ? <HostTag label={hostLabel} theme={view.theme} /> : null}
-          </View>
-          <RowActions
-            show={hover.show}
-            slots={2}
-            iconSize={look.icon}
-            detail={
-              collapsed && workspaces.length + subProjects.length ? (
-                <Text selectable={false} style={styles.detail}>
-                  {workspaces.length + subProjects.length}
-                </Text>
-              ) : null
-            }
-          >
-            <ActionButton
-              icon="Plus"
-              label={t("project.newWorkspace", { name })}
-              color={muted}
-              size={look.icon}
-              onPress={create}
-              onHoverIn={hover.onHoverIn}
-            />
-            <ActionButton
-              icon="Ellipsis"
-              label={t("project.actions", { name })}
-              color={muted}
-              size={look.icon}
-              onPress={() => onMenu(reference)}
-              onHoverIn={hover.onHoverIn}
-            />
-          </RowActions>
-        </Pressable>
-      </View>
+              />
+              <ActionButton
+                icon="Plus"
+                label={t("project.newWorkspace", { name })}
+                color={muted}
+                size={look.icon}
+                onPress={create}
+                onHoverIn={hover.onHoverIn}
+              />
+              <ActionButton
+                icon="Ellipsis"
+                label={t("project.actions", { name })}
+                color={muted}
+                size={look.icon}
+                onPress={() => onMenu(reference)}
+                onHoverIn={hover.onHoverIn}
+              />
+            </RowActions>
+          </Pressable>
+        </View>
+      )}
       {collapsed
         ? null
         : workspaces.map((workspace, index) => renderWorkspace(workspace, look.workspaceIndent + shift, index))}

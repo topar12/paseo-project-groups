@@ -3,7 +3,14 @@ import { createDaemonConnection } from "./server/daemon";
 import { createProjectActions } from "./server/remove-project";
 import { createProjectIconReader } from "./server/project-icon";
 import { createWorkspaceActions } from "./server/workspace-actions";
-import { labelCatalogRpc, markWorkspaceRpc, projectIconRpc, projectIdsRpc, removeProjectRpc } from "./shared/rpc";
+import {
+  labelCatalogRpc,
+  markWorkspaceRpc,
+  projectIconRpc,
+  projectIdsRpc,
+  removeProjectRpc,
+  renameProjectRpc,
+} from "./shared/rpc";
 import { decorationsDocument, groupsDocument } from "./shared/settings";
 
 export default function contribute(server: PluginServerContext) {
@@ -14,6 +21,7 @@ export default function contribute(server: PluginServerContext) {
   const projects = createProjectActions(daemon);
   server.handle(removeProjectRpc, projects.removeProject);
   server.handle(projectIdsRpc, projects.projectIds);
+  server.handle(renameProjectRpc, projects.renameProject);
   const icons = createProjectIconReader(daemon);
   server.handle(projectIconRpc, icons.read);
   const workspaces = createWorkspaceActions(daemon);

@@ -19,6 +19,7 @@ export interface LocalDaemon {
   listProjects(): Promise<{ projects?: unknown }>;
   getProjectIcon(projectId: string): Promise<{ icon: DaemonIcon | null; error?: string | null }>;
   removeProject(projectId: string): Promise<{ removedWorkspaceIds?: readonly string[] }>;
+  renameProject(projectId: string, customName: string | null): Promise<unknown>;
   listWorkspaceLabels(): Promise<{ labels: readonly { name: string; color: string }[] }>;
   clearWorkspaceAttention(workspaceId: string): Promise<void>;
   markWorkspaceUnread(workspaceId: string): Promise<void>;

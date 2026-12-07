@@ -231,6 +231,8 @@ export function ProjectMenuDialog({
   onUnnest,
   onNewWorkspace,
   onOpenSettings,
+  rename,
+  onRename,
   onDecorate,
   onRemove,
   onClose,
@@ -247,6 +249,12 @@ export function ProjectMenuDialog({
   onNewWorkspace: () => void;
   /** Undefined where the app's project settings page can't be opened. */
   onOpenSettings?: () => void;
+  /**
+   * Only the daemon running the plugin can rename a project. `checking` while the plugin's host is
+   * not known yet, `otherHost` when the project is on another host.
+   */
+  rename: "available" | "checking" | "otherHost";
+  onRename: (name: string) => void;
   onDecorate: (name: string) => void;
   onRemove: () => void;
   onClose: () => void;
@@ -300,6 +308,14 @@ export function ProjectMenuDialog({
           {onOpenSettings ? (
             <MenuRow label={t("project.openSettings")} icon="Settings" theme={theme} onPress={onOpenSettings} />
           ) : null}
+          <MenuRow
+            label={t("project.rename")}
+            icon="Pencil"
+            theme={theme}
+            onPress={() => onRename(name)}
+            disabled={rename !== "available" || !project}
+          />
+          {rename === "otherHost" ? <MenuHint text={t("project.renameOtherHost")} theme={theme} /> : null}
           <MenuRow
             label={t("project.decorateItem")}
             icon="Palette"

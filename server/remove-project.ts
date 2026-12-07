@@ -1,5 +1,5 @@
 import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
-import type { projectIdsRpc, removeProjectRpc } from "../shared/rpc";
+import type { projectIdsRpc, removeProjectRpc, renameProjectRpc } from "../shared/rpc";
 import type { DaemonConnection, LocalDaemon } from "./daemon";
 
 export const NOT_ON_THIS_DAEMON =
@@ -21,7 +21,7 @@ async function ownProjects(daemon: LocalDaemon): Promise<RpcOutput<typeof projec
 
 /**
  * These handlers use the same local daemon connection as icons and labels because the
- * plugin API has no project removal. Running the `paseo` CLI failed on some desktop
+ * plugin API has no project removal or rename. Running the `paseo` CLI failed on some desktop
  * installs with `spawn EINVAL`.
  */
 export function createProjectActions(connection: DaemonConnection) {
@@ -40,6 +40,13 @@ export function createProjectActions(connection: DaemonConnection) {
         });
         return { removedWorkspaceIds: [...(result?.removedWorkspaceIds ?? [])] };
       }, { timeoutMs: 60_000 });
+    },
+    renameProject({ projectId, hostId, name }: RpcInput<typeof renameProjectRpc>): Promise<RpcOutput<typeof renameProjectRpc>> {
+      return connection.run(async (daemon, call) => {
+        if (hostId !== daemon.getLastServerInfoMessage()?.serverId) return { done: false };
+        await call(() => daemon.renameProject(projectId, name === null ? null : name.trim()));
+        return { done: true };
+      });
     },
   };
 }

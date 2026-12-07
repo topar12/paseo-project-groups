@@ -13,7 +13,7 @@ import {
 import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, Platform, Pressable, Text, View, type ScrollView as NativeScrollView } from "react-native";
-import { projectIdsRpc, removeProjectRpc } from "../shared/rpc";
+import { projectIdsRpc, removeProjectRpc, renameProjectRpc } from "../shared/rpc";
 import {
   appearanceDocument,
   decorationsDocument,
@@ -372,6 +372,7 @@ function GroupsList(view: PluginSidebarViewProps) {
   const decorationsState = useSettings(decorationsDocument);
   const removeProjectCall = useRpc(removeProjectRpc);
   const projectIdsCall = useRpc(projectIdsRpc);
+  const renameProjectCall = useRpc(renameProjectRpc);
   const toast = useToast();
   const t = useT();
   const look = useLook();
@@ -391,6 +392,16 @@ function GroupsList(view: PluginSidebarViewProps) {
   renamingRef.current = renamingId;
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [removing, setRemoving] = useState(false);
+  /** The project whose name is being edited, with the name it showed when editing began. */
+  const [renamingProject, setRenamingProject] = useState<{ key: string; name: string } | null>(null);
+  const renamingProjectRef = useRef<string | null>(null);
+  renamingProjectRef.current = renamingProject?.key ?? null;
+  /**
+   * The server id of the daemon running the plugin, the only host whose projects can be renamed
+   * here. Undefined until a project menu first asks; null when asking failed, and then the menu
+   * leaves it to the server.
+   */
+  const [pluginHost, setPluginHost] = useState<string | null | undefined>(undefined);
   const closeDialog = useCallback(() => setDialog(null), []);
 
   const projects = useProjects({ orderBy: "displayName" });
@@ -870,6 +881,56 @@ function GroupsList(view: PluginSidebarViewProps) {
     (reference: WorkspaceRef) => setDialog({ kind: "workspace", reference }),
     [],
   );
+  // Ask once a project menu opens, again on the next opening if it failed.
+  const projectMenuOpen = dialog?.kind === "project";
+  const pluginHostKnown = typeof pluginHost === "string";
+  useEffect(() => {
+    if (!projectMenuOpen || pluginHostKnown) return;
+    let cancelled = false;
+    projectIdsCall({}).then(
+      (daemon) => {
+        if (!cancelled) setPluginHost(daemon.serverId);
+      },
+      () => {
+        if (!cancelled) setPluginHost(null);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [pluginHostKnown, projectIdsCall, projectMenuOpen]);
+
+  const startProjectRename = useCallback((reference: ProjectRef, name: string) => {
+    setDialog(null);
+    renamingProjectRef.current = reference.key;
+    setRenamingProject({ key: reference.key, name });
+  }, []);
+  const cancelProjectRename = useCallback(() => {
+    renamingProjectRef.current = null;
+    setRenamingProject(null);
+  }, []);
+  const renameProject = useCallback(
+    (reference: ProjectRef, typed: string) => {
+      // Submit and blur both arrive; only the first one counts.
+      if (renamingProjectRef.current !== reference.key) return;
+      const shown = renamingProject?.key === reference.key ? renamingProject.name : null;
+      renamingProjectRef.current = null;
+      setRenamingProject(null);
+      // An empty name goes back to the name Paseo picks. Saving the shown name unchanged would pin
+      // an automatic name as a fixed one.
+      const name = typed.trim() || null;
+      if (name === shown) return;
+      renameProjectCall({ projectId: reference.id, hostId: reference.hostId, name }).then(
+        (result) => {
+          if (result.done) toast.show(t("project.renamed"));
+          else toast.error(t("project.renameOtherHost"));
+        },
+        (error: unknown) => toast.error(t("project.renameFailed", { reason: errorText(error) })),
+      );
+    },
+    [renameProjectCall, renamingProject, t, toast],
+  );
+
   const openProjectSettings = useCallback(
     (reference: ProjectRef) => {
       setDialog(null);
@@ -1096,6 +1157,9 @@ function GroupsList(view: PluginSidebarViewProps) {
         view={view}
         onToggle={toggleProject}
         onMenu={openProjectMenu}
+        renameFrom={renamingProject?.key === reference.key ? renamingProject.name : null}
+        onRename={renameProject}
+        onCancelRename={cancelProjectRename}
         renderWorkspace={renderWorkspace}
         // Inside a host's own Ungrouped section the header already names the host.
         hostLabel={multiHost && look.showHostTags && groupId !== null ? hostLabel(reference.hostId) : null}
@@ -1254,6 +1318,14 @@ function GroupsList(view: PluginSidebarViewProps) {
               view.navigation.openProject(dialog.reference);
             }}
             onOpenSettings={WEB ? () => openProjectSettings(dialog.reference) : undefined}
+            rename={
+              pluginHost === undefined
+                ? "checking"
+                : pluginHost !== null && pluginHost !== dialog.reference.hostId
+                  ? "otherHost"
+                  : "available"
+            }
+            onRename={(name) => startProjectRename(dialog.reference, name)}
             onDecorate={(name) =>
               setDialog({ kind: "decorate", target: { kind: "projects", key: dialog.reference.key, name } })
             }

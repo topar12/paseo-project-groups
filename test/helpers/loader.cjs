@@ -267,6 +267,7 @@ function makeHarness({
   appearance = {},
   activeAgent = null,
   activeWorkspace = null,
+  rpc = {},
 } = {}) {
   const workspaceRefCalls = [];
   const openedAgents = [];
@@ -366,7 +367,9 @@ function makeHarness({
       const snap = agentMap.get(key) ?? null;
       return snap && selector ? selector(snap) : snap;
     },
-    useRpc: () => async () => ({ serverId: "host-a", projectIds: [] }),
+    // `rpc` maps an RPC name to a handler, for tests that need to see or steer a plugin RPC. Every
+    // other RPC answers as the daemon of host-a with no projects.
+    useRpc: (definition) => rpc[definition.name] ?? (async () => ({ serverId: "host-a", projectIds: [] })),
     usePaseo: () => ({}),
   };
 

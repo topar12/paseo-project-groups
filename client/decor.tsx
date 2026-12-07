@@ -24,44 +24,20 @@ export const PALETTE = [
   { color: "#8B8D98", name: "gray" },
 ] as const;
 
-/** Lucide names offered in the picker. Search reaches the rest; any emoji works as well. */
+/**
+ * Lucide names offered in the picker: development first, then everyday ones. Search reaches the
+ * rest; any emoji works as well.
+ */
 export const ICONS: readonly string[] = [
-  "Folder",
-  "FolderGit2",
-  "Code",
-  "Terminal",
-  "Globe",
-  "Server",
-  "Database",
-  "Smartphone",
-  "Monitor",
-  "Package",
-  "Rocket",
-  "FlaskConical",
-  "BookOpen",
-  "FileText",
-  "PenTool",
-  "Palette",
-  "Briefcase",
-  "Building2",
-  "House",
-  "Users",
-  "Heart",
-  "Star",
-  "Zap",
-  "Bot",
-  "Brain",
-  "GraduationCap",
-  "Shield",
-  "Cloud",
-  "Gamepad2",
-  "Music",
-  "Camera",
-  "Leaf",
-  "Anchor",
-  "Waves",
-  "Flag",
-  "Lightbulb",
+  "Folder", "FolderGit2", "Code", "CodeXml", "Braces", "Terminal", "SquareTerminal", "FileCode",
+  "FileBraces", "GitBranch", "GitPullRequest", "GitMerge", "Bug", "TestTube", "FlaskConical",
+  "Wrench", "Settings", "Cpu", "Server", "Database", "Cloud", "Container", "Boxes", "Package",
+  "Blocks", "Puzzle", "Plug", "Webhook", "Workflow", "Network", "Globe", "AppWindow",
+  "LayoutDashboard", "Smartphone", "Monitor", "Laptop", "Bot", "Brain", "Sparkles", "Atom", "Gem",
+  "Coffee", "Rocket", "Shield", "KeyRound", "Lock", "ChartLine", "Activity", "Gauge", "BookOpen",
+  "FileText", "NotebookPen",
+  "PenTool", "Palette", "Briefcase", "BuildingComplex", "House", "Users", "Heart", "Star", "Zap",
+  "GraduationCap", "Gamepad2", "Music", "Camera", "Leaf", "Anchor", "WavesHorizontal", "Flag", "Lightbulb",
 ];
 
 /** Five rows of 36px icon cells with 4px gaps, so typing a search never resizes the dialog. */

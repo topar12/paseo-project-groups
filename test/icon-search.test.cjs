@@ -24,3 +24,19 @@ test("search returns nothing for an empty query and stops at the limit", () => {
   assert.equal(icons.searchIcons("a", 5).length, 5);
   assert.deepEqual(search("squirrel", 10), ["Squirrel"]);
 });
+
+test("every icon offered in the picker is a Lucide icon of the app's version, listed once", () => {
+  const { ICONS } = createLoader()("client/decor.tsx");
+  const known = new Set(icons.LUCIDE_NAMES);
+  assert.deepEqual([...ICONS.filter((name) => !known.has(name))], []);
+  assert.equal(new Set(ICONS).size, ICONS.length);
+});
+
+test("development icons come first in the picker", () => {
+  const { ICONS } = createLoader()("client/decor.tsx");
+  const firstEveryday = ICONS.indexOf("Briefcase");
+  for (const name of ["GitBranch", "Bug", "Container", "Database", "Terminal", "Webhook"]) {
+    const index = ICONS.indexOf(name);
+    assert.ok(index >= 0 && index < firstEveryday, `${name} is listed before the everyday icons`);
+  }
+});

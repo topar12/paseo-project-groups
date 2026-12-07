@@ -28,7 +28,7 @@ Folding a project or group hides its workspaces but not their status. The folded
 
 Pinned workspaces sit in the Pinned section at the top, with their project's name on the line under the title. A project whose workspaces are all pinned shows a pin in place of the fold arrow.
 
-The ⋯ button on a project moves it to another group, puts it under another project, starts a new workspace, opens its Project settings, copies its path or removes it. The ⋯ button on a workspace renames it, sets its labels, marks it as read or unread, pins it, copies the path or branch, or archives it. Project settings opens in the desktop app and in a browser; the phone app has no such item, because the plugin can't open that page there.
+The ⋯ button on a project moves it to another group, puts it under another project, starts a new workspace, opens its Project settings, renames it, copies its path or removes it. The ⋯ button on a workspace renames it, sets its labels, marks it as read or unread, pins it, copies the path or branch, or archives it. Project settings opens in the desktop app and in a browser; the phone app has no such item, because the plugin can't open that page there.
 
 ## Sub-projects
 
@@ -76,7 +76,7 @@ A jump unfolds the group or project that hides the target and scrolls to it.
 
 Projects show the image you gave them in Paseo, or a folder when they have none.
 
-To change a look, click a project's icon or a group's palette button. Pick one of 11 colors and one of 36 icons, search all Lucide icons by name, or type a single emoji. For a workspace, use Set color in its ⋯ menu. The color goes on the name and the icon.
+To change a look, click the palette button on a group or a project, or a project's icon. Pick one of 11 colors and one of 70 icons, with development icons first, search all Lucide icons by name, or type a single emoji. For a workspace, use Set color in its ⋯ menu. The color goes on the name and the icon.
 
 What you pick here only shows in this view and changes nothing in Paseo. Reset the icon to bring back the project's own image. Images can be PNG, JPEG, GIF or WebP, or an SVG that loads no outside files.
 
@@ -100,6 +100,8 @@ Settings are saved per device, so your phone and your computer can look differen
 Groups, their order, colors and icons are saved in the plugin's settings on the daemon. Every app connected to that daemon sees the same groups. Which groups are folded is saved per device. Project images come from the daemon running the plugin, over a local connection that uses Paseo's own installed modules. Nothing goes to an outside service. When an image can't be read, the folder icon shows instead. Label colors and marking a workspace as read or unread use the same local connection, because the plugin API has neither. A daemon only answers for its own host, so on another host labels show without colors. Agent relationships come from Paseo's own agent list, so the plugin stores nothing for them.
 
 Removing a project asks the daemon running the plugin to remove it, over the same local connection, because the plugin API has no call for it. Only that daemon's own projects can be removed this way. Paseo archives the project's workspaces and leaves the project folder on disk. Worktrees that Paseo created for those workspaces can be deleted when they are archived. The confirm dialog tells you this before anything happens.
+
+Renaming a project works the same way, because the plugin API has no call for it either. The new name shows everywhere in Paseo. Only projects on the daemon running the plugin can be renamed here; for other projects the menu says so. Saving an empty name goes back to the name Paseo picks.
 
 When a sub-project's parent disappears from the list, the plugin asks the daemon over the same local connection whether the parent still exists. It cleans up only when the daemon says the parent is gone, so a list that is still loading never loses your nesting.
 

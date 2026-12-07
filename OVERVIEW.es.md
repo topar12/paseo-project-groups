@@ -28,7 +28,7 @@ Contraer un proyecto o un grupo oculta sus espacios de trabajo, pero no su estad
 
 Los espacios de trabajo fijados aparecen en la sección **Fijados**, arriba, con el nombre de su proyecto en la línea debajo del título. Si todos los espacios de trabajo de un proyecto están fijados, el proyecto muestra un pin en lugar de la flecha de contraer.
 
-El botón ⋯ de un proyecto lo mueve a otro grupo, lo anida en otro proyecto, crea un espacio de trabajo nuevo, abre sus ajustes del proyecto, copia su ruta o lo quita de Paseo. El botón ⋯ de un espacio de trabajo lo renombra, cambia sus etiquetas, lo marca como leído o no leído, lo fija, copia la ruta o la rama, o lo archiva. Los ajustes del proyecto se abren en la app de escritorio y en el navegador. La app del teléfono no tiene esa opción, porque el plugin no puede abrir esa página ahí.
+El botón ⋯ de un proyecto lo mueve a otro grupo, lo anida en otro proyecto, crea un espacio de trabajo nuevo, abre sus ajustes del proyecto, lo renombra, copia su ruta o lo quita de Paseo. El botón ⋯ de un espacio de trabajo lo renombra, cambia sus etiquetas, lo marca como leído o no leído, lo fija, copia la ruta o la rama, o lo archiva. Los ajustes del proyecto se abren en la app de escritorio y en el navegador. La app del teléfono no tiene esa opción, porque el plugin no puede abrir esa página ahí.
 
 ## Subproyectos
 
@@ -76,7 +76,7 @@ Un salto expande el grupo o el proyecto que oculta el destino y se desplaza hast
 
 Los proyectos muestran la imagen que les diste en Paseo, o una carpeta si no tienen ninguna.
 
-Para cambiar el aspecto, haz clic en el ícono de un proyecto o en el botón de paleta de un grupo. Elige uno de 11 colores y uno de 36 íconos, busca cualquier ícono de Lucide por su nombre o escribe un solo emoji. Para un espacio de trabajo, usa **Cambiar color** en su menú ⋯. El color se aplica al nombre y al ícono.
+Para cambiar el aspecto, haz clic en el botón de paleta de un grupo o de un proyecto, o en el ícono de un proyecto. Elige uno de 11 colores y uno de 70 íconos, con los de desarrollo primero, busca cualquier ícono de Lucide por su nombre o escribe un solo emoji. Para un espacio de trabajo, usa **Cambiar color** en su menú ⋯. El color se aplica al nombre y al ícono.
 
 Lo que elijas aquí solo se ve en esta vista y no cambia nada en Paseo. Restablece el ícono para recuperar la imagen propia del proyecto. Las imágenes pueden ser PNG, JPEG, GIF o WebP, o un SVG que no cargue archivos externos.
 
@@ -100,6 +100,8 @@ Los ajustes se guardan en cada dispositivo, así que el teléfono y la computado
 Los grupos, su orden, los colores y los íconos se guardan en los ajustes del plugin en el daemon. Todas las apps conectadas a ese daemon ven los mismos grupos. Qué grupos están contraídos se guarda en cada dispositivo. Las imágenes de los proyectos vienen del daemon que ejecuta el plugin, por una conexión local que usa los módulos instalados de Paseo. Nada se envía a un servicio externo. Si una imagen no se puede leer, se muestra el ícono de carpeta. Los colores de las etiquetas y marcar un espacio de trabajo como leído o no leído usan la misma conexión local, porque la API de plugins no ofrece ninguna de las dos cosas. Un daemon solo responde por su propio host, así que en otro host las etiquetas se muestran sin colores. Las relaciones entre agentes vienen de la propia lista de agentes de Paseo, así que el plugin no guarda nada para ellas.
 
 Quitar un proyecto le pide al daemon que ejecuta el plugin que lo quite, por la misma conexión local, porque la API de plugins no tiene una llamada para eso. Solo se pueden quitar así los proyectos de ese mismo daemon. Paseo archiva los espacios de trabajo del proyecto y deja la carpeta del proyecto en el disco. Los worktrees que Paseo creó para esos espacios de trabajo pueden borrarse al archivarlos. El cuadro de confirmación te lo avisa antes de hacer nada.
+
+Renombrar un proyecto funciona igual, porque la API de plugins tampoco tiene una llamada para eso. El nombre nuevo se ve en todo Paseo. Solo se pueden renombrar aquí los proyectos del daemon que ejecuta el plugin; para los demás, el menú lo indica. Si guardas un nombre vacío, vuelve el nombre que elige Paseo.
 
 Cuando el proyecto padre de un subproyecto desaparece de la lista, el plugin le pregunta al daemon, por la misma conexión local, si el padre todavía existe. Solo limpia el enlace cuando el daemon confirma que el padre ya no está, así una lista que todavía se está cargando nunca pierde tus subproyectos.
 

@@ -13,6 +13,21 @@ export const removeProjectRpc = defineRpc({
 });
 
 /**
+ * Renames a project in Paseo through the plugin's local daemon connection, because the plugin SDK
+ * has no project rename call. A null name goes back to the name Paseo picks. `done` is false for
+ * a project of another host, which this daemon cannot rename.
+ */
+export const renameProjectRpc = defineRpc({
+  name: "project.rename",
+  input: z.object({
+    projectId: z.string().min(1),
+    hostId: z.string().refine((id) => id.trim().length > 0),
+    name: z.string().refine((name) => name.trim().length > 0).nullable(),
+  }),
+  output: z.object({ done: z.boolean() }),
+});
+
+/**
  * The daemon's own server id and project ids, read over the local daemon connection. Unlike the
  * client's project list, this answer is never partial: it fails instead.
  */
