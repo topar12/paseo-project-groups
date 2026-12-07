@@ -45,6 +45,7 @@ export const LANGUAGES = ["auto", "en", "es", "ko", "zh-CN"] as const;
 export const WORKSPACE_SORTS = ["name", "created", "lastPrompt"] as const;
 export const WORKSPACE_TITLES = ["title", "branch"] as const;
 export const ROW_TRAILINGS = ["diff", "timestamp", "none"] as const;
+export const RUNNING_INDICATORS = ["spinner", "cat", "dog", "rabbit", "rocket"] as const;
 
 /** Sidebar look. Device scope because text size and spacing depend on the screen. */
 export const appearanceDocument = defineSettings({
@@ -62,6 +63,8 @@ export const appearanceDocument = defineSettings({
     /** With several hosts connected, a host name tag after each project in a group. */
     showHostTags: z.boolean().default(true),
     showStatusDots: z.boolean().default(true),
+    /** What a running workspace shows, in its row and on a folded row's icon. */
+    runningIndicator: z.enum(RUNNING_INDICATORS).default("spinner"),
     /** A folded project or group shows its most urgent workspace status on its icon. */
     showFoldedStatus: z.boolean().default(true),
     /** Replaced by `rowTrailing`; read only when that is unset. */
@@ -92,6 +95,7 @@ export type AppearanceValues = z.infer<typeof appearanceDocument.schema>;
 export type WorkspaceSort = (typeof WORKSPACE_SORTS)[number];
 export type WorkspaceTitle = (typeof WORKSPACE_TITLES)[number];
 export type RowTrailing = (typeof ROW_TRAILINGS)[number];
+export type RunningIndicator = (typeof RUNNING_INDICATORS)[number];
 
 /** A color and/or icon the user chose for one sidebar item. Null means "use the default". */
 export const decorationSchema = z.object({

@@ -1,22 +1,33 @@
 import { Platform } from "react-native";
 
+/** A Web Animations keyframe: a CSS transform, with optional offset and easing to the next one. */
+export interface TransformKeyframe {
+  transform: string;
+  offset?: number;
+  easing?: string;
+}
+
 interface AnimatableView {
   animate(
-    keyframes: { transform: string }[],
+    keyframes: TransformKeyframe[],
     options: { duration: number; iterations: number },
   ): { startTime: number | null; cancel(): void };
 }
 
-export function animateSpinnerOnWeb(view: unknown, duration: number): (() => void) | undefined {
+/**
+ * Loops a transform on a web view with the browser's own animations, so no JS frame loop runs.
+ * Every view is anchored to the document timeline, so views mounted later move in step.
+ */
+export function animateOnWeb(
+  view: unknown,
+  keyframes: TransformKeyframe[],
+  duration: number,
+): (() => void) | undefined {
   if (Platform.OS !== "web") return;
   const element = view as Partial<AnimatableView> | null;
   if (typeof element?.animate !== "function") return;
 
-  const animation = element.animate(
-    [{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }],
-    { duration, iterations: Infinity },
-  );
-  // Anchor every ring to the document timeline, including rings mounted later.
+  const animation = element.animate(keyframes, { duration, iterations: Infinity });
   animation.startTime = 0;
   return () => animation.cancel();
 }

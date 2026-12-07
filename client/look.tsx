@@ -1,5 +1,12 @@
 import { createContext, useContext } from "react";
-import { appearanceDocument, type AppearanceValues, type RowTrailing, type WorkspaceSort, type WorkspaceTitle } from "../shared/settings";
+import {
+  appearanceDocument,
+  type AppearanceValues,
+  type RowTrailing,
+  type RunningIndicator,
+  type WorkspaceSort,
+  type WorkspaceTitle,
+} from "../shared/settings";
 
 /** Concrete sizes derived from the appearance settings. Every row reads these. */
 export interface Look {
@@ -18,6 +25,7 @@ export interface Look {
   showProjectIcons: boolean;
   showHostTags: boolean;
   showStatusDots: boolean;
+  runningIndicator: RunningIndicator;
   showFoldedStatus: boolean;
   trailing: RowTrailing;
   showBranch: boolean;
@@ -62,6 +70,7 @@ export function lookFrom(values: AppearanceValues): Look {
     showProjectIcons: values.showProjectIcons,
     showHostTags: values.showHostTags,
     showStatusDots: values.showStatusDots,
+    runningIndicator: values.runningIndicator,
     showFoldedStatus: values.showFoldedStatus,
     trailing: values.rowTrailing ?? (values.showDiffStats ? "diff" : "none"),
     showBranch: values.showBranch,

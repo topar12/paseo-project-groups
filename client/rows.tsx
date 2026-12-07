@@ -499,13 +499,14 @@ export function indicatorColor(indicator: WorkspaceIndicator, theme: Theme): str
 }
 
 export function StatusDot({ color, running = false }: { color: string; running?: boolean }) {
+  const { runningIndicator } = useLook();
   return (
     <View
       pointerEvents="none"
       style={{ width: 12, height: 12, flexShrink: 0, alignItems: "center", justifyContent: "center" }}
     >
       {running ? (
-        <RunningSpinner color={color} size={12} />
+        <RunningSpinner color={color} size={12} kind={runningIndicator} />
       ) : (
         <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: color }} />
       )}
@@ -584,6 +585,7 @@ function StatusBadge({
   backdrop: boolean;
 }) {
   const t = useT();
+  const { runningIndicator } = useLook();
   if (status === "done") return null;
   const color = theme.colors[INDICATOR_COLOR[status]];
   return (
@@ -602,7 +604,7 @@ function StatusBadge({
       }}
     >
       {status === "running" ? (
-        <RunningSpinner color={color} size={10} />
+        <RunningSpinner color={color} size={10} kind={runningIndicator} />
       ) : status === "needs_input" ? (
         <Icon name="CircleAlert" size={11} color={color} />
       ) : (

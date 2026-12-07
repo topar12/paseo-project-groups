@@ -53,7 +53,7 @@ test("a later running indicator joins the current rotation and the last one stop
       },
     },
     // Fail explicitly if native rings ever invoke the browser Web Animations helper.
-    "client/web.ts": { animateSpinnerOnWeb: () => assert.fail("Native rings should not use browser animations") },
+    "client/web.ts": { animateOnWeb: () => assert.fail("Native rings should not use browser animations") },
   });
   const { RunningSpinner } = load("client/running-spinner.tsx");
   const list = (ids) =>

@@ -90,6 +90,7 @@ El botón del extremo derecho de la barra de herramientas abre un menú **Vista*
 - cuánto se desplazan a la derecha los proyectos y los espacios de trabajo
 - si los nombres de grupo van en negrita
 - qué detalles se muestran: íconos de proyecto, etiquetas con el nombre del host, indicadores de estado, estado en filas contraídas, la sección Fijados y las líneas de relación
+- el indicador de actividad: un círculo giratorio, un gato, un perro o un conejo saltando, o un cohete temblando
 - cómo se muestran los espacios de trabajo: ordenados por nombre, creación o último mensaje; titulados con su título o con el nombre de la rama; una línea con la rama y las etiquetas debajo del nombre; líneas modificadas, última actividad o nada a la derecha del nombre; y si se muestran los espacios en segundo plano
 - el idioma: igual que la app, English, 한국어, 简体中文 o Español
 

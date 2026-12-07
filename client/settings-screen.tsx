@@ -16,13 +16,14 @@ import {
   INDENTS,
   LANGUAGES,
   ROW_TRAILINGS,
+  RUNNING_INDICATORS,
   TEXT_SIZES,
   WORKSPACE_SORTS,
   WORKSPACE_TITLES,
   type AppearanceValues,
 } from "../shared/settings";
 import { useT } from "./i18n";
-import { DEFAULT_APPEARANCE, lookFrom } from "./look";
+import { DEFAULT_APPEARANCE, LookContext, lookFrom } from "./look";
 import { Badged, rowStyles, StatusDot } from "./rows";
 import { useSettingsSaver } from "./save";
 
@@ -38,64 +39,67 @@ function Preview({ values, theme }: { values: AppearanceValues; theme: PluginSur
   const dot = (color: string, running = false) =>
     look.showStatusDots ? <StatusDot color={color} running={running} /> : null;
   const folded = (status: "needs_input" | "attention") => (look.showFoldedStatus ? status : "done");
+  // Rows read the look from context, so the sample uses the values being chosen.
   return (
-    <View
-      style={{
-        paddingVertical: 6,
-        borderRadius: 8,
-        borderWidth: 1,
-        borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface1,
-      }}
-    >
-      <View style={styles.header}>
-        <Icon name="ChevronDown" size={look.icon - 1} color={muted} />
-        <Text style={styles.groupName}>{t("settings.sampleGroup")}</Text>
-        <Text style={styles.detail}>2</Text>
-      </View>
-      <View style={[styles.row, { paddingLeft: look.projectIndent }]}>
-        <Icon name="ChevronDown" size={look.icon - 1} color={muted} />
-        {look.showProjectIcons ? <Icon name="Folder" size={look.icon} color={muted} /> : null}
-        <Text style={styles.projectName}>my-app</Text>
-      </View>
-      <View style={[styles.row, styles.rounded, styles.selected, { paddingLeft: look.workspaceIndent - 4 }]}>
-        {dot(theme.colors.accent, true)}
-        <Text numberOfLines={1} style={styles.workspaceName}>
-          {t("settings.sampleWorkspace")}
-        </Text>
-        {look.trailing === "diff" ? (
-          <Text style={styles.detail}>
-            <Text style={{ color: theme.colors.statusSuccess }}>+42</Text>{" "}
-            <Text style={{ color: theme.colors.statusDanger }}>−7</Text>
-          </Text>
-        ) : look.trailing === "timestamp" ? (
-          <Text style={styles.detail}>5m</Text>
-        ) : null}
-      </View>
-      <View style={[styles.row, { paddingLeft: look.workspaceIndent }]}>
-        {dot(theme.colors.statusSuccess)}
-        <Text numberOfLines={1} style={styles.workspaceName}>
-          main
-        </Text>
-      </View>
-      <View style={[styles.row, { paddingLeft: look.projectIndent }]}>
-        <Icon name="ChevronRight" size={look.icon - 1} color={muted} />
-        <Badged status={folded("needs_input")} theme={theme} reserve={look.showFoldedStatus}>
+    <LookContext.Provider value={look}>
+      <View
+        style={{
+          paddingVertical: 6,
+          borderRadius: 8,
+          borderWidth: 1,
+          borderColor: theme.colors.border,
+          backgroundColor: theme.colors.surface1,
+        }}
+      >
+        <View style={styles.header}>
+          <Icon name="ChevronDown" size={look.icon - 1} color={muted} />
+          <Text style={styles.groupName}>{t("settings.sampleGroup")}</Text>
+          <Text style={styles.detail}>2</Text>
+        </View>
+        <View style={[styles.row, { paddingLeft: look.projectIndent }]}>
+          <Icon name="ChevronDown" size={look.icon - 1} color={muted} />
           {look.showProjectIcons ? <Icon name="Folder" size={look.icon} color={muted} /> : null}
-        </Badged>
-        <Text style={styles.projectName}>api-server</Text>
-        <Text style={styles.detail}>3</Text>
+          <Text style={styles.projectName}>my-app</Text>
+        </View>
+        <View style={[styles.row, styles.rounded, styles.selected, { paddingLeft: look.workspaceIndent - 4 }]}>
+          {dot(theme.colors.accent, true)}
+          <Text numberOfLines={1} style={styles.workspaceName}>
+            {t("settings.sampleWorkspace")}
+          </Text>
+          {look.trailing === "diff" ? (
+            <Text style={styles.detail}>
+              <Text style={{ color: theme.colors.statusSuccess }}>+42</Text>{" "}
+              <Text style={{ color: theme.colors.statusDanger }}>−7</Text>
+            </Text>
+          ) : look.trailing === "timestamp" ? (
+            <Text style={styles.detail}>5m</Text>
+          ) : null}
+        </View>
+        <View style={[styles.row, { paddingLeft: look.workspaceIndent }]}>
+          {dot(theme.colors.statusSuccess)}
+          <Text numberOfLines={1} style={styles.workspaceName}>
+            main
+          </Text>
+        </View>
+        <View style={[styles.row, { paddingLeft: look.projectIndent }]}>
+          <Icon name="ChevronRight" size={look.icon - 1} color={muted} />
+          <Badged status={folded("needs_input")} theme={theme} reserve={look.showFoldedStatus}>
+            {look.showProjectIcons ? <Icon name="Folder" size={look.icon} color={muted} /> : null}
+          </Badged>
+          <Text style={styles.projectName}>api-server</Text>
+          <Text style={styles.detail}>3</Text>
+        </View>
+        <View style={{ height: look.groupGap }} />
+        <View style={styles.header}>
+          <Icon name="ChevronRight" size={look.icon - 1} color={muted} />
+          <Badged status={folded("attention")} theme={theme} reserve={look.showFoldedStatus}>
+            {null}
+          </Badged>
+          <Text style={styles.groupName}>{t("settings.sampleGroup2")}</Text>
+          <Text style={styles.detail}>4</Text>
+        </View>
       </View>
-      <View style={{ height: look.groupGap }} />
-      <View style={styles.header}>
-        <Icon name="ChevronRight" size={look.icon - 1} color={muted} />
-        <Badged status={folded("attention")} theme={theme} reserve={look.showFoldedStatus}>
-          {null}
-        </Badged>
-        <Text style={styles.groupName}>{t("settings.sampleGroup2")}</Text>
-        <Text style={styles.detail}>4</Text>
-      </View>
-    </View>
+    </LookContext.Provider>
   );
 }
 
@@ -267,6 +271,13 @@ export function AppearanceSettings({ theme }: PluginSurfaceProps) {
             hint={t("settings.statusDotsHint")}
             value={values.showStatusDots}
             onValueChange={(showStatusDots) => update({ showStatusDots })}
+          />
+          <SettingsSelect
+            label={t("settings.runningIndicator")}
+            hint={t("settings.runningIndicatorHint")}
+            value={values.runningIndicator}
+            options={RUNNING_INDICATORS.map((kind) => ({ value: kind, label: t(`settings.runningIndicators.${kind}`) }))}
+            onValueChange={(runningIndicator) => update({ runningIndicator })}
           />
           <SettingsSwitch
             label={t("settings.foldedStatus")}
