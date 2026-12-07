@@ -248,6 +248,9 @@ function StatusMessage({
   );
 }
 
+/** Padding around the toolbar's fold icon; its empty slot in By relation uses the same width. */
+const FOLD_BUTTON_PADDING = 6;
+
 function ToolbarRow({
   view,
   allFolded,
@@ -326,14 +329,17 @@ function ToolbarRow({
           );
         })}
       </View>
-      {/* Folds belong to the project view; the relation tree has none. */}
-      {byRelation ? null : (
+      {/* Folds belong to the project view; the relation tree has none. An empty slot of the same
+          width keeps the mode switch from moving when the view changes. */}
+      {byRelation ? (
+        <View pointerEvents="none" style={{ width: look.icon + 2 * FOLD_BUTTON_PADDING }} />
+      ) : (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={allFolded ? t("sidebar.expandAll") : t("sidebar.collapseAll")}
           hitSlop={4}
           onPress={onFoldAll}
-          style={{ padding: 6, borderRadius: 6 }}
+          style={{ padding: FOLD_BUTTON_PADDING, borderRadius: 6 }}
         >
           <Icon
             name={allFolded ? "ChevronsUpDown" : "ChevronsDownUp"}
