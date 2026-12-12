@@ -76,3 +76,19 @@ export const markWorkspaceRpc = defineRpc({
   input: z.object({ hostId: z.string().min(1), workspaceId: z.string().min(1), read: z.boolean() }),
   output: z.object({ done: z.boolean() }),
 });
+
+// Provider-owned workers (e.g. Codex) are not Paseo tabs. Return no task descriptions or messages.
+const providerSubagent = z.object({
+  id: z.string().min(1),
+  hostId: z.string().min(1),
+  parentAgentId: z.string().min(1),
+  parentSubagentId: z.string().nullable(),
+  title: z.string().nullable(),
+  status: z.enum(["running", "completed", "failed", "canceled"]),
+});
+export type ProviderSubagent = z.infer<typeof providerSubagent>;
+export const providerSubagentsRpc = defineRpc({
+  name: "agents.subagents",
+  input: z.object({ parents: z.array(z.object({ hostId: z.string().min(1), id: z.string().min(1) })) }),
+  output: z.object({ subagents: z.array(providerSubagent) }),
+});

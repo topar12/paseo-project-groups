@@ -1,5 +1,7 @@
 import type { AgentRef, WorkspaceRef } from "@getpaseo/plugin/client";
 
+import type { ProviderSubagent } from "../shared/rpc";
+
 interface AgentGroup {
   readonly key: string;
   readonly items: readonly AgentRef[];
@@ -24,7 +26,11 @@ export function sameWorkspaceRef(
  * in a separate list under their workspace. The relation view follows the actual
  * agent tree, including parents that are themselves tabs in the same workspace.
  */
-export function agentRelationships(groups: readonly AgentGroup[], mode: "project" | "relation" = "project") {
+export function agentRelationships(
+  groups: readonly AgentGroup[],
+  mode: "project" | "relation" = "project",
+  providerRows: readonly ProviderSubagent[] = [],
+) {
   const rawAgents = new Map<string, AgentRef>();
   const workspaces = new Map<string, string>();
   const rawByWorkspace = new Map<string, readonly AgentRef[]>();
@@ -46,6 +52,37 @@ export function agentRelationships(groups: readonly AgentGroup[], mode: "project
     for (const child of group.items) {
       if (child.key === parent.key || !rawAgents.has(child.key)) continue;
       rawParents.set(child.key, parent);
+    }
+  }
+
+  // Provider ids are scoped to a real Paseo parent. These local row references
+  // never go to useAgent or navigation.openAgent; only their owner can open.
+  const providers = new Map<string, ProviderSubagent & { owner: AgentRef }>();
+  if (providerRows.length) {
+    const parentKey = (host: string, id: string) => JSON.stringify([host, id]);
+    const owners = new Map([...rawAgents.values()].map((agent) => [parentKey(agent.hostId, agent.id), agent]));
+    const extra = new Map<string, AgentRef[]>();
+    const rowKey = (owner: AgentRef, id: string) => `provider:${JSON.stringify([owner.key, id])}`;
+    for (const item of providerRows) {
+      const owner = owners.get(parentKey(item.hostId, item.parentAgentId));
+      if (!owner || owners.has(parentKey(item.hostId, item.id))) continue;
+      const key = rowKey(owner, item.id);
+      if (providers.has(key)) continue;
+      const workspace = workspaces.get(owner.key)!;
+      const ref: AgentRef = { kind: "agent", id: item.id, hostId: owner.hostId, key };
+      providers.set(key, { ...item, owner });
+      rawAgents.set(key, ref);
+      workspaces.set(key, workspace);
+      const local = extra.get(workspace) ?? [];
+      local.push(ref);
+      extra.set(workspace, local);
+    }
+    for (const [workspace, local] of extra) {
+      rawByWorkspace.set(workspace, [...rawByWorkspace.get(workspace)!, ...local]);
+    }
+    for (const [key, { owner, parentSubagentId }] of providers) {
+      const parent = parentSubagentId ? rawAgents.get(rowKey(owner, parentSubagentId)) : undefined;
+      rawParents.set(key, parent && parent.key !== key ? parent : owner);
     }
   }
 
@@ -119,7 +156,7 @@ export function agentRelationships(groups: readonly AgentGroup[], mode: "project
       if (first.length) tabRows.set(key, flattenRows(first, tabChildren, 1));
     }
   }
-  return { agents, workspaces, byWorkspace, parents, children, rootOf, tabRows, tabParents, tabChildren };
+  return { agents, workspaces, byWorkspace, parents, children, rootOf, tabRows, tabParents, tabChildren, providers };
 }
 
 export type AgentRelationships = ReturnType<typeof agentRelationships>;

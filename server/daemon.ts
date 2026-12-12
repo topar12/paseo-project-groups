@@ -1,4 +1,5 @@
 /// <reference types="node" />
+import type { ProviderSubagent } from "../shared/rpc";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
@@ -16,6 +17,9 @@ export interface LocalDaemon {
   close(): Promise<void>;
   getConnectionState?(): { status: string };
   getLastServerInfoMessage(): { serverId: string } | null;
+  listProviderSubagents?(parentAgentId: string): Promise<{
+    subagents: readonly (Omit<ProviderSubagent, "hostId" | "parentSubagentId"> & { parentSubagentId?: string | null })[];
+  }>;
   listProjects(): Promise<{ projects?: unknown }>;
   getProjectIcon(projectId: string): Promise<{ icon: DaemonIcon | null; error?: string | null }>;
   removeProject(projectId: string): Promise<{ removedWorkspaceIds?: readonly string[] }>;

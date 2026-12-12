@@ -40,6 +40,7 @@ import type { Hit } from "./hit";
 import { useT } from "./i18n";
 import { DisplayMenuButton } from "./display-menu";
 import { DEFAULT_APPEARANCE, LookContext, lookFrom, useLook } from "./look";
+import { useProviderSubagents } from "./provider-subagents";
 import { ProjectIcon } from "./project-icon";
 import {
   addGroup,
@@ -438,13 +439,16 @@ function GroupsList(view: PluginSidebarViewProps) {
   const agentGroups = useAgents({
     where: (agent) => !agent.background && workspaceProjects.has(agent.workspace.key),
     orderBy: ["createdAt", "asc"],
-    groupBy: (agent) => agent.parentAgent
-      ? [`w:${agent.workspace.key}`, `a:${agent.parentAgent.key}`]
-      : `w:${agent.workspace.key}`,
+    groupBy: (agent) => [
+      `w:${agent.workspace.key}`,
+      ...(agent.parentAgent ? [`a:${agent.parentAgent.key}`] : []),
+      agent.status === "running" || agent.status === "initializing" ? "live" : "idle",
+    ],
   });
+  const providerRows = useProviderSubagents(agentGroups);
   const relationships = useMemo(
-    () => agentRelationships(agentGroups, byRelation ? "relation" : "project"),
-    [agentGroups, byRelation],
+    () => agentRelationships(agentGroups, byRelation ? "relation" : "project", providerRows),
+    [agentGroups, byRelation, providerRows],
   );
   const families = useMemo(() => relationshipFamilies(relationships), [relationships]);
   const activeAgentKey = useMemo(() => {
@@ -757,8 +761,8 @@ function GroupsList(view: PluginSidebarViewProps) {
 
   /** Normal click/tap opens the agent directly without disturbing sidebar scroll or folds. */
   const openAgent = useCallback((agent: AgentRef) => {
-    view.navigation.openAgent(agent);
-  }, [view.navigation]);
+    view.navigation.openAgent(relationships.providers.get(agent.key)?.owner ?? agent);
+  }, [relationships.providers, view.navigation]);
 
   /** Explicit keyboard jump unfolds collapsed sections and minimally scrolls only when off-screen. */
   const jumpToAgent = useCallback((agent: AgentRef) => {
@@ -779,9 +783,10 @@ function GroupsList(view: PluginSidebarViewProps) {
     const wasCollapsed = folds.some((foldKey) => collapsed.has(foldKey));
     if (wasCollapsed) reveal(folds);
     revealAgent(agent.key, { focus: true, wasCollapsed });
-    view.navigation.openAgent(agent);
+    openAgent(agent);
   }, [
     byRelation,
+    openAgent,
     collapsed,
     layout,
     look.showPinned,

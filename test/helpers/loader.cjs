@@ -268,6 +268,7 @@ function makeHarness({
   activeAgent = null,
   activeWorkspace = null,
   rpc = {},
+  queryCache,
 } = {}) {
   const workspaceRefCalls = [];
   const openedAgents = [];
@@ -376,6 +377,7 @@ function makeHarness({
   const load = createLoader({
     "react-native": { Platform: { OS: platform } },
     "@getpaseo/plugin/client": sdkClient,
+    ...(queryCache ? { "@tanstack/react-query": { useQuery: queryCache } } : {}),
   });
 
   const entry = load("index.client.tsx").default;

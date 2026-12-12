@@ -566,6 +566,34 @@ function AgentRow({
   );
 }
 
+/** Provider sessions have rows but no independently navigable Paseo tab. */
+function ProviderRow({ row, indent, sidebar, tree = false }: {
+  row: RelationshipRow;
+  indent: number;
+  sidebar: RelationshipActions;
+  tree?: boolean;
+}) {
+  const { agent } = row;
+  const { theme, layout } = sidebar.view;
+  const t = useT();
+  const item = sidebar.model.providers.get(agent.key)!;
+  const title = item.title?.trim() || t("relation.subagent");
+  return (
+    <RelationAnchor agentKeys={[agent.key]} sidebar={sidebar}>
+      <SubagentLine
+        row={row}
+        indent={indent}
+        compact={layout.compact}
+        theme={theme}
+        title={title}
+        tree={tree}
+        indicator={item.status === "running" || item.status === "failed" ? item.status : "done"}
+        action={{ key: agent.key, open: () => sidebar.open(agent), parent: true }}
+      />
+    </RelationAnchor>
+  );
+}
+
 /** Local agent tabs have their own status. Project metadata belongs to the workspace above. */
 function WorkspaceTabRow({ row, indent, sidebar }: {
   row: RelationshipRow;
@@ -597,7 +625,7 @@ function WorkspaceTabRow({ row, indent, sidebar }: {
 }
 
 /** The settings preview uses the same layout without registering real agent actions. */
-export function SubagentLine({ row, indent, compact, theme, title, indicator, selected = false, action }: {
+export function SubagentLine({ row, indent, compact, theme, title, indicator, selected = false, action, tree = false }: {
   row: Omit<RelationshipRow, "agent">;
   indent: number;
   compact: boolean;
@@ -605,15 +633,16 @@ export function SubagentLine({ row, indent, compact, theme, title, indicator, se
   title: string;
   indicator: WorkspaceIndicator;
   selected?: boolean;
-  action?: { key: string; open(): void };
+  tree?: boolean;
+  action?: { key: string; open(): void; parent?: boolean };
 }) {
   const { depth, last, guides } = row;
   const look = useLook();
   const styles = useRowStyles(theme);
   const t = useT();
   const [hovered, setHovered] = useState(false);
-  const step = compact ? 12 : 15;
-  const base = indent + (look.showStatusDots ? 6 : 0);
+  const step = compact ? 12 : tree ? 14 : 15;
+  const base = indent + (!tree && look.showStatusDots ? 6 : 0);
   const style = [
     styles.row, styles.rounded,
     { paddingLeft: base + Math.min(depth, 4) * step },
@@ -646,7 +675,7 @@ export function SubagentLine({ row, indent, compact, theme, title, indicator, se
     <Pressable
       {...sidebarNavProps({ pgNav: "", pgAgent: action.key })}
       accessibilityRole="button"
-      accessibilityLabel={t("workspace.open", { name: title })}
+      accessibilityLabel={t(action.parent ? "relation.openParent" : "workspace.open", { name: title })}
       accessibilityHint={indicator === "done" ? undefined : t(`status.${indicator}`)}
       accessibilityState={{ selected }}
       onPress={action.open}
@@ -801,9 +830,10 @@ export function RelationshipWorkspace({
       ) : (
         <WorkspaceRow {...shared} view={view} />
       )}
-      {!folded && rows?.map((row) => (
-        <WorkspaceTabRow key={row.agent.key} row={row} indent={indent} sidebar={sidebar} />
-      ))}
+      {!folded && rows?.map((row) => model.providers.has(row.agent.key)
+        ? <ProviderRow key={row.agent.key} row={row} indent={indent} sidebar={sidebar} />
+        : <WorkspaceTabRow key={row.agent.key} row={row} indent={indent} sidebar={sidebar} />
+      )}
     </>
   );
 }
@@ -852,7 +882,15 @@ export function RelationshipsList({
   const step = layout.compact ? 12 : 14;
   return (
     <View style={{ paddingTop: 4, gap: 2 }}>
-      {nodes.map(({ agent, depth, last, guides }) => (
+      {nodes.map(({ agent, depth, last, guides }) => sidebar.model.providers.has(agent.key) ? (
+        <ProviderRow
+          key={agent.key}
+          row={{ agent, depth, last, guides }}
+          indent={base}
+          tree
+          sidebar={sidebar}
+        />
+      ) : (
         <AgentRow
           key={agent.key}
           agent={agent}
