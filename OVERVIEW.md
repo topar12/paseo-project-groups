@@ -58,11 +58,11 @@ An agent can start sub-agents in other workspaces, even in other projects. Group
 - The parent's row shows how many children it has.
 - Each family has its own color, shared by its line and its child count, so crossing families stay easy to tell apart.
 - Select or point at one of them, and the whole family lights up.
-- Sub-agents in the same workspace appear below its name. Select a row to open that agent’s tab. The arrow beside the count folds the list on this device.
+- Both views show only running sub-agents within a workspace. In By project they appear under the workspace name. When the last one finishes, the count and arrow disappear. Select a row to open that agent’s tab. The arrow beside the count folds the list on this device.
 - On the plugin’s own host, the list also includes workers run inside a provider such as Codex. Selecting one opens the parent conversation because these workers have no separate Paseo tab.
 - To hide the lines, the child count and the highlight, turn off **Relationship lines** in the settings.
 
-**By relation** at the top of the sidebar shows every agent as a tree instead: each parent with its children under it, and the project name under each agent. It follows the same Display choices as the project view: Sort, Title, status dots, and the branch and labels under each name. **By project** goes back to the groups. The sidebar always opens **By project**.
+**By relation** at the top of the sidebar shows the agent tree: each parent with its children under it, and the project name under each agent. It follows the same Display choices as the project view: Sort, Title, status dots, and the branch and labels under each name. **By project** goes back to the groups. The sidebar always opens **By project**.
 
 In the desktop app and in a browser, the keyboard can move through the list. When a sidebar row has keyboard focus:
 

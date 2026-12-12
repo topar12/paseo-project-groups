@@ -264,7 +264,7 @@ function Preview({ values, theme, compact, showTabs }: {
               compact={compact}
               theme={theme}
               title={t("settings.sampleReview")}
-              indicator="attention"
+              indicator="running"
             />
           </>
         )}

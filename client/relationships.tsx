@@ -587,7 +587,7 @@ function ProviderRow({ row, indent, sidebar, tree = false }: {
         theme={theme}
         title={title}
         tree={tree}
-        indicator={item.status === "running" || item.status === "failed" ? item.status : "done"}
+        indicator="running"
         action={{ key: agent.key, open: () => sidebar.open(agent), parent: true }}
       />
     </RelationAnchor>

@@ -17,7 +17,7 @@ export function createWorkspaceActions(connection: DaemonConnection) {
           for (const [offset, result] of results.entries()) {
             if (result.status === "rejected") continue; // A parent can close between listing and reading.
             for (const child of result.value.subagents) {
-              if (child.parentAgentId !== ids[start + offset]) continue;
+              if (child.status !== "running" || child.parentAgentId !== ids[start + offset]) continue;
               subagents.push({
                 hostId, parentAgentId: child.parentAgentId, parentSubagentId: child.parentSubagentId ?? null,
                 id: child.id, title: child.title, status: child.status,

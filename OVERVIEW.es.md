@@ -58,11 +58,11 @@ Un agente puede iniciar subagentes en otros espacios de trabajo, incluso en otro
 - La fila del padre muestra cuántos hijos tiene.
 - Cada familia tiene su propio color, compartido por su línea y por el número de hijos, para que las familias que se cruzan se distingan bien.
 - Si seleccionas uno de ellos o pasas el puntero encima, toda la familia se resalta.
-- Los subagentes del mismo espacio aparecen debajo de su nombre. Pulsa una fila para abrir su pestaña. La flecha junto al número contrae o expande la lista en este dispositivo.
+- Ambas vistas muestran solo los subagentes en ejecución dentro del mismo espacio. Cuando termina el último, desaparecen el número y la flecha. Pulsa una fila para abrir su pestaña. La flecha junto al número contrae o expande la lista en este dispositivo.
 - En el host del complemento también aparecen los subagentes internos de proveedores como Codex. Al elegir uno se abre la conversación principal porque no tiene pestaña propia.
 - Para ocultar las líneas, el número de hijos y el resaltado, desactiva **Líneas de relación** en los ajustes.
 
-**Por relación**, arriba en la barra lateral, muestra todos los agentes como un árbol: cada padre con sus hijos debajo, y el nombre del proyecto debajo de cada agente. Sigue las mismas opciones de vista que la vista por proyecto: el orden, el título, los indicadores de estado, y la rama y las etiquetas debajo de cada nombre. **Por proyecto** vuelve a los grupos. La barra lateral siempre se abre en **Por proyecto**.
+**Por relación**, arriba en la barra lateral, muestra el árbol de agentes: cada padre con sus hijos debajo, y el nombre del proyecto debajo de cada agente. Sigue las mismas opciones de vista que la vista por proyecto: el orden, el título, los indicadores de estado, y la rama y las etiquetas debajo de cada nombre. **Por proyecto** vuelve a los grupos. La barra lateral siempre se abre en **Por proyecto**.
 
 En la app de escritorio y en el navegador puedes recorrer la lista con el teclado. Cuando una fila de la barra lateral tiene el foco:
 

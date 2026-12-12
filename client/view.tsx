@@ -442,7 +442,7 @@ function GroupsList(view: PluginSidebarViewProps) {
     groupBy: (agent) => [
       `w:${agent.workspace.key}`,
       ...(agent.parentAgent ? [`a:${agent.parentAgent.key}`] : []),
-      agent.status === "running" || agent.status === "initializing" ? "live" : "idle",
+      agent.status === "running" || (agent.backgroundWork?.count ?? 0) > 0 ? "live" : "idle",
     ],
   });
   const providerRows = useProviderSubagents(agentGroups);

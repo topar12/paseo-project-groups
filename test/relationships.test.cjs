@@ -99,8 +99,8 @@ function tabFixture(extra = {}) {
     ...root, id, title, parentAgent, status, ref: ref("agent", "host-a", id),
   });
   const first = tab("local-1", "Design UI", root.ref, "running");
-  const second = tab("local-2", "Write tests", root.ref);
-  const nested = tab("local-3", "Review UI", first.ref);
+  const second = tab("local-2", "Write tests", root.ref, "running");
+  const nested = tab("local-3", "Review UI", first.ref, "running");
   const background = { ...tab("hidden", "Background helper", root.ref), background: true };
   const unrelated = tab("unrelated", "Other conversation", null);
   const agents = [root, first, second, nested, background, ...(extra.unrelated ? [unrelated] : [])];
@@ -127,7 +127,7 @@ test("workspace children fold separately, keep the active tab and expose their o
   const mark = child.findByType(RunningSpinner);
   assert.equal(mark.props.kind, "cat");
   assert.equal(mark.props.color, "#D6409F");
-  assert.equal(button("Open Write tests").findAllByType(RunningSpinner).length, 0);
+  assert.equal(button("Open Write tests").findAllByType(RunningSpinner).length, 1);
   assert.ok(flattenStyle(button("Open Review UI").props.style).paddingLeft > flattenStyle(child.props.style).paddingLeft);
   act(() => button("Open Review UI").props.onPress());
   assert.deepEqual(harness.openedAgents, [nested.ref]);
@@ -367,10 +367,10 @@ test("same-workspace tabs appear in both views without inflating cross-workspace
   const renderer = harness.mount();
   t.after(() => harness.unmount());
 
-  // One workspace, two local tabs, one external child.
+  // One running local tab, one idle tab and one external child.
   const projectText = textOf(renderer.toJSON());
   assert.ok(projectText.includes("同窗口子标签"));
-  assert.ok(projectText.includes("同窗口孙标签"));
+  assert.ok(!projectText.includes("同窗口孙标签"), "idle grandchild is hidden");
   assert.equal(
     renderer.root.findAllByProps({ accessibilityLabel: "打开项目分组插件", accessibilityRole: "button" }).length,
     1,
@@ -389,8 +389,8 @@ test("same-workspace tabs appear in both views without inflating cross-workspace
   const relToggle = renderer.root.findByProps({ accessibilityLabel: "按关系", accessibilityRole: "button" });
   act(() => relToggle.props.onPress());
   const relText = textOf(renderer.toJSON());
-  assert.ok(relText.includes("同窗口子标签"), "same-workspace subagent tab must not appear in relation view");
-  assert.ok(relText.includes("同窗口孙标签"));
+  assert.ok(relText.includes("同窗口子标签"), "running child is visible in the relation view");
+  assert.ok(!relText.includes("同窗口孙标签"), "idle grandchild is hidden in the relation view");
   assert.ok(relText.includes("项目分组插件"));
   assert.ok(relText.includes("远端跨工作区子 Agent"));
 });
@@ -2570,7 +2570,7 @@ test("a root with local tabs does not suppress another root's cross-workspace co
   const data = sampleCrossProjectData();
   const root = data.agents[0];
   const local = { ...root, ref: ref("agent", "host-a", "local"), id: "local", title: "Local root" };
-  const tab = { ...root, ref: ref("agent", "host-a", "tab"), id: "tab", title: "Local tab", parentAgent: local.ref };
+  const tab = { ...root, ref: ref("agent", "host-a", "tab"), id: "tab", title: "Local tab", status: "running", parentAgent: local.ref };
   const harness = makeHarness({
     ...data, locale: "en", agents: [local, tab, ...data.agents], activeAgent: tab.ref, activeWorkspace: local.workspace,
   });

@@ -9,10 +9,13 @@ const parent = ref("agent", "host-a", "main");
 const rows = [
   { id: "one", title: "Marks", status: "running" },
   { id: "two", title: "Reader", status: "completed" },
-  { id: "three", title: "Latex", status: "failed", parentSubagentId: "one" },
+  { id: "three", title: "Latex", status: "running", parentSubagentId: "one" },
+  { id: "four", title: "Failed task", status: "failed" },
+  { id: "five", title: "Canceled task", status: "canceled" },
 ].map((item) => ({ hostId: parent.hostId, parentAgentId: parent.id, parentSubagentId: null, ...item }));
 
 test("provider children are visible without separate Paseo agents, including nesting and status", async (t) => {
+  let current = rows;
   const harness = makeHarness({
     locale: "en",
     projects: [{ ref: project, hostId: project.hostId, displayName: "App", iconRevision: null }],
@@ -22,7 +25,7 @@ test("provider children are visible without separate Paseo agents, including nes
       title: "Parent", status: "running", background: false, provider: "codex" }],
     // Supply the same list the provider RPC returns through the query cache.
     queryCache: ({ queryKey, enabled }) => ({
-      data: enabled && queryKey[1] === "provider-subagents" ? { subagents: rows } : undefined,
+      data: enabled && queryKey[1] === "provider-subagents" ? { subagents: current } : undefined,
     }),
   });
   const renderer = harness.mount();
@@ -33,18 +36,27 @@ test("provider children are visible without separate Paseo agents, including nes
     assert.ok(textOf(renderer.toJSON()).includes("Marks"));
     const marks = button("Open parent conversation for Marks");
     assert.equal(marks.findAllByType(RunningSpinner).length, 1);
-    assert.equal(button("Open parent conversation for Reader").findAllByType(RunningSpinner).length, 0);
+    for (const name of ["Reader", "Failed task", "Canceled task"]) {
+      assert.ok(!textOf(renderer.toJSON()).includes(name));
+    }
     const nested = button("Open parent conversation for Latex");
     assert.ok(flattenStyle(nested.props.style).paddingLeft > flattenStyle(marks.props.style).paddingLeft);
-    assert.equal(nested.props.accessibilityHint, "Failed");
+    assert.equal(nested.props.accessibilityHint, "Working");
     act(() => marks.props.onPress());
     assert.equal(harness.openedAgents.at(-1), parent);
   };
   verify();
-  await act(async () => button("Hide subagents in Current work (3)").props.onPress());
+  await act(async () => button("Hide subagents in Current work (2)").props.onPress());
   assert.ok(!textOf(renderer.toJSON()).includes("Marks"));
   act(() => button("By relation").props.onPress());
   verify();
+  current = rows.map((row) => ({ ...row, status: "completed" }));
+  act(() => button("By project").props.onPress());
+  assert.ok(button("Open Current work"));
+  assert.equal(renderer.root.findAllByType("Pressable").filter((node) =>
+    node.props.accessibilityLabel?.includes("subagents in Current work")).length, 0);
+  act(() => button("By relation").props.onPress());
+  assert.ok(!textOf(renderer.toJSON()).includes("Marks"));
 });
 
 test("only local parents are queried and only sidebar fields are returned", async () => {
@@ -63,7 +75,7 @@ test("only local parents are queried and only sidebar fields are returned", asyn
     const read = load("server/workspace-actions.ts").createWorkspaceActions(connection).subagents;
     const result = await read({ parents: [parent, { id: "other", hostId: "host-b" }, { id: "gone", hostId: "host-a" }] });
     assert.deepEqual(calls.sort(), ["gone", "main"]);
-    assert.deepEqual(plain(result.subagents), rows);
+    assert.deepEqual(plain(result.subagents), rows.filter((row) => row.status === "running"));
   } finally {
     await connection.close();
   }
@@ -80,9 +92,28 @@ test("scope provider ids to the correct parent, ignore foreign results and avoid
     ...rows, rows[0], { ...rows[0], parentAgentId: peer.id },
     { ...rows[0], hostId: "host-b" }, { ...rows[0], id: tab.id },
   ]);
-  assert.equal(model.providers.size, 4);
-  assert.equal(model.tabRows.get(workspace.key).length, 5);
+  assert.equal(model.providers.size, 3);
+  assert.equal(model.tabRows.get(workspace.key).length, 4);
   assert.equal(model.tabChildren.get(peer.key).length, 1);
-  assert.equal(model.tabChildren.get(parent.key).length, 3);
+  assert.equal(model.tabChildren.get(parent.key).length, 2);
   assert.equal(model.children.size, 0);
+});
+
+test("a running worker stays visible when an intermediate agent has finished", () => {
+  const { agentRelationships, relationshipRows } = createLoader()("client/relationship-model.ts");
+  const inactive = ref("agent", "host-a", "idle");
+  const active = ref("agent", "host-a", "live");
+  const groups = [
+    { key: `w:${workspace.key}`, items: [parent, inactive, active] },
+    { key: `a:${parent.key}`, items: [inactive] },
+    { key: `a:${inactive.key}`, items: [active] },
+    { key: "idle", items: [parent, inactive] },
+    { key: "live", items: [active] },
+  ];
+  const children = [{ ...rows[0], parentAgentId: inactive.id, parentSubagentId: "finished" }];
+  const project = agentRelationships(groups, "project", children);
+  assert.deepEqual([...project.tabRows.get(workspace.key)].map((row) => row.agent.id), ["live", "one"]);
+  const tree = agentRelationships(groups, "relation", children);
+  assert.deepEqual([...relationshipRows(tree)].map((row) => [row.agent.id, row.depth]),
+    [["main", 0], ["live", 1], ["one", 1]]);
 });

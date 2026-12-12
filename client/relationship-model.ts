@@ -1,5 +1,4 @@
 import type { AgentRef, WorkspaceRef } from "@getpaseo/plugin/client";
-
 import type { ProviderSubagent } from "../shared/rpc";
 
 interface AgentGroup {
@@ -64,6 +63,7 @@ export function agentRelationships(
     const extra = new Map<string, AgentRef[]>();
     const rowKey = (owner: AgentRef, id: string) => `provider:${JSON.stringify([owner.key, id])}`;
     for (const item of providerRows) {
+      if (item.status !== "running") continue;
       const owner = owners.get(parentKey(item.hostId, item.parentAgentId));
       if (!owner || owners.has(parentKey(item.hostId, item.id))) continue;
       const key = rowKey(owner, item.id);
@@ -83,6 +83,41 @@ export function agentRelationships(
     for (const [key, { owner, parentSubagentId }] of providers) {
       const parent = parentSubagentId ? rawAgents.get(rowKey(owner, parentSubagentId)) : undefined;
       rawParents.set(key, parent && parent.key !== key ? parent : owner);
+    }
+  }
+
+  // Keep independent workspace roots and cross-workspace rails. Skip inactive
+  // local tabs before building either view, moving any live descendants up.
+  const hidden = new Set<string>();
+  for (const agent of groups.find((group) => group.key === "idle")?.items ?? []) {
+    const parent = rawParents.get(agent.key);
+    if (parent && sameWorkspaceRef(workspaces.get(agent.key), workspaces.get(parent.key))) {
+      hidden.add(agent.key);
+    }
+  }
+  const aliases = new Map<string, AgentRef>();
+  for (const key of hidden) {
+    if (aliases.has(key)) continue;
+    let current = rawAgents.get(key)!;
+    const path = new Set<string>();
+    while (hidden.has(current.key) && !path.has(current.key)) {
+      path.add(current.key);
+      current = aliases.get(current.key) ?? rawParents.get(current.key)!;
+    }
+    // Do not invent a parent for a cyclic chain.
+    if (!path.has(current.key)) {
+      for (const tab of path) aliases.set(tab, current);
+    }
+  }
+  for (const key of aliases.keys()) {
+    rawAgents.delete(key);
+    rawParents.delete(key);
+    workspaces.delete(key);
+  }
+  if (aliases.size) {
+    for (const [key, parent] of rawParents) {
+      const visible = aliases.get(parent.key);
+      if (visible) rawParents.set(key, visible);
     }
   }
 
@@ -116,10 +151,13 @@ export function agentRelationships(
     else resolveWorkspaceRoot(agentKey);
   }
 
+  // A finished tab may still be open. Keep its workspace highlight.
+  for (const [key, parent] of aliases) rootOf.set(key, rootOf.get(parent.key) ?? parent);
+
   const agents = new Map<string, AgentRef>();
   const byWorkspace = new Map<string, readonly AgentRef[]>();
   for (const [workspaceKey, items] of rawByWorkspace) {
-    const roots = items.filter((agent) => !tabs.has(agent.key));
+    const roots = items.filter((agent) => !tabs.has(agent.key) && !aliases.has(agent.key));
     if (roots.length) byWorkspace.set(workspaceKey, roots);
     for (const agent of roots) {
       agents.set(agent.key, agent);
