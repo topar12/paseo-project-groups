@@ -8,7 +8,7 @@ import {
   SettingsSwitch,
 } from "@getpaseo/plugin/client/ui";
 import { useEffect, useMemo, useState } from "react";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import {
   appearanceDocument,
   DENSITIES,
@@ -21,14 +21,158 @@ import {
   WORKSPACE_SORTS,
   WORKSPACE_TITLES,
   type AppearanceValues,
+  type RunningIndicator,
 } from "../shared/settings";
+import { PALETTE, Swatch } from "./decor";
 import { useT } from "./i18n";
 import { DEFAULT_APPEARANCE, LookContext, lookFrom } from "./look";
-import { Badged, rowStyles, StatusDot } from "./rows";
+import { Badged, HostTag, rowStyles, StatusDot } from "./rows";
+import { isPet, RunningSpinner } from "./running-spinner";
+import { LabelChip } from "./labels";
 import { useSettingsSaver } from "./save";
 
 /** Each language is named in its own language so it can be found in any locale. */
 const LANGUAGE_NAMES = { en: "English", es: "Español", ko: "한국어", "zh-CN": "简体中文" } as const;
+
+type Theme = PluginSurfaceProps["theme"];
+const TABS = [
+  { key: "activity", icon: "Activity" },
+  { key: "appearance", icon: "Type" },
+  { key: "workspaces", icon: "PanelsTopLeft" },
+] as const;
+type Tab = (typeof TABS)[number]["key"];
+
+function SettingsTabs({ theme, tab, select, compact }: {
+  theme: Theme;
+  tab: Tab;
+  select: (tab: Tab) => void;
+  compact: boolean;
+}) {
+  const t = useT();
+  const { colors } = theme;
+  return (
+    <View accessibilityRole="tablist" style={{ flexDirection: "row", gap: 4, padding: 4, borderRadius: 10, backgroundColor: colors.surface1 }}>
+      {TABS.map(({ key, icon }) => {
+        const selected = tab === key;
+        const color = selected ? colors.foreground : colors.foregroundMuted;
+        return (
+          <Pressable
+            key={key}
+            accessibilityRole="tab"
+            accessibilityState={{ selected }}
+            aria-selected={selected}
+            accessibilityLabel={t(`settings.${key}`)}
+            onPress={() => select(key)}
+            style={({ pressed }) => ({
+              flex: 1, minWidth: 0, minHeight: compact ? 44 : 36, paddingVertical: 6,
+              flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
+              borderRadius: 7, backgroundColor: selected || pressed ? colors.surface2 : undefined,
+            })}
+          >
+            {!compact && <Icon name={icon} color={selected ? colors.accent : color} size={16} />}
+            <Text style={{ color, fontSize: 13, fontWeight: selected ? "600" : "400", textAlign: "center", flexShrink: 1 }}>
+              {t(`settings.${key}`)}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+function IndicatorPicker({ theme, values, onChange }: {
+  theme: Theme;
+  values: AppearanceValues;
+  onChange: (kind: RunningIndicator) => void;
+}) {
+  const t = useT();
+  const { colors } = theme;
+  const [hover, setHover] = useState<RunningIndicator | null>(null);
+  const [focus, setFocus] = useState<RunningIndicator | null>(null);
+  const visible = values.showStatusDots || values.showFoldedStatus;
+  const title = t("settings.runningIndicator");
+  const name = (kind: RunningIndicator) => t(`settings.runningIndicators.${kind}`);
+  return (
+    <SettingsSection title={title} trailing={
+      <Text style={{ fontSize: 13, color: colors.foreground, flexShrink: 1 }}>{name(values.runningIndicator)}</Text>
+    }>
+      <View style={{ gap: 10 }}>
+        <View accessibilityRole="radiogroup" accessibilityLabel={title} style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
+          {RUNNING_INDICATORS.map((kind) => {
+            const selected = values.runningIndicator === kind;
+            const previewing = (hover ?? focus) === kind;
+            return (
+              <Pressable
+                key={kind}
+                accessibilityRole="radio"
+                accessibilityLabel={name(kind)}
+                accessibilityState={{ checked: selected }}
+                aria-checked={selected}
+                onPress={() => { if (!selected) onChange(kind); }}
+                onHoverIn={() => setHover(kind)}
+                onHoverOut={() => setHover(null)}
+                onFocus={() => setFocus(kind)}
+                onBlur={() => setFocus(null)}
+                style={({ pressed }) => ({
+                  flexGrow: 1, flexBasis: 44, height: 60, alignItems: "center", justifyContent: "center",
+                  borderRadius: 10, borderWidth: 1.5, borderColor: selected ? colors.accent : colors.border,
+                  backgroundColor: selected || pressed || previewing ? colors.surface2 : colors.surface1,
+                })}
+              >
+                <RunningSpinner
+                  kind={kind}
+                  size={24}
+                  color={values.runningColor ?? (isPet(kind) ? colors.foreground : colors.accent)}
+                  animate={selected || previewing}
+                />
+                {selected && (
+                  <View style={{ position: "absolute", right: 3, bottom: 3 }}>
+                    <Icon name="Check" size={13} color={colors.accent} />
+                  </View>
+                )}
+              </Pressable>
+            );
+          })}
+        </View>
+        <Text style={{ color: visible ? colors.foregroundMuted : colors.foreground, fontSize: 13, lineHeight: 19 }}>
+          {t(visible ? "settings.runningIndicatorHint" : "settings.indicatorHidden")}
+        </Text>
+      </View>
+    </SettingsSection>
+  );
+}
+
+function IndicatorColor({ theme, value, onChange }: {
+  theme: Theme;
+  value: string | null;
+  onChange: (color: string | null) => void;
+}) {
+  const t = useT();
+  const choices = [
+    { color: null, label: t("decorate.defaultColor") },
+    ...PALETTE.map(({ color, name }) => ({ color, label: t(`decorate.colors.${name}`) })),
+  ];
+  const selected = choices.find((choice) => choice.color === value);
+  return (
+    <SettingsSection
+      title={t("settings.runningColor")}
+      trailing={<Text style={{ color: theme.colors.foreground, fontSize: 13 }}>{selected?.label ?? value}</Text>}
+    >
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+        {choices.map(({ color, label }) => (
+          <Swatch
+            key={color ?? "default"}
+            color={color}
+            label={label}
+            selected={value === color}
+            theme={theme}
+            onPress={() => { if (value !== color) onChange(color); }}
+          />
+        ))}
+      </View>
+    </SettingsSection>
+  );
+}
 
 /** A sample of the sidebar drawn with the chosen values. */
 function Preview({ values, theme }: { values: AppearanceValues; theme: PluginSurfaceProps["theme"] }) {
@@ -37,8 +181,10 @@ function Preview({ values, theme }: { values: AppearanceValues; theme: PluginSur
   const styles = useMemo(() => rowStyles(theme, look), [theme, look]);
   const muted = theme.colors.foregroundMuted;
   const dot = (color: string, running = false) =>
-    look.showStatusDots ? <StatusDot color={color} running={running} /> : null;
-  const folded = (status: "needs_input" | "attention") => (look.showFoldedStatus ? status : "done");
+    look.showStatusDots ? <StatusDot theme={theme} color={color} running={running} /> : null;
+  const branch = "fix/login";
+  const showBranch = look.showBranch && look.workspaceTitle !== "branch";
+  const folded = (status: "needs_input" | "running") => (look.showFoldedStatus ? status : "done");
   // Rows read the look from context, so the sample uses the values being chosen.
   return (
     <LookContext.Provider value={look}>
@@ -60,12 +206,24 @@ function Preview({ values, theme }: { values: AppearanceValues; theme: PluginSur
           <Icon name="ChevronDown" size={look.icon - 1} color={muted} />
           {look.showProjectIcons ? <Icon name="Folder" size={look.icon} color={muted} /> : null}
           <Text style={styles.projectName}>my-app</Text>
+          {look.showHostTags && <HostTag label="Mac" theme={theme} />}
         </View>
         <View style={[styles.row, styles.rounded, styles.selected, { paddingLeft: look.workspaceIndent - 4 }]}>
           {dot(theme.colors.accent, true)}
-          <Text numberOfLines={1} style={styles.workspaceName}>
-            {t("settings.sampleWorkspace")}
-          </Text>
+          <View style={{ flex: 1, minWidth: 0, paddingVertical: 3 }}>
+            <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: look.text, lineHeight: look.line }}>
+              {look.workspaceTitle === "branch" ? branch : t("settings.sampleWorkspace")}
+            </Text>
+            {(showBranch || look.showLabels) && (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                {showBranch && <Icon name="GitBranch" size={look.small} color={muted} />}
+                {showBranch && <Text numberOfLines={1} style={[styles.detail, { flexShrink: 1 }]}>{branch}</Text>}
+                {look.showLabels && (
+                  <LabelChip name="UI" color="sky" theme={theme} fontSize={look.small} lineHeight={look.smallLine} />
+                )}
+              </View>
+            )}
+          </View>
           {look.trailing === "diff" ? (
             <Text style={styles.detail}>
               <Text style={{ color: theme.colors.statusSuccess }}>+42</Text>{" "}
@@ -87,12 +245,13 @@ function Preview({ values, theme }: { values: AppearanceValues; theme: PluginSur
             {look.showProjectIcons ? <Icon name="Folder" size={look.icon} color={muted} /> : null}
           </Badged>
           <Text style={styles.projectName}>api-server</Text>
+          {look.showHostTags && <HostTag label="Linux" theme={theme} />}
           <Text style={styles.detail}>3</Text>
         </View>
         <View style={{ height: look.groupGap }} />
         <View style={styles.header}>
           <Icon name="ChevronRight" size={look.icon - 1} color={muted} />
-          <Badged status={folded("attention")} theme={theme} reserve={look.showFoldedStatus}>
+          <Badged status={folded("running")} theme={theme} reserve={look.showFoldedStatus}>
             {null}
           </Badged>
           <Text style={styles.groupName}>{t("settings.sampleGroup2")}</Text>
@@ -103,7 +262,9 @@ function Preview({ values, theme }: { values: AppearanceValues; theme: PluginSur
   );
 }
 
-export function AppearanceSettings({ theme }: PluginSurfaceProps) {
+export function AppearanceSettings({ theme, layout }: PluginSurfaceProps) {
+  const [tab, setTab] = useState<Tab>("activity");
+  const compact = layout.compact;
   const settings = useSettings(appearanceDocument);
   const saver = useSettingsSaver(settings);
   const t = useT();
@@ -143,7 +304,157 @@ export function AppearanceSettings({ theme }: PluginSurfaceProps) {
 
   return (
     <View style={{ gap: 24 }}>
-      <SettingsSection title={t("settings.language")}>
+      <SettingsTabs theme={theme} tab={tab} select={setTab} compact={compact} />
+      <View style={compact ? { gap: 16 } : { flexDirection: "row", flexWrap: "wrap", gap: 24 }}>
+        <View style={compact ? undefined : { flexBasis: 272, flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
+          <SettingsSection title={t("settings.preview")}>
+            <Preview values={values} theme={theme} />
+          </SettingsSection>
+        </View>
+        <View style={[{ gap: 20 }, !compact && { flexBasis: 430, flexGrow: 3, flexShrink: 1, minWidth: 0 }]}>
+          {tab === "activity" && (
+            <>
+              <IndicatorPicker theme={theme} values={values} onChange={(runningIndicator) => update({ runningIndicator })} />
+              <IndicatorColor theme={theme} value={values.runningColor} onChange={(runningColor) => update({ runningColor })} />
+              <SettingsCard>
+                <SettingsSwitch
+                  label={t("settings.statusDots")}
+                  hint={t("settings.statusDotsHint")}
+                  value={values.showStatusDots}
+                  onValueChange={(showStatusDots) => update({ showStatusDots })}
+                />
+                <SettingsSwitch
+                  label={t("settings.foldedStatus")}
+                  hint={t("settings.foldedStatusHint")}
+                  value={values.showFoldedStatus}
+                  onValueChange={(showFoldedStatus) => update({ showFoldedStatus })}
+                />
+                <SettingsSwitch
+                  label={t("settings.relations")}
+                  hint={t("settings.relationsHint")}
+                  value={values.showRelations}
+                  onValueChange={(showRelations) => update({ showRelations })}
+                />
+              </SettingsCard>
+            </>
+          )}
+          {tab === "appearance" && (
+            <>
+              <SettingsSection title={t("settings.textAndSpacing")}>
+                <SettingsCard>
+                  <SettingsSelect
+                    label={t("settings.textSize")}
+                    hint={t("settings.textSizeHint")}
+                    value={String(values.textSize)}
+                    options={TEXT_SIZES.map((size) => ({
+                      value: String(size),
+                      label:
+                        size === 12
+                          ? t("settings.textSizeDefault", { size })
+                          : t("settings.textSizeOption", { size }),
+                    }))}
+                    onValueChange={(value) => update({ textSize: Number(value) })}
+                  />
+                  <SettingsSelect
+                    label={t("settings.density")}
+                    hint={t("settings.densityHint")}
+                    value={values.density}
+                    options={DENSITIES.map((density) => ({
+                      value: density,
+                      label: t(`settings.densities.${density}`),
+                    }))}
+                    onValueChange={(density) => update({ density })}
+                  />
+                  <SettingsSelect
+                    label={t("settings.groupSpacing")}
+                    hint={t("settings.groupSpacingHint")}
+                    value={values.groupSpacing}
+                    options={GROUP_SPACINGS.map((spacing) => ({
+                      value: spacing,
+                      label: t(`settings.groupSpacings.${spacing}`),
+                    }))}
+                    onValueChange={(groupSpacing) => update({ groupSpacing })}
+                  />
+                  <SettingsSelect
+                    label={t("settings.indent")}
+                    hint={t("settings.indentHint")}
+                    value={values.indent}
+                    options={INDENTS.map((indent) => ({ value: indent, label: t(`settings.indents.${indent}`) }))}
+                    onValueChange={(indent) => update({ indent })}
+                  />
+                </SettingsCard>
+              </SettingsSection>
+              <SettingsSection title={t("settings.elements")}>
+                <SettingsCard>
+                  <SettingsSwitch
+                    label={t("settings.boldGroupNames")}
+                    value={values.boldGroupNames}
+                    onValueChange={(boldGroupNames) => update({ boldGroupNames })}
+                  />
+                  <SettingsSwitch
+                    label={t("settings.projectIcons")}
+                    value={values.showProjectIcons}
+                    onValueChange={(showProjectIcons) => update({ showProjectIcons })}
+                  />
+                  <SettingsSwitch
+                    label={t("settings.hostTags")}
+                    hint={t("settings.hostTagsHint")}
+                    value={values.showHostTags}
+                    onValueChange={(showHostTags) => update({ showHostTags })}
+                  />
+                </SettingsCard>
+              </SettingsSection>
+            </>
+          )}
+          {tab === "workspaces" && (
+            <SettingsCard>
+              <SettingsSelect
+                label={t("settings.workspaceSort")}
+                value={values.workspaceSort}
+                options={WORKSPACE_SORTS.map((sort) => ({ value: sort, label: t(`settings.workspaceSorts.${sort}`) }))}
+                onValueChange={(workspaceSort) => update({ workspaceSort })}
+              />
+              <SettingsSelect
+                label={t("settings.workspaceTitle")}
+                hint={t("settings.workspaceTitleHint")}
+                value={values.workspaceTitle}
+                options={WORKSPACE_TITLES.map((title) => ({ value: title, label: t(`settings.workspaceTitles.${title}`) }))}
+                onValueChange={(workspaceTitle) => update({ workspaceTitle })}
+              />
+              <SettingsSwitch
+                label={t("settings.showBranch")}
+                hint={t("settings.showBranchHint")}
+                value={values.showBranch}
+                onValueChange={(showBranch) => update({ showBranch })}
+              />
+              <SettingsSwitch
+                label={t("settings.showLabels")}
+                value={values.showLabels}
+                onValueChange={(showLabels) => update({ showLabels })}
+              />
+              <SettingsSelect
+                label={t("settings.rowTrailing")}
+                value={values.rowTrailing ?? (values.showDiffStats ? "diff" : "none")}
+                options={ROW_TRAILINGS.map((trailing) => ({ value: trailing, label: t(`settings.rowTrailings.${trailing}`) }))}
+                onValueChange={(rowTrailing) => update({ rowTrailing })}
+              />
+              <SettingsSwitch
+                label={t("settings.pinnedSection")}
+                hint={t("settings.pinnedSectionHint")}
+                value={values.showPinned}
+                onValueChange={(showPinned) => update({ showPinned })}
+              />
+              <SettingsSwitch
+                label={t("settings.backgroundWorkspaces")}
+                hint={t("settings.backgroundWorkspacesHint")}
+                value={values.showBackground}
+                onValueChange={(showBackground) => update({ showBackground })}
+              />
+            </SettingsCard>
+          )}
+        </View>
+      </View>
+      <SettingsSection title={t("settings.general")}>
         <SettingsCard>
           <SettingsSelect
             label={t("settings.language")}
@@ -155,153 +466,6 @@ export function AppearanceSettings({ theme }: PluginSurfaceProps) {
             }))}
             onValueChange={(language) => update({ language })}
           />
-        </SettingsCard>
-      </SettingsSection>
-
-      <SettingsSection title={t("settings.preview")}>
-        <Preview values={values} theme={theme} />
-      </SettingsSection>
-
-      <SettingsSection title={t("settings.textAndSpacing")}>
-        <SettingsCard>
-          <SettingsSelect
-            label={t("settings.textSize")}
-            hint={t("settings.textSizeHint")}
-            value={String(values.textSize)}
-            options={TEXT_SIZES.map((size) => ({
-              value: String(size),
-              label:
-                size === 12
-                  ? t("settings.textSizeDefault", { size })
-                  : t("settings.textSizeOption", { size }),
-            }))}
-            onValueChange={(value) => update({ textSize: Number(value) })}
-          />
-          <SettingsSelect
-            label={t("settings.density")}
-            hint={t("settings.densityHint")}
-            value={values.density}
-            options={DENSITIES.map((density) => ({
-              value: density,
-              label: t(`settings.densities.${density}`),
-            }))}
-            onValueChange={(density) => update({ density })}
-          />
-          <SettingsSelect
-            label={t("settings.groupSpacing")}
-            hint={t("settings.groupSpacingHint")}
-            value={values.groupSpacing}
-            options={GROUP_SPACINGS.map((spacing) => ({
-              value: spacing,
-              label: t(`settings.groupSpacings.${spacing}`),
-            }))}
-            onValueChange={(groupSpacing) => update({ groupSpacing })}
-          />
-          <SettingsSelect
-            label={t("settings.indent")}
-            hint={t("settings.indentHint")}
-            value={values.indent}
-            options={INDENTS.map((indent) => ({ value: indent, label: t(`settings.indents.${indent}`) }))}
-            onValueChange={(indent) => update({ indent })}
-          />
-        </SettingsCard>
-      </SettingsSection>
-
-      <SettingsSection title={t("settings.workspaces")}>
-        <SettingsCard>
-          <SettingsSelect
-            label={t("settings.workspaceSort")}
-            value={values.workspaceSort}
-            options={WORKSPACE_SORTS.map((sort) => ({ value: sort, label: t(`settings.workspaceSorts.${sort}`) }))}
-            onValueChange={(workspaceSort) => update({ workspaceSort })}
-          />
-          <SettingsSelect
-            label={t("settings.workspaceTitle")}
-            hint={t("settings.workspaceTitleHint")}
-            value={values.workspaceTitle}
-            options={WORKSPACE_TITLES.map((title) => ({ value: title, label: t(`settings.workspaceTitles.${title}`) }))}
-            onValueChange={(workspaceTitle) => update({ workspaceTitle })}
-          />
-          <SettingsSwitch
-            label={t("settings.showBranch")}
-            hint={t("settings.showBranchHint")}
-            value={values.showBranch}
-            onValueChange={(showBranch) => update({ showBranch })}
-          />
-          <SettingsSwitch
-            label={t("settings.showLabels")}
-            value={values.showLabels}
-            onValueChange={(showLabels) => update({ showLabels })}
-          />
-          <SettingsSelect
-            label={t("settings.rowTrailing")}
-            value={values.rowTrailing ?? (values.showDiffStats ? "diff" : "none")}
-            options={ROW_TRAILINGS.map((trailing) => ({ value: trailing, label: t(`settings.rowTrailings.${trailing}`) }))}
-            onValueChange={(rowTrailing) => update({ rowTrailing })}
-          />
-          <SettingsSwitch
-            label={t("settings.backgroundWorkspaces")}
-            hint={t("settings.backgroundWorkspacesHint")}
-            value={values.showBackground}
-            onValueChange={(showBackground) => update({ showBackground })}
-          />
-        </SettingsCard>
-      </SettingsSection>
-
-      <SettingsSection title={t("settings.elements")}>
-        <SettingsCard>
-          <SettingsSwitch
-            label={t("settings.boldGroupNames")}
-            value={values.boldGroupNames}
-            onValueChange={(boldGroupNames) => update({ boldGroupNames })}
-          />
-          <SettingsSwitch
-            label={t("settings.projectIcons")}
-            value={values.showProjectIcons}
-            onValueChange={(showProjectIcons) => update({ showProjectIcons })}
-          />
-          <SettingsSwitch
-            label={t("settings.hostTags")}
-            hint={t("settings.hostTagsHint")}
-            value={values.showHostTags}
-            onValueChange={(showHostTags) => update({ showHostTags })}
-          />
-          <SettingsSwitch
-            label={t("settings.statusDots")}
-            hint={t("settings.statusDotsHint")}
-            value={values.showStatusDots}
-            onValueChange={(showStatusDots) => update({ showStatusDots })}
-          />
-          <SettingsSelect
-            label={t("settings.runningIndicator")}
-            hint={t("settings.runningIndicatorHint")}
-            value={values.runningIndicator}
-            options={RUNNING_INDICATORS.map((kind) => ({ value: kind, label: t(`settings.runningIndicators.${kind}`) }))}
-            onValueChange={(runningIndicator) => update({ runningIndicator })}
-          />
-          <SettingsSwitch
-            label={t("settings.foldedStatus")}
-            hint={t("settings.foldedStatusHint")}
-            value={values.showFoldedStatus}
-            onValueChange={(showFoldedStatus) => update({ showFoldedStatus })}
-          />
-          <SettingsSwitch
-            label={t("settings.pinnedSection")}
-            hint={t("settings.pinnedSectionHint")}
-            value={values.showPinned}
-            onValueChange={(showPinned) => update({ showPinned })}
-          />
-          <SettingsSwitch
-            label={t("settings.relations")}
-            hint={t("settings.relationsHint")}
-            value={values.showRelations}
-            onValueChange={(showRelations) => update({ showRelations })}
-          />
-        </SettingsCard>
-      </SettingsSection>
-
-      <SettingsSection title={t("settings.reset")}>
-        <SettingsCard>
           <SettingsAction
             label={t("settings.resetLabel")}
             actionLabel={t("settings.resetAction")}

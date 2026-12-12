@@ -17,7 +17,7 @@ import { useLook, type Look } from "./look";
 import { LabelChip, labelKey, useLabelCatalog } from "./labels";
 import { compactTimeAgo, compareWorkspaceTimes, mostUrgent } from "./model";
 import { ProjectIcon } from "./project-icon";
-import { RunningSpinner } from "./running-spinner";
+import { isPet, RunningSpinner } from "./running-spinner";
 import { sidebarNavProps } from "./web";
 import type { ProjectGroup } from "../shared/settings";
 
@@ -389,7 +389,7 @@ export function GroupHeader({
 }
 
 /** A small host name after a project name, so projects of different hosts can be told apart. */
-function HostTag({ label, theme }: { label: string; theme: Theme }) {
+export function HostTag({ label, theme }: { label: string; theme: Theme }) {
   const look = useLook();
   return (
     <Text
@@ -498,15 +498,24 @@ export function indicatorColor(indicator: WorkspaceIndicator, theme: Theme): str
   return indicator === "done" ? "transparent" : theme.colors[INDICATOR_COLOR[indicator]];
 }
 
-export function StatusDot({ color, running = false }: { color: string; running?: boolean }) {
-  const { runningIndicator } = useLook();
+export function StatusDot({ color, running = false, theme, inTree = false }: {
+  color: string;
+  running?: boolean;
+  theme: Theme;
+  inTree?: boolean;
+}) {
+  const { runningIndicator, runningColor } = useLook();
+  // Use the existing indent in project rows. Tree rows need the indent for their guides.
+  const slot = isPet(runningIndicator)
+    ? { width: 22, marginLeft: inTree ? 0 : -11, marginRight: 1 }
+    : { width: 12 };
   return (
     <View
       pointerEvents="none"
-      style={{ width: 12, height: 12, flexShrink: 0, alignItems: "center", justifyContent: "center" }}
+      style={{ ...slot, height: 12, flexShrink: 0, alignItems: "center", justifyContent: "center" }}
     >
       {running ? (
-        <RunningSpinner color={color} size={12} kind={runningIndicator} />
+        <RunningSpinner color={runningColor ?? (isPet(runningIndicator) ? theme.colors.foreground : color)} size={12} kind={runningIndicator} />
       ) : (
         <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: color }} />
       )}
@@ -585,7 +594,7 @@ function StatusBadge({
   backdrop: boolean;
 }) {
   const t = useT();
-  const { runningIndicator } = useLook();
+  const { runningIndicator, runningColor } = useLook();
   if (status === "done") return null;
   const color = theme.colors[INDICATOR_COLOR[status]];
   return (
@@ -604,7 +613,7 @@ function StatusBadge({
       }}
     >
       {status === "running" ? (
-        <RunningSpinner color={color} size={10} kind={runningIndicator} />
+        <RunningSpinner color={runningColor ?? (isPet(runningIndicator) ? theme.colors.foreground : color)} size={10} kind={runningIndicator} />
       ) : status === "needs_input" ? (
         <Icon name="CircleAlert" size={11} color={color} />
       ) : (
@@ -720,7 +729,7 @@ export function WorkspaceRow({
         active ? styles.selected : relation?.highlighted && { backgroundColor: view.theme.colors.surface1 },
       ]}
     >
-      {look.showStatusDots ? <StatusDot color={color} running={workspace.indicator === "running"} /> : null}
+      {look.showStatusDots ? <StatusDot theme={view.theme} color={color} running={workspace.indicator === "running"} /> : null}
       <View style={{ flex: 1, minWidth: 0, paddingVertical: hasMeta ? 3 : 0 }}>
         <Text
           selectable={false}

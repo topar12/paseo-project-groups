@@ -26,6 +26,7 @@ export interface Look {
   showHostTags: boolean;
   showStatusDots: boolean;
   runningIndicator: RunningIndicator;
+  runningColor: string | null;
   showFoldedStatus: boolean;
   trailing: RowTrailing;
   showBranch: boolean;
@@ -71,6 +72,7 @@ export function lookFrom(values: AppearanceValues): Look {
     showHostTags: values.showHostTags,
     showStatusDots: values.showStatusDots,
     runningIndicator: values.runningIndicator,
+    runningColor: values.runningColor,
     showFoldedStatus: values.showFoldedStatus,
     trailing: values.rowTrailing ?? (values.showDiffStats ? "diff" : "none"),
     showBranch: values.showBranch,

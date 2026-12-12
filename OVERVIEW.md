@@ -90,7 +90,7 @@ The button at the right end of the toolbar opens a **Display** menu like the one
 - how far projects and workspaces are indented
 - whether group names are bold
 - which details show: project icons, host name tags, status dots, status on folded rows, the Pinned section, relationship lines
-- the running mark: a spinning circle, a hopping cat, dog or rabbit, or a shaking rocket
+- the running mark: a spinning circle, a running cat or dog, a hopping rabbit, or a launching rocket. Choose a color in Activity, or keep the theme default
 - how workspaces show: sorted by name, creation or last prompt; titled by their title or branch name; a branch line and labels under the name; changed lines, last activity or nothing right of the name; and whether background workspaces show
 - the language: same as the app, English, Korean, Simplified Chinese or Spanish
 

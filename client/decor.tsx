@@ -98,7 +98,7 @@ export const DecorationsContext = createContext<Decorations>({
 });
 export const useDecorations = () => useContext(DecorationsContext);
 
-function Swatch({
+export function Swatch({
   color,
   label,
   selected,
@@ -117,6 +117,7 @@ function Swatch({
       accessibilityLabel={label}
       accessibilityState={{ selected }}
       onPress={onPress}
+      hitSlop={2}
       style={{
         width: 30,
         height: 30,

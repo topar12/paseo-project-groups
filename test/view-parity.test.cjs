@@ -546,3 +546,33 @@ test("the By project / By relation switch stays put: By relation keeps an empty 
   assert.equal(slotNode.props.pointerEvents, "none", "the empty slot takes no presses");
   assert.equal(slotNode.children.length, 0, "the empty slot has nothing to read or press");
 });
+
+test("the chosen activity color applies to running marks only in both views", (t) => {
+  for (const byRelation of [false, true]) {
+    for (const runningIndicator of ["cat", "spinner", "rocket"]) {
+      const runningColor = "#D6409F";
+      const { harness, renderer } = mountFixture(t, { runningColor, runningIndicator }, { byRelation });
+      const row = renderer.root.findByProps({ accessibilityLabel: "Open Mid task", accessibilityRole: "button" });
+      const { RunningSpinner } = harness.load("client/running-spinner.tsx");
+      assert.equal(row.findByType(RunningSpinner).props.color, runningColor);
+      assert.equal(statusOfRow(renderer, harness.load, "Alpha task").color, theme.colors.statusSuccess);
+    }
+  }
+});
+
+test("whole animals have room before the name without shifting text when a task finishes", (t) => {
+  for (const byRelation of [false, true]) {
+    const { renderer, harness } = mountFixture(t, { runningIndicator: "cat" }, { byRelation });
+    const { StatusDot } = harness.load("client/rows.tsx");
+    const slots = ["Mid task", "Zeta task"].map((title) => {
+      const row = renderer.root.findByProps({ accessibilityLabel: `Open ${title}`, accessibilityRole: "button" });
+      const slot = flattenStyle(row.findByType(StatusDot).findByType("View").props.style);
+      assert.ok(slot.width >= 22);
+      assert.ok(flattenStyle(row.props.style).gap + slot.marginRight >= 6);
+      if (byRelation) assert.ok(slot.marginLeft >= 0, "clear of the relationship line");
+      return slot.width + slot.marginLeft + slot.marginRight;
+    });
+    assert.equal(slots[0], slots[1]);
+    if (!byRelation) assert.equal(slots[0], 12, "workspace names keep their original indent");
+  }
+});

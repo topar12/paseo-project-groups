@@ -481,7 +481,7 @@ function AgentRowContent({
             gap: 5,
           }}
         >
-          {look.showStatusDots ? <StatusDot color={indicator} running={running} /> : null}
+          {look.showStatusDots ? <StatusDot inTree theme={theme} color={indicator} running={running} /> : null}
           <View style={{ flex: 1, minWidth: 0, gap: workspace?.project || meta ? 1 : 0 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 }}>
               <Text

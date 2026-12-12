@@ -1,157 +1,187 @@
 import { Icon } from "@getpaseo/plugin/client/ui";
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
-import { Animated, Easing, Platform, View, type ViewStyle } from "react-native";
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { AccessibilityInfo, Animated, Easing, Platform, View, type ViewStyle } from "react-native";
 import type { RunningIndicator } from "../shared/settings";
-import { animateOnWeb, type TransformKeyframe } from "./web";
+import { PETS, STRIDE, type Pet } from "./running-pets";
+import { animateOnWeb } from "./web";
 
-type MotionName = "spin" | "hop" | "wiggle";
+// A bright head and a fading, tapered tail. The gap keeps the direction legible at 10px.
+const ORBIT = {
+  svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round">
+    <circle cx="12" cy="12" r="9" stroke-width="2" opacity=".15"/>
+    <path d="M19.79 16.5 A9 9 0 0 1 7.5 19.79" stroke-width="2.4" opacity=".32"/>
+    <path d="M7.5 19.79 A9 9 0 0 1 3.31 9.67" stroke-width="2.8" opacity=".6"/>
+    <path d="M3.31 9.67 A9 9 0 0 1 12 3" stroke-width="3.2"/>
+    <circle cx="12" cy="3" r="2.8" stroke="none" fill="currentColor"/>
+  </svg>`,
+};
 
-/** How an indicator moves: one transform, with its values at evenly spaced points of a loop. */
-interface Motion {
-  duration: number;
-  property: "rotate" | "translateY";
-  steps: (size: number) => (string | number)[];
-  /** Easing between steps on web. Native loops stay linear, like the spinner always was. */
-  easing?: string;
+export function isPet(kind: RunningIndicator): kind is Pet {
+  return kind === "cat" || kind === "dog" || kind === "rabbit";
 }
 
-const MOTIONS: Record<MotionName, Motion> = {
-  spin: { duration: 800, property: "rotate", steps: () => ["0deg", "360deg"] },
-  // A hop of about a sixth of the icon: 2px in a 12px row.
-  hop: {
-    duration: 520,
-    property: "translateY",
-    steps: (size) => [0, -Math.max(1, Math.round(size / 6)), 0],
-    easing: "ease-in-out",
-  },
-  wiggle: { duration: 360, property: "rotate", steps: () => ["-12deg", "12deg", "-12deg"], easing: "ease-in-out" },
-};
+const durationOf = (kind: RunningIndicator) => ({
+  spinner: 900, rocket: 1200, cat: 560, dog: 480, rabbit: 640,
+})[kind];
 
-/** What each choice draws. The spinner is the ring the sidebar always had. */
-const INDICATORS: Record<RunningIndicator, { icon: string | null; motion: MotionName }> = {
-  spinner: { icon: null, motion: "spin" },
-  cat: { icon: "Cat", motion: "hop" },
-  dog: { icon: "Dog", motion: "hop" },
-  rabbit: { icon: "Rabbit", motion: "hop" },
-  rocket: { icon: "Rocket", motion: "wiggle" },
-};
+type Frame = [offset: number, x: number, y: number, degrees: number];
 
-/**
- * One native loop per motion, shared by every indicator that uses it, so a row mounted later moves
- * in step and many running workspaces still cost one animation.
- */
-const clocks = new Map<
-  MotionName,
-  { progress: Animated.Value; users: number; loop: Animated.CompositeAnimation | null }
->();
-const interpolations = new Map<string, ReturnType<Animated.Value["interpolate"]>>();
+function frames(kind: RunningIndicator, size: number): Frame[] {
+  if (kind === "spinner") return [[0, 0, 0, 0], [1, 0, 0, 360]];
+  if (kind === "rocket") {
+    const step = size < 12 ? 0.5 : size / 12;
+    return [
+      [0, 0, 0, 0], [0.13, -step, step, -6], [0.2, -0.7 * step, 0.7 * step, 3],
+      [0.39, 2 * step, -2 * step, -5], [0.53, 2.3 * step, -2.3 * step, 2],
+      [0.68, 1.6 * step, -1.6 * step, 4], [1, 0, 0, 0],
+    ];
+  }
+  // Hold each cell until the next step. The native driver only interpolates
+  // linearly, so put the two sides of each cut less than a microsecond apart.
+  const result: Frame[] = [];
+  STRIDE.forEach(([column, row], index) => {
+    const x = -column * size;
+    const y = -row * size;
+    result.push([index / STRIDE.length, x, y, 0]);
+    if (Platform.OS !== "web") result.push([(index + 1) / STRIDE.length - 0.000001, x, y, 0]);
+  });
+  result.push([1, 0, 0, 0]);
+  return result;
+}
 
-function clockOf(name: MotionName) {
-  let clock = clocks.get(name);
+// Every native row with the same period shares a single clock, even across different icons.
+const clocks = new Map<number, { progress: Animated.Value; users: number; loop: Animated.CompositeAnimation | null }>();
+function clockOf(duration: number) {
+  let clock = clocks.get(duration);
   if (!clock) {
     clock = { progress: new Animated.Value(0), users: 0, loop: null };
-    clocks.set(name, clock);
+    clocks.set(duration, clock);
   }
   return clock;
 }
 
-/** Indicators with the same steps share one interpolation, such as rings of any size. */
-function interpolationOf(name: MotionName, size: number) {
-  const steps = MOTIONS[name].steps(size);
-  const key = `${name}:${steps.join(",")}`;
-  let value = interpolations.get(key);
-  if (!value) {
-    const inputRange = steps.map((_, index) => index / (steps.length - 1));
-    value = clockOf(name).progress.interpolate({ inputRange, outputRange: steps as string[] });
-    interpolations.set(key, value);
+const transforms = new Map<string, ViewStyle>();
+function nativeStyle(kind: RunningIndicator, size: number) {
+  const key = kind === "spinner" ? kind : `${kind}:${size}`;
+  let style = transforms.get(key);
+  if (!style) {
+    const poses = frames(kind, size);
+    const inputRange = poses.map(([offset]) => offset);
+    const { progress } = clockOf(durationOf(kind));
+    const value = (outputRange: number[] | string[]) => progress.interpolate({ inputRange, outputRange });
+    const translate = kind === "spinner" ? [] : [
+      { translateX: value(poses.map((pose) => pose[1])) },
+      { translateY: value(poses.map((pose) => pose[2])) },
+    ];
+    const rotation = isPet(kind) ? [] : [{ rotate: value(poses.map((pose) => `${pose[3]}deg`)) }];
+    style = { transform: [...translate, ...rotation] } as ViewStyle;
+    transforms.set(key, style);
   }
-  return value;
+  return style;
 }
 
-function NativeMover({ motion, size, style, children }: MoverProps) {
+type MoverProps = { kind: RunningIndicator; size: number; children: ReactNode };
+
+function layerStyle(kind: RunningIndicator, size: number): ViewStyle {
+  const side = isPet(kind) ? size * 3 : size;
+  return { position: "absolute", left: 0, top: 0, width: side, height: side };
+}
+
+function NativeMover({ kind, size, children }: MoverProps) {
+  const duration = durationOf(kind);
   useEffect(() => {
-    const clock = clockOf(motion);
+    const clock = clockOf(duration);
     clock.users += 1;
     if (clock.users === 1) {
       clock.progress.setValue(0);
       clock.loop = Animated.loop(
         Animated.timing(clock.progress, {
-          toValue: 1,
-          duration: MOTIONS[motion].duration,
-          easing: Easing.linear,
-          isInteraction: false,
-          useNativeDriver: true,
+          toValue: 1, duration, easing: Easing.linear, isInteraction: false, useNativeDriver: true,
         }),
       );
       clock.loop.start();
     }
     return () => {
-      clock.users -= 1;
-      if (clock.users === 0) {
+      if (--clock.users === 0) {
         clock.loop?.stop();
         clock.loop = null;
       }
     };
-  }, [motion]);
-  const value = interpolationOf(motion, size);
-  const transform = MOTIONS[motion].property === "rotate" ? { rotate: value } : { translateY: value };
-  return <Animated.View style={[style, { transform: [transform] } as ViewStyle]}>{children}</Animated.View>;
+  }, [duration]);
+  return <Animated.View style={[layerStyle(kind, size), nativeStyle(kind, size)]}>{children}</Animated.View>;
 }
 
-function WebMover({ motion, size, style, children }: MoverProps) {
+function WebMover({ kind, size, children }: MoverProps) {
   const ref = useRef<View>(null);
   useLayoutEffect(() => {
-    const { duration, property, steps, easing } = MOTIONS[motion];
-    const keyframes: TransformKeyframe[] = steps(size).map((step) => ({
-      transform: `${property}(${typeof step === "number" ? `${step}px` : step})`,
-      ...(easing ? { easing } : {}),
+    const keyframes = frames(kind, size).map(([offset, x, y, angle]) => ({
+      offset,
+      transform: kind === "spinner" ? `rotate(${angle}deg)`
+        : kind === "rocket" ? `translate(${x}px, ${y}px) rotate(${angle}deg)`
+        : `translate(${x}px, ${y}px)`,
+      ...(isPet(kind) ? { easing: "steps(1, end)" } : {}),
     }));
-    return animateOnWeb(ref.current, keyframes, duration);
-  }, [motion, size]);
-  return (
-    <View ref={ref} style={style}>
-      {children}
-    </View>
-  );
-}
-
-interface MoverProps {
-  motion: MotionName;
-  size: number;
-  style: ViewStyle;
-  children?: ReactNode;
+    return animateOnWeb(ref.current, keyframes, durationOf(kind));
+  }, [kind, size]);
+  return <View ref={ref} style={layerStyle(kind, size)}>{children}</View>;
 }
 
 const Mover = Platform.OS === "web" ? WebMover : NativeMover;
 
-/**
- * The running mark of a workspace row or a folded row's badge: the spinning ring, or an animal or
- * rocket that moves in place, as chosen in the settings.
- */
+// One system preference listener for the sidebar, regardless of how many rows are running.
+let reduced = false;
+const listeners = new Set<() => void>();
+let subscription: { remove(): void } | undefined;
+function subscribeMotion(listener: () => void) {
+  listeners.add(listener);
+  if (listeners.size === 1 && AccessibilityInfo?.isReduceMotionEnabled) {
+    const change = (value: boolean) => {
+      reduced = value;
+      for (const notify of listeners) notify();
+    };
+    const current = AccessibilityInfo.addEventListener("reduceMotionChanged", change);
+    subscription = current;
+    void AccessibilityInfo.isReduceMotionEnabled().then((value) => {
+      if (current === subscription) change(value);
+    }).catch(() => {});
+  }
+  return () => {
+    listeners.delete(listener);
+    if (!listeners.size) {
+      subscription?.remove();
+      subscription = undefined;
+    }
+  };
+}
+const motionReduced = () => reduced;
+
 export function RunningSpinner({
-  color,
-  size,
-  kind = "spinner",
+  color, size, kind = "spinner", animate = true,
 }: {
   color: string;
   size: number;
   kind?: RunningIndicator;
+  animate?: boolean;
 }) {
-  const { icon, motion } = INDICATORS[kind] ?? INDICATORS.spinner;
-  if (icon) {
+  const still = useSyncExternalStore(subscribeMotion, motionReduced);
+  if (isPet(kind)) {
+    // Use the existing row gutters for the silhouette without moving the title.
+    const side = size === 10 ? 14 : size === 12 ? 22 : 40;
+    const sheet = <Icon icon={PETS[kind]} size={side * 3} color={color} />;
     return (
-      <View accessible={false} pointerEvents="none" style={{ width: size, height: size }}>
-        <Mover motion={motion} size={size} style={{ width: size, height: size }}>
-          <Icon name={icon} size={size} color={color} />
-        </Mover>
+      <View accessible={false} pointerEvents="none" style={{ width: side, height: side, overflow: "hidden", flexShrink: 0 }}>
+        {animate && !still ? <Mover kind={kind} size={side}>{sheet}</Mover> : (
+          <View style={{ position: "absolute", left: -side, top: -side }}>{sheet}</View>
+        )}
       </View>
     );
   }
-  const ring = { width: size, height: size, borderRadius: size / 2, borderWidth: size / 8 };
+  const icon = kind === "spinner"
+    ? <Icon icon={ORBIT} size={size} color={color} />
+    : <Icon name="Rocket" size={size} color={color} />;
   return (
     <View accessible={false} pointerEvents="none" style={{ width: size, height: size }}>
-      <View style={{ ...ring, position: "absolute", borderColor: color, opacity: 0.2 }} />
-      <Mover motion={motion} size={size} style={{ ...ring, borderColor: "transparent", borderTopColor: color }} />
+      {animate && !still ? <Mover kind={kind} size={size}>{icon}</Mover> : icon}
     </View>
   );
 }
