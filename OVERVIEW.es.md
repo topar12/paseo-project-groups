@@ -58,7 +58,7 @@ Un agente puede iniciar subagentes en otros espacios de trabajo, incluso en otro
 - La fila del padre muestra cuántos hijos tiene.
 - Cada familia tiene su propio color, compartido por su línea y por el número de hijos, para que las familias que se cruzan se distingan bien.
 - Si seleccionas uno de ellos o pasas el puntero encima, toda la familia se resalta.
-- Los subagentes que están en el mismo espacio de trabajo del padre son pestañas de ese espacio de trabajo, así que la barra lateral no los muestra por separado.
+- Los subagentes del mismo espacio aparecen debajo de su nombre. Pulsa una fila para abrir su pestaña. La flecha junto al número contrae o expande la lista en este dispositivo.
 - Para ocultar las líneas, el número de hijos y el resaltado, desactiva **Líneas de relación** en los ajustes.
 
 **Por relación**, arriba en la barra lateral, muestra todos los agentes como un árbol: cada padre con sus hijos debajo, y el nombre del proyecto debajo de cada agente. Sigue las mismas opciones de vista que la vista por proyecto: el orden, el título, los indicadores de estado, y la rama y las etiquetas debajo de cada nombre. **Por proyecto** vuelve a los grupos. La barra lateral siempre se abre en **Por proyecto**.

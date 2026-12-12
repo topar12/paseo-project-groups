@@ -25,10 +25,10 @@ import { useDecorations } from "./decor";
 import { useT } from "./i18n";
 import { useLook } from "./look";
 import { compareWorkspaceTimes } from "./model";
-import { activeFamily, relationshipRows, type AgentRelationships, type RelationshipFamily } from "./relationship-model";
+import { activeFamily, relationshipRows, type AgentRelationships, type RelationshipRow, type RelationshipFamily } from "./relationship-model";
 import { RelationshipRail, familyColor, withAlpha, type RailSegment } from "./relationship-rail";
 import { agentIndicator } from "./model";
-import { MetaLine, StatusDot, TimeAgo, WorkspaceRow, indicatorColor, useRowStyles } from "./rows";
+import { MetaLine, StatusDot, TimeAgo, WorkspaceRow, indicatorColor, useRowStyles, type WorkspaceTabs } from "./rows";
 import { sidebarNavProps } from "./web";
 
 /** Narrow external store isolating hover highlight updates from the rest of the sidebar tree. */
@@ -566,7 +566,101 @@ function AgentRow({
   );
 }
 
+/** Local agent tabs have their own status. Project metadata belongs to the workspace above. */
+function WorkspaceTabRow({ row, indent, sidebar }: {
+  row: RelationshipRow;
+  indent: number;
+  sidebar: RelationshipActions;
+}) {
+  const { agent } = row;
+  const { theme, active, layout } = sidebar.view;
+  const t = useT();
+  const item = useAgent(agent, (snapshot) => ({
+    title: snapshot.title,
+    indicator: agentIndicator(snapshot),
+  }));
+  if (!item) return null;
+  return (
+    <RelationAnchor agentKeys={[agent.key]} sidebar={sidebar}>
+      <SubagentLine
+        row={row}
+        indent={indent}
+        compact={layout.compact}
+        theme={theme}
+        title={item.title?.trim() || t("relation.subagent")}
+        indicator={item.indicator}
+        selected={active.agent?.key === agent.key}
+        action={{ key: agent.key, open: () => sidebar.open(agent) }}
+      />
+    </RelationAnchor>
+  );
+}
+
+/** The settings preview uses the same layout without registering real agent actions. */
+export function SubagentLine({ row, indent, compact, theme, title, indicator, selected = false, action }: {
+  row: Omit<RelationshipRow, "agent">;
+  indent: number;
+  compact: boolean;
+  theme: PluginSidebarViewProps["theme"];
+  title: string;
+  indicator: WorkspaceIndicator;
+  selected?: boolean;
+  action?: { key: string; open(): void };
+}) {
+  const { depth, last, guides } = row;
+  const look = useLook();
+  const styles = useRowStyles(theme);
+  const t = useT();
+  const [hovered, setHovered] = useState(false);
+  const step = compact ? 12 : 15;
+  const base = indent + (look.showStatusDots ? 6 : 0);
+  const style = [
+    styles.row, styles.rounded,
+    { paddingLeft: base + Math.min(depth, 4) * step },
+    selected ? styles.selected : hovered && { backgroundColor: theme.colors.surface1 },
+  ];
+  const contents = (
+    <>
+      <TreeGuides
+        depth={depth}
+        last={last}
+        guides={guides}
+        step={step}
+        baseIndent={base}
+        color={theme.colors.border}
+      />
+      {look.showStatusDots && (
+        <StatusDot inTree theme={theme} color={indicatorColor(indicator, theme)} running={indicator === "running"} />
+      )}
+      <Text
+        selectable={false}
+        numberOfLines={1}
+        style={[styles.workspaceName, { fontSize: look.small }, selected && { opacity: 1, fontWeight: "600" }]}
+      >
+        {title}
+      </Text>
+    </>
+  );
+  if (!action) return <View style={style}>{contents}</View>;
+  return (
+    <Pressable
+      {...sidebarNavProps({ pgNav: "", pgAgent: action.key })}
+      accessibilityRole="button"
+      accessibilityLabel={t("workspace.open", { name: title })}
+      accessibilityHint={indicator === "done" ? undefined : t(`status.${indicator}`)}
+      accessibilityState={{ selected }}
+      onPress={action.open}
+      onHoverIn={() => setHovered(true)}
+      onHoverOut={() => setHovered(false)}
+      style={style}
+    >
+      {contents}
+    </Pressable>
+  );
+}
+
 function RelatedWorkspaceRow({
+  tabs,
   reference,
   indent,
   rowIndex,
@@ -580,6 +674,7 @@ function RelatedWorkspaceRow({
   reference: WorkspaceRef;
   indent: number;
   rowIndex?: number;
+  tabs?: WorkspaceTabs;
   related: readonly AgentRef[];
   singleRoot: boolean;
   activeRootKey: string | undefined;
@@ -612,12 +707,18 @@ function RelatedWorkspaceRow({
     [sidebar.hoverStore],
   );
 
+  const { showRelations } = useLook();
+  // A local-only root needs a keyboard anchor, but cannot represent a rail.
+  const railRoots = showRelations
+    ? related.filter((item) => model.parents.has(item.key) || model.children.has(item.key))
+    : [];
+  const candidates = railRoots.length ? railRoots : related;
   const primary =
-    (highlightedKey !== null ? related.find((item) => item.key === highlightedKey) : undefined) ??
-    related.find((item) => item.key === activeRootKey) ??
-    related[0]!;
-  const count = model.children.get(primary.key)?.length ?? 0;
-  const highlighted = highlightedKey !== null;
+    candidates.find((item) => item.key === highlightedKey) ??
+    candidates.find((item) => item.key === activeRootKey) ??
+    candidates[0]!;
+  const count = showRelations ? model.children.get(primary.key)?.length ?? 0 : 0;
+  const highlighted = showRelations && highlightedKey !== null;
 
   return (
     <RelationAnchor agentKeys={relatedKeys} rowIndex={rowIndex} sidebar={sidebar}>
@@ -627,6 +728,7 @@ function RelatedWorkspaceRow({
         view={view}
         onMenu={onMenu}
         showProject={showProject}
+        tabs={tabs}
         relation={{
           key: primary.key,
           highlighted,
@@ -648,6 +750,8 @@ function RelatedWorkspaceRow({
 }
 
 export function RelationshipWorkspace({
+  folded,
+  onToggle,
   reference,
   indent,
   rowIndex,
@@ -655,6 +759,8 @@ export function RelationshipWorkspace({
   onMenu,
   showProject = false,
 }: {
+  folded: boolean;
+  onToggle: () => void;
   reference: WorkspaceRef;
   indent: number;
   rowIndex?: number;
@@ -663,36 +769,42 @@ export function RelationshipWorkspace({
   showProject?: boolean;
 }) {
   const { model, view } = sidebar;
-  const agents = model.byWorkspace.get(reference.key) ?? [];
-  const related = agents.filter((agent) => model.parents.has(agent.key) || model.children.has(agent.key));
-  if (!related.length) {
-    return (
-      <WorkspaceRow
-        reference={reference}
-        indent={indent}
-        view={view}
-        onMenu={onMenu}
-        showProject={showProject}
-      />
-    );
-  }
-  const singleRoot = agents.length === 1;
-  const activeRootKey = view.active.agent
-    ? model.rootOf.get(view.active.agent.key)?.key ?? view.active.agent.key
-    : undefined;
-
+  const look = useLook();
+  const roots = model.byWorkspace.get(reference.key) ?? [];
+  const rows = model.tabRows.get(reference.key);
+  const activeKey = view.active.agent?.key;
+  const activeRootKey = activeKey ? model.rootOf.get(activeKey)?.key ?? activeKey : undefined;
+  const tabs = rows ? {
+    count: rows.length,
+    expanded: !folded,
+    selected: !!activeKey && model.tabParents.has(activeKey) && model.workspaces.get(activeKey) === reference.key,
+    toggle: onToggle,
+  } : undefined;
+  // Register only the workspace row as the endpoint for cross-workspace rails.
+  // Local rows get their own anchors for keyboard focus and scrolling.
+  const related = roots.filter((agent) =>
+    model.tabChildren.has(agent.key) ||
+    (look.showRelations && (model.parents.has(agent.key) || model.children.has(agent.key))),
+  );
+  const shared = { reference, indent, tabs, onMenu, showProject };
   return (
-    <RelatedWorkspaceRow
-      reference={reference}
-      indent={indent}
-      rowIndex={rowIndex}
-      related={related}
-      singleRoot={singleRoot}
-      activeRootKey={activeRootKey}
-      sidebar={sidebar}
-      onMenu={onMenu}
-      showProject={showProject}
-    />
+    <>
+      {related.length ? (
+        <RelatedWorkspaceRow
+          {...shared}
+          rowIndex={rowIndex}
+          related={related}
+          singleRoot={roots.length === 1}
+          activeRootKey={activeRootKey}
+          sidebar={sidebar}
+        />
+      ) : (
+        <WorkspaceRow {...shared} view={view} />
+      )}
+      {!folded && rows?.map((row) => (
+        <WorkspaceTabRow key={row.agent.key} row={row} indent={indent} sidebar={sidebar} />
+      ))}
+    </>
   );
 }
 

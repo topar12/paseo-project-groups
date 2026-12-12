@@ -69,7 +69,6 @@ import {
   SectionHeading,
   TextButton,
   UngroupedHeader,
-  WorkspaceRow,
   hasListedRows,
   isListed,
   useRowStyles,
@@ -443,7 +442,10 @@ function GroupsList(view: PluginSidebarViewProps) {
       ? [`w:${agent.workspace.key}`, `a:${agent.parentAgent.key}`]
       : `w:${agent.workspace.key}`,
   });
-  const relationships = useMemo(() => agentRelationships(agentGroups), [agentGroups]);
+  const relationships = useMemo(
+    () => agentRelationships(agentGroups, byRelation ? "relation" : "project"),
+    [agentGroups, byRelation],
+  );
   const families = useMemo(() => relationshipFamilies(relationships), [relationships]);
   const activeAgentKey = useMemo(() => {
     const activeKey = view.active.agent?.key;
@@ -600,14 +602,19 @@ function GroupsList(view: PluginSidebarViewProps) {
     },
     [saveLayout],
   );
-  /** Every group, Ungrouped section, project and sub-project (used when expanding all). */
+  const tabFoldKeys = useMemo(
+    () => [...relationships.tabRows.keys()].map((key) => `w:${key}`),
+    [relationships.tabRows],
+  );
+  /** Every visible level, including pinned workspaces with local subagents. */
   const foldKeys = useMemo(
     () => [
       ...groups.map((group) => `g:${group.id}`),
       ...ungroupedSections.map((section) => section.foldKey),
       ...order.map((key) => `p:${key}`),
+      ...tabFoldKeys,
     ],
-    [groups, order, ungroupedSections],
+    [groups, order, tabFoldKeys, ungroupedSections],
   );
   /** Rows that currently have a chevron and can be folded. */
   const foldableKeys = useMemo(
@@ -617,8 +624,9 @@ function GroupsList(view: PluginSidebarViewProps) {
       ...order
         .filter((key) => hasListedRows(listedProjects.has(key) ? 1 : 0, layout.children.get(key)?.length ?? 0))
         .map((key) => `p:${key}`),
+      ...tabFoldKeys,
     ],
-    [groups, layout.children, listedProjects, order, ungroupedSections],
+    [groups, layout.children, listedProjects, order, tabFoldKeys, ungroupedSections],
   );
   const allFolded = foldableKeys.every((key) => collapsed.has(key));
   const toggleGroup = useCallback((id: string) => toggle(`g:${id}`), [toggle]);
@@ -754,7 +762,7 @@ function GroupsList(view: PluginSidebarViewProps) {
 
   /** Explicit keyboard jump unfolds collapsed sections and minimally scrolls only when off-screen. */
   const jumpToAgent = useCallback((agent: AgentRef) => {
-    let wasCollapsed = false;
+    const folds: string[] = [];
     const workspace = relationships.workspaces.get(agent.key);
     const project = workspace ? workspaceProjects.get(workspace) : undefined;
     const isPinnedVisible = !!workspace && look.showPinned && pinnedKeys.has(workspace);
@@ -763,12 +771,13 @@ function GroupsList(view: PluginSidebarViewProps) {
       const containingProject = parents[project];
       const nestedUnder =
         containingProject && layout.children.get(containingProject)?.includes(project) ? containingProject : undefined;
-      const folds = [`p:${project}`];
+      folds.push(`p:${project}`);
       if (nestedUnder) folds.push(`p:${nestedUnder}`);
       if (section !== undefined) folds.push(section === null ? ungroupedKeyOf(nestedUnder ?? project) : `g:${section}`);
-      wasCollapsed = folds.some((foldKey) => collapsed.has(foldKey));
-      if (wasCollapsed) reveal(folds);
     }
+    if (workspace && relationships.tabParents.has(agent.key)) folds.push(`w:${workspace}`);
+    const wasCollapsed = folds.some((foldKey) => collapsed.has(foldKey));
+    if (wasCollapsed) reveal(folds);
     revealAgent(agent.key, { focus: true, wasCollapsed });
     view.navigation.openAgent(agent);
   }, [
@@ -787,21 +796,22 @@ function GroupsList(view: PluginSidebarViewProps) {
   ]);
 
   useEffect(() => bindSidebarKeys(viewportRef.current, (key, direction) => {
-    const parent = relationships.parents.get(key);
+    const localParent = relationships.tabParents.get(key);
+    const parent = localParent ?? relationships.parents.get(key);
     if (direction === "parent") {
       if (!parent) return false;
       jumpToAgent(parent);
       return true;
     }
     if (parent) {
-      const siblings = relationships.children.get(parent.key);
+      const siblings = (localParent ? relationships.tabChildren : relationships.children).get(parent.key);
       if (!siblings || siblings.length < 2) return false;
       const index = siblings.findIndex((agent) => agent.key === key);
       const step = direction === "next" ? 1 : siblings.length - 1;
       jumpToAgent(siblings[(index + step) % siblings.length]);
       return true;
     }
-    const children = relationships.children.get(key);
+    const children = relationships.children.get(key) ?? relationships.tabChildren.get(key);
     if (!children?.length) return false;
     jumpToAgent(direction === "next" ? children[0] : children[children.length - 1]);
     return true;
@@ -1068,30 +1078,21 @@ function GroupsList(view: PluginSidebarViewProps) {
     }),
     [activeAgentKey, hoverStore, openAgent, refresh, refreshSync, register, relationships, view],
   );
-  // With relationships off, the project view shows plain rows: no lines, child count or highlight.
   const renderWorkspace = useCallback(
-    (reference: WorkspaceRef, indent: number, rowIndex?: number, showProject = false) =>
-      look.showRelations ? (
-        <RelationshipWorkspace
-          key={reference.key}
-          reference={reference}
-          indent={indent}
-          rowIndex={rowIndex}
-          sidebar={sidebar}
-          onMenu={openWorkspaceMenu}
-          showProject={showProject}
-        />
-      ) : (
-        <WorkspaceRow
-          key={reference.key}
-          reference={reference}
-          indent={indent}
-          view={view}
-          onMenu={openWorkspaceMenu}
-          showProject={showProject}
-        />
-      ),
-    [look.showRelations, openWorkspaceMenu, sidebar, view],
+    (reference: WorkspaceRef, indent: number, rowIndex?: number, showProject = false) => (
+      <RelationshipWorkspace
+        key={reference.key}
+        reference={reference}
+        indent={indent}
+        rowIndex={rowIndex}
+        sidebar={sidebar}
+        folded={collapsed.has(`w:${reference.key}`)}
+        onToggle={() => toggle(`w:${reference.key}`)}
+        onMenu={openWorkspaceMenu}
+        showProject={showProject}
+      />
+    ),
+    [collapsed, openWorkspaceMenu, sidebar, toggle],
   );
 
   if (groupsState.status === "loading" || layoutState.status === "loading") {

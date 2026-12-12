@@ -26,7 +26,8 @@ import {
 import { PALETTE, Swatch } from "./decor";
 import { useT } from "./i18n";
 import { DEFAULT_APPEARANCE, LookContext, lookFrom } from "./look";
-import { Badged, HostTag, rowStyles, StatusDot } from "./rows";
+import { SubagentLine } from "./relationships";
+import { Badged, HostTag, rowStyles, StatusDot, TabDisclosure } from "./rows";
 import { isPet, RunningSpinner } from "./running-spinner";
 import { LabelChip } from "./labels";
 import { useSettingsSaver } from "./save";
@@ -175,7 +176,13 @@ function IndicatorColor({ theme, value, onChange }: {
 }
 
 /** A sample of the sidebar drawn with the chosen values. */
-function Preview({ values, theme }: { values: AppearanceValues; theme: PluginSurfaceProps["theme"] }) {
+function Preview({ values, theme, compact, showTabs }: {
+  values: AppearanceValues;
+  theme: Theme;
+  compact: boolean;
+  showTabs: boolean;
+}) {
+  const [expanded, setExpanded] = useState(true);
   const t = useT();
   const look = useMemo(() => lookFrom(values), [values]);
   const styles = useMemo(() => rowStyles(theme, look), [theme, look]);
@@ -183,6 +190,7 @@ function Preview({ values, theme }: { values: AppearanceValues; theme: PluginSur
   const dot = (color: string, running = false) =>
     look.showStatusDots ? <StatusDot theme={theme} color={color} running={running} /> : null;
   const branch = "fix/login";
+  const title = look.workspaceTitle === "branch" ? branch : t("settings.sampleWorkspace");
   const showBranch = look.showBranch && look.workspaceTitle !== "branch";
   const folded = (status: "needs_input" | "running") => (look.showFoldedStatus ? status : "done");
   // Rows read the look from context, so the sample uses the values being chosen.
@@ -212,7 +220,7 @@ function Preview({ values, theme }: { values: AppearanceValues; theme: PluginSur
           {dot(theme.colors.accent, true)}
           <View style={{ flex: 1, minWidth: 0, paddingVertical: 3 }}>
             <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: look.text, lineHeight: look.line }}>
-              {look.workspaceTitle === "branch" ? branch : t("settings.sampleWorkspace")}
+              {title}
             </Text>
             {(showBranch || look.showLabels) && (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
@@ -224,6 +232,13 @@ function Preview({ values, theme }: { values: AppearanceValues; theme: PluginSur
               </View>
             )}
           </View>
+          {showTabs && (
+            <TabDisclosure
+              tabs={{ count: 2, expanded, selected: false, toggle: () => setExpanded((prev) => !prev) }}
+              name={title}
+              theme={theme}
+            />
+          )}
           {look.trailing === "diff" ? (
             <Text style={styles.detail}>
               <Text style={{ color: theme.colors.statusSuccess }}>+42</Text>{" "}
@@ -233,6 +248,26 @@ function Preview({ values, theme }: { values: AppearanceValues; theme: PluginSur
             <Text style={styles.detail}>5m</Text>
           ) : null}
         </View>
+        {showTabs && expanded && (
+          <>
+            <SubagentLine
+              row={{ depth: 1, last: false, guides: [] }}
+              indent={look.workspaceIndent - 4}
+              compact={compact}
+              theme={theme}
+              title={t("settings.sampleTest")}
+              indicator="running"
+            />
+            <SubagentLine
+              row={{ depth: 1, last: true, guides: [] }}
+              indent={look.workspaceIndent - 4}
+              compact={compact}
+              theme={theme}
+              title={t("settings.sampleReview")}
+              indicator="attention"
+            />
+          </>
+        )}
         <View style={[styles.row, { paddingLeft: look.workspaceIndent }]}>
           {dot(theme.colors.statusSuccess)}
           <Text numberOfLines={1} style={styles.workspaceName}>
@@ -308,7 +343,7 @@ export function AppearanceSettings({ theme, layout }: PluginSurfaceProps) {
       <View style={compact ? { gap: 16 } : { flexDirection: "row", flexWrap: "wrap", gap: 24 }}>
         <View style={compact ? undefined : { flexBasis: 272, flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
           <SettingsSection title={t("settings.preview")}>
-            <Preview values={values} theme={theme} />
+            <Preview values={values} theme={theme} compact={compact} showTabs={tab === "workspaces"} />
           </SettingsSection>
         </View>
         <View style={[{ gap: 20 }, !compact && { flexBasis: 430, flexGrow: 3, flexShrink: 1, minWidth: 0 }]}>

@@ -92,6 +92,96 @@ function sampleCrossProjectData() {
   };
 }
 
+function tabFixture(extra = {}) {
+  const data = sampleCrossProjectData();
+  const root = data.agents[3];
+  const tab = (id, title, parentAgent, status = "idle") => ({
+    ...root, id, title, parentAgent, status, ref: ref("agent", "host-a", id),
+  });
+  const first = tab("local-1", "Design UI", root.ref, "running");
+  const second = tab("local-2", "Write tests", root.ref);
+  const nested = tab("local-3", "Review UI", first.ref);
+  const background = { ...tab("hidden", "Background helper", root.ref), background: true };
+  const unrelated = tab("unrelated", "Other conversation", null);
+  const agents = [root, first, second, nested, background, ...(extra.unrelated ? [unrelated] : [])];
+  const ws = { ...data.workspaces[3], title: "Workspace", pinnedAt: extra.pinned ? "2026-01-05" : null };
+  return { root, first, second, nested, ws, fixture: { locale: "en", projects: [data.projects[3]], workspaces: [ws], agents } };
+}
+
+test("workspace children fold separately, keep the active tab and expose their own status without rails", async (t) => {
+  const { fixture, root, first, second, nested, ws } = tabFixture();
+  const harness = makeHarness({
+    ...fixture, appearance: { showRelations: false, runningIndicator: "cat", runningColor: "#D6409F" },
+    activeWorkspace: ws.ref, activeAgent: first.ref,
+  });
+  const renderer = harness.mount();
+  t.after(() => harness.unmount());
+  const button = (label) => renderer.root.findByProps({ accessibilityLabel: label, accessibilityRole: "button" });
+  const names = () => renderer.root.findAllByType("Pressable").map((row) => row.props.accessibilityLabel)
+    .filter((label) => label?.startsWith("Open "));
+  assert.deepEqual(names(), ["Open Workspace", "Open Design UI", "Open Review UI", "Open Write tests"]);
+  assert.equal(button("Open Workspace").props.accessibilityState.selected, false);
+  const child = button("Open Design UI");
+  assert.equal(child.props.accessibilityState.selected, true);
+  const { RunningSpinner } = harness.load("client/running-spinner.tsx");
+  const mark = child.findByType(RunningSpinner);
+  assert.equal(mark.props.kind, "cat");
+  assert.equal(mark.props.color, "#D6409F");
+  assert.equal(button("Open Write tests").findAllByType(RunningSpinner).length, 0);
+  assert.ok(flattenStyle(button("Open Review UI").props.style).paddingLeft > flattenStyle(child.props.style).paddingLeft);
+  act(() => button("Open Review UI").props.onPress());
+  assert.deepEqual(harness.openedAgents, [nested.ref]);
+  act(() => {
+    assert.ok(harness.fireKeyOnAgent(nested.ref.key, "p"));
+    assert.ok(harness.fireKeyOnAgent(first.ref.key, "]"));
+  });
+  assert.deepEqual(harness.openedAgents, [nested.ref, first.ref, second.ref]);
+  await act(async () => button("Hide subagents in Workspace (3)").props.onPress());
+  assert.deepEqual(names(), ["Open Workspace"]);
+  assert.equal(button("Open Workspace").props.accessibilityState.selected, true);
+  assert.deepEqual([...harness.savedLayouts.at(-1)], [`w:${ws.ref.key}`]);
+  assert.equal(harness.openedWorkspaces.length, 0);
+  await act(async () => { assert.ok(harness.fireKeyOnAgent(root.ref.key, "]")); });
+  assert.deepEqual([...harness.savedLayouts.at(-1)], []);
+  assert.equal(harness.openedAgents.at(-1).key, first.ref.key);
+  assert.equal(names().length, 4);
+});
+
+test("pinned parent has one set of subagents and obeys collapse all on compact screens", async (t) => {
+  const { fixture, ws } = tabFixture({ pinned: true });
+  const harness = makeHarness({ ...fixture, platform: "ios", compact: true, appearance: { showStatusDots: false } });
+  const renderer = harness.mount();
+  t.after(() => harness.unmount());
+  const buttons = (label) => renderer.root.findAllByProps({ accessibilityRole: "button", accessibilityLabel: label });
+  assert.equal(buttons("Open Design UI").length, 1);
+  assert.equal(buttons("Open Design UI")[0].findAllByType(harness.load("client/rows.tsx").StatusDot).length, 0);
+  await act(async () => buttons("Collapse all")[0].props.onPress());
+  assert.ok(harness.savedLayouts.at(-1).includes(`w:${ws.ref.key}`));
+  assert.equal(buttons("Open Design UI").length, 0);
+  assert.equal(buttons("Open Workspace").length, 1);
+  await act(async () => buttons("Expand all")[0].props.onPress());
+  assert.equal(buttons("Open Design UI").length, 1);
+});
+
+test("a folded workspace never hides tabs in the full tree or admits background helpers", (t) => {
+  const { fixture, ws, nested, first } = tabFixture({ unrelated: true });
+  const harness = makeHarness({ ...fixture, collapsed: [`w:${ws.ref.key}`], activeAgent: nested.ref, activeWorkspace: ws.ref });
+  const renderer = harness.mount();
+  t.after(() => harness.unmount());
+  const button = (label) => renderer.root.findByProps({ accessibilityLabel: label, accessibilityRole: "button" });
+  assert.ok(!textOf(renderer.toJSON()).includes("Review UI"));
+  act(() => button("By relation").props.onPress());
+  assert.ok(!textOf(renderer.toJSON()).includes("Background helper"));
+  assert.ok(button("Open Other conversation"));
+  assert.equal(button("Open Review UI").props.accessibilityState.selected, true);
+  act(() => { assert.ok(harness.fireKeyOnAgent(nested.ref.key, "p")); });
+  assert.deepEqual(harness.openedAgents, [first.ref]);
+  act(() => button("By project").props.onPress());
+  assert.ok(!textOf(renderer.toJSON()).includes("Review UI"));
+  assert.ok(button("Show subagents in Workspace (3)"));
+  assert.equal(harness.savedLayouts.length, 0);
+});
+
 test("relationship-model keeps the model order without a comparator and tracks multi-level guides", () => {
   const load = createLoader();
   const model = load("client/relationship-model.ts");
@@ -231,7 +321,7 @@ test("keyboard jump unfolds a collapsed group and project and minimally scrolls 
   assert.ok(harness.scrollCalls.length >= 1, "jumping to a collapsed target scrolls to reveal it");
 });
 
-test("same-workspace subagent tabs are hidden from both views, counts, rail, and keyboard nav", (t) => {
+test("same-workspace tabs appear in both views without inflating cross-workspace counts", (t) => {
   const pGroups = ref("project", "host-a", "paseo-project-groups");
   const pCross = ref("project", "host-b", "cross-project");
   const wMain = ref("workspace", "host-a", "ws-1");
@@ -277,11 +367,10 @@ test("same-workspace subagent tabs are hidden from both views, counts, rail, and
   const renderer = harness.mount();
   t.after(() => harness.unmount());
 
-  // Project view: no duplicate parent row, same-workspace subagent tabs never appear,
-  // and child count only counts the cross-host/cross-workspace child (1, not 3).
+  // One workspace, two local tabs, one external child.
   const projectText = textOf(renderer.toJSON());
-  assert.ok(!projectText.includes("同窗口子标签"), "same-workspace subagent tab must not appear in project view");
-  assert.ok(!projectText.includes("同窗口孙标签"), "same-workspace grandchild tab must not appear in project view");
+  assert.ok(projectText.includes("同窗口子标签"));
+  assert.ok(projectText.includes("同窗口孙标签"));
   assert.equal(
     renderer.root.findAllByProps({ accessibilityLabel: "打开项目分组插件", accessibilityRole: "button" }).length,
     1,
@@ -296,12 +385,12 @@ test("same-workspace subagent tabs are hidden from both views, counts, rail, and
   });
   assert.deepEqual(harness.openedAgents, [aCrossHostChild]);
 
-  // Switch to "按关系" view: same-workspace subagent tabs remain absent; cross-host child stays linked.
+  // The full tree shows both local and remote descendants.
   const relToggle = renderer.root.findByProps({ accessibilityLabel: "按关系", accessibilityRole: "button" });
   act(() => relToggle.props.onPress());
   const relText = textOf(renderer.toJSON());
-  assert.ok(!relText.includes("同窗口子标签"), "same-workspace subagent tab must not appear in relation view");
-  assert.ok(!relText.includes("同窗口孙标签"));
+  assert.ok(relText.includes("同窗口子标签"), "same-workspace subagent tab must not appear in relation view");
+  assert.ok(relText.includes("同窗口孙标签"));
   assert.ok(relText.includes("项目分组插件"));
   assert.ok(relText.includes("远端跨工作区子 Agent"));
 });
@@ -352,7 +441,7 @@ test("same workspace with multiple true root agents keeps a single workspace row
   const multiWsBtn = renderer.root.findByProps({ accessibilityLabel: "打开Multi Root WS", accessibilityRole: "button" });
   assert.equal(renderer.root.findAllByProps({ accessibilityLabel: "打开Root One", accessibilityRole: "button" }).length, 0);
   assert.equal(renderer.root.findAllByProps({ accessibilityLabel: "打开Root Two", accessibilityRole: "button" }).length, 0);
-  assert.ok(!textOf(renderer.toJSON()).includes("Inner Tab"));
+  assert.ok(textOf(renderer.toJSON()).includes("Inner Tab"));
   act(() => multiWsBtn.props.onPress());
   assert.deepEqual(harness.openedWorkspaces, [w1]);
 
@@ -1871,8 +1960,7 @@ test("in-workspace subagent tabs (including 2-level tabs) keep cross-workspace c
   assert.equal(model.activeFamily(rel, aTab2.key)?.parent.key, aRoot.key, "activeFamily resolves hidden 2nd-level tab");
   assert.ok(rel.agents.has(aCyc1.key) && rel.agents.has(aCyc2.key), "same-workspace cycle never hides agents");
 
-  // Full GroupsView check: focusing hidden 2nd-level tab keeps family highlighted in By project
-  // and selects its visible root agent in By relation (even in a multi-root workspace).
+  // The local tab still highlights the workspace rail. The full tree selects the actual tab.
   const harness = makeHarness({
     platform: "web",
     syncRect: true,
@@ -1921,15 +2009,19 @@ test("in-workspace subagent tabs (including 2-level tabs) keep cross-workspace c
   const badge = renderer.root.findByProps({ accessibilityLabel: "2 个子 Agent", accessibilityRole: "text" });
   assert.equal(textOf(badge), "2 子");
   const worker2Row = renderer.root.findByProps({ accessibilityLabel: "打开Worker 2", accessibilityRole: "button" });
-  assert.equal(flattenStyle(worker2Row.props.style).backgroundColor, theme.colors.surface1, "family child stays highlighted when hidden tab is focused");
+  assert.equal(flattenStyle(worker2Row.props.style).backgroundColor, theme.colors.surface1, "family child stays highlighted when a local tab is focused");
   const railOverlay = renderer.root.findByProps({ accessibilityElementsHidden: true, pointerEvents: "none" });
   assert.equal(railOverlay.findAllByProps({ testID: "rail-child-node" }).length, 2, "both tab-spawned workers render rail dots");
 
-  // Switch to By relation: Main Root is selected (resolved from Tab 2), Other Root is not.
+  // Switch to By relation: keep the direct parent even across workspace boundaries.
   act(() => renderer.root.findByProps({ accessibilityLabel: "按关系", accessibilityRole: "button" }).props.onPress());
   const mainRootRow = renderer.root.findByProps({ accessibilityLabel: "打开Main Root", accessibilityRole: "button" });
   const otherRootRow = renderer.root.findByProps({ accessibilityLabel: "打开Other Root", accessibilityRole: "button" });
-  assert.equal(mainRootRow.props.accessibilityState.selected, true, "visible root stays selected when its hidden tab is active");
+  assert.equal(mainRootRow.props.accessibilityState.selected, false);
+  const selected = renderer.root.findByProps({ accessibilityLabel: "打开Tab 2", accessibilityRole: "button" });
+  assert.equal(selected.props.accessibilityState.selected, true);
+  act(() => { assert.ok(harness.fireKeyOnAgent(aWorker2.key, "p")); });
+  assert.deepEqual(harness.openedAgents, [aTab2]);
   assert.equal(otherRootRow.props.accessibilityState.selected, false);
 });
 
@@ -2453,4 +2545,37 @@ test("jumpToAgent skips unfolding collapsed group when target is pinned, and unf
     crossHostRenderer.root.findByProps({ accessibilityLabel: "打开Sub WS", accessibilityRole: "button" }),
     "cross-host nested sub-project workspace is now mounted",
   );
+});
+
+test("the workspace settings preview folds its two example agents without saving changes", (t) => {
+  const load = createLoader();
+  const { AppearanceSettings } = load("client/settings-screen.tsx");
+  let renderer;
+  act(() => {
+    renderer = create(React.createElement(AppearanceSettings, { theme, layout: { compact: true } }));
+  });
+  t.after(() => act(() => renderer.unmount()));
+  const press = (label) => act(() => renderer.root.findByProps({ accessibilityLabel: label }).props.onPress());
+  press("Workspaces");
+  assert.ok(textOf(renderer.toJSON()).includes("Test sign-in"));
+  assert.ok(textOf(renderer.toJSON()).includes("Review changes"));
+  press("Hide subagents in Fix login screen (2)");
+  assert.ok(!textOf(renderer.toJSON()).includes("Test sign-in"));
+  press("Show subagents in Fix login screen (2)");
+  assert.ok(textOf(renderer.toJSON()).includes("Review changes"));
+  assert.equal(renderer.root.findAllByProps({ accessibilityLabel: "Open Review changes" }).length, 0);
+});
+
+test("a root with local tabs does not suppress another root's cross-workspace count", (t) => {
+  const data = sampleCrossProjectData();
+  const root = data.agents[0];
+  const local = { ...root, ref: ref("agent", "host-a", "local"), id: "local", title: "Local root" };
+  const tab = { ...root, ref: ref("agent", "host-a", "tab"), id: "tab", title: "Local tab", parentAgent: local.ref };
+  const harness = makeHarness({
+    ...data, locale: "en", agents: [local, tab, ...data.agents], activeAgent: tab.ref, activeWorkspace: local.workspace,
+  });
+  const renderer = harness.mount();
+  t.after(() => harness.unmount());
+  assert.equal(renderer.root.findAllByProps({ accessibilityLabel: "2 child agents" }).length, 1);
+  assert.equal(renderer.root.findAllByProps({ accessibilityLabel: "Open Local tab" }).length, 1);
 });

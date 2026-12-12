@@ -656,18 +656,58 @@ export function Badged({
   );
 }
 
+export interface WorkspaceTabs {
+  count: number;
+  expanded: boolean;
+  selected: boolean;
+  toggle(): void;
+}
+
+export function TabDisclosure({ tabs, name, theme }: {
+  tabs: WorkspaceTabs;
+  name: string;
+  theme: Theme;
+}) {
+  const look = useLook();
+  const t = useT();
+  const styles = useRowStyles(theme);
+  return (
+    <Pressable
+      {...sidebarNavProps({ pgNav: "" })}
+      accessibilityRole="button"
+      accessibilityLabel={t(tabs.expanded ? "relation.collapseTabs" : "relation.expandTabs", {
+        name, count: tabs.count,
+      })}
+      accessibilityState={{ expanded: tabs.expanded }}
+      aria-expanded={tabs.expanded}
+      hitSlop={3}
+      onPress={(event) => { event?.stopPropagation(); tabs.toggle(); }}
+      style={({ pressed }) => ({
+        flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 3,
+        paddingHorizontal: 4, minHeight: look.row - 4, minWidth: 30, borderRadius: 5,
+        backgroundColor: pressed ? theme.colors.surface2 : undefined,
+      })}
+    >
+      <Text style={styles.detail}>{tabs.count}</Text>
+      <Icon name={tabs.expanded ? "ChevronDown" : "ChevronRight"} size={look.icon} color={theme.colors.foregroundMuted} />
+    </Pressable>
+  );
+}
+
 export function WorkspaceRow({
   reference,
   indent,
   view,
   onMenu,
   relation,
+  tabs,
   showProject = false,
 }: {
   reference: WorkspaceRef;
   indent: number;
   view: PluginSidebarViewProps;
   onMenu: (reference: WorkspaceRef) => void;
+  tabs?: WorkspaceTabs;
   relation?: {
     key: string;
     highlighted: boolean;
@@ -699,7 +739,7 @@ export function WorkspaceRow({
   const branch = look.showBranch && workspace.branch && workspace.branch !== workspace.title ? workspace.branch : null;
   const labels = look.showLabels ? workspace.labels : [];
   const hasMeta = Boolean(project || branch || labels.length);
-  const active = view.active.workspace?.key === reference.key;
+  const active = view.active.workspace?.key === reference.key && !(tabs?.expanded && tabs.selected);
   const color = indicatorColor(workspace.indicator, view.theme);
   const trailing =
     look.trailing === "diff" && (workspace.additions || workspace.deletions) ? (
@@ -746,6 +786,7 @@ export function WorkspaceRow({
           <MetaLine hostId={reference.hostId} project={project} branch={branch} labels={labels} theme={view.theme} />
         ) : null}
       </View>
+      {tabs && <TabDisclosure tabs={tabs} name={workspace.title} theme={view.theme} />}
       {relation?.trailing}
       <RowActions show={hover.show} slots={1} iconSize={look.icon} detail={trailing}>
         <ActionButton

@@ -20,15 +20,13 @@ export function sameWorkspaceRef(
  * Build sidebar agent relationships from host-scoped workspace (`w:<workspaceRef.key>`) and
  * parent (`a:<agentRef.key>`) groups.
  *
- * Follows Paseo's workspace-root policy: any agent whose ancestor chain stays within the same
- * host-scoped workspace is an in-workspace tab and is excluded from sidebar lists, counts,
- * rails, and navigation. Cross-workspace children (including those spawned from in-workspace
- * tabs, or same workspace ID on another host) link up to the ancestor's visible workspace root.
- * If a parent is not in the visible set, no link is fabricated.
+ * The project view draws a rail between workspace rows and keeps local children
+ * in a separate list under their workspace. The relation view follows the actual
+ * agent tree, including parents that are themselves tabs in the same workspace.
  */
-export function agentRelationships(groups: readonly AgentGroup[]) {
+export function agentRelationships(groups: readonly AgentGroup[], mode: "project" | "relation" = "project") {
   const rawAgents = new Map<string, AgentRef>();
-  const rawWorkspaces = new Map<string, string>();
+  const workspaces = new Map<string, string>();
   const rawByWorkspace = new Map<string, readonly AgentRef[]>();
   for (const group of groups) {
     if (!group.key.startsWith("w:")) continue;
@@ -36,7 +34,7 @@ export function agentRelationships(groups: readonly AgentGroup[]) {
     rawByWorkspace.set(key, group.items);
     for (const agent of group.items) {
       rawAgents.set(agent.key, agent);
-      rawWorkspaces.set(agent.key, key);
+      workspaces.set(agent.key, key);
     }
   }
 
@@ -51,21 +49,19 @@ export function agentRelationships(groups: readonly AgentGroup[]) {
     }
   }
 
-  // Transitive same-workspace closure (cycle-safe): walk up `rawParents` while staying in the
-  // same workspace to identify in-workspace tabs (`excluded`) and map every agent (visible root
-  // or hidden tab) to its visible workspace root (`rootOf`).
-  const excluded = new Set<string>();
+  // Only collapse same-workspace ancestry for the project rail, never in the full tree.
+  const tabs = new Set<string>();
   const rootOf = new Map<string, AgentRef>();
   const resolveWorkspaceRoot = (startKey: string): AgentRef => {
     const cached = rootOf.get(startKey);
     if (cached) return cached;
-    const ws = rawWorkspaces.get(startKey);
+    const ws = workspaces.get(startKey);
     const visited = new Set<string>([startKey]);
     let curKey = startKey;
     let cyclic = false;
     while (true) {
       const parent = rawParents.get(curKey);
-      if (!parent || !sameWorkspaceRef(ws, rawWorkspaces.get(parent.key))) break;
+      if (!parent || !sameWorkspaceRef(ws, workspaces.get(parent.key))) break;
       if (visited.has(parent.key)) {
         cyclic = true;
         break;
@@ -75,33 +71,39 @@ export function agentRelationships(groups: readonly AgentGroup[]) {
     }
     const root = rawAgents.get(cyclic ? startKey : curKey)!;
     rootOf.set(startKey, root);
-    if (!cyclic && root.key !== startKey) excluded.add(startKey);
+    if (!cyclic && root.key !== startKey) tabs.add(startKey);
     return root;
   };
-  for (const agentKey of rawAgents.keys()) {
-    resolveWorkspaceRoot(agentKey);
+  for (const [agentKey, agent] of rawAgents) {
+    if (mode === "relation") rootOf.set(agentKey, agent);
+    else resolveWorkspaceRoot(agentKey);
   }
 
   const agents = new Map<string, AgentRef>();
-  const workspaces = new Map<string, string>();
   const byWorkspace = new Map<string, readonly AgentRef[]>();
   for (const [workspaceKey, items] of rawByWorkspace) {
-    const roots = items.filter((agent) => !excluded.has(agent.key));
+    const roots = items.filter((agent) => !tabs.has(agent.key));
     if (roots.length) byWorkspace.set(workspaceKey, roots);
     for (const agent of roots) {
       agents.set(agent.key, agent);
-      workspaces.set(agent.key, workspaceKey);
     }
   }
 
+  const tabParents = new Map<string, AgentRef>();
+  const tabChildren = new Map<string, AgentRef[]>();
   const parents = new Map<string, AgentRef>();
   const children = new Map<string, AgentRef[]>();
   for (const [childKey, rawParent] of rawParents) {
-    if (excluded.has(childKey)) continue;
+    if (tabs.has(childKey)) {
+      tabParents.set(childKey, rawParent);
+      const siblings = tabChildren.get(rawParent.key) ?? [];
+      siblings.push(rawAgents.get(childKey)!);
+      tabChildren.set(rawParent.key, siblings);
+      continue;
+    }
     const child = agents.get(childKey);
     if (!child) continue;
-    // If a cross-workspace child was spawned from an in-workspace tab, attach it to that tab's
-    // visible workspace root.
+    // In the project view a child of a tab joins the workspace rail.
     const parent = rootOf.get(rawParent.key) ?? rawParent;
     if (parent.key === childKey || !agents.has(parent.key)) continue;
     parents.set(childKey, parent);
@@ -110,7 +112,14 @@ export function agentRelationships(groups: readonly AgentGroup[]) {
     else children.set(parent.key, [child]);
   }
 
-  return { agents, workspaces, byWorkspace, parents, children, rootOf };
+  const tabRows = new Map<string, RelationshipRow[]>();
+  if (tabs.size) {
+    for (const [key, roots] of byWorkspace) {
+      const first = roots.flatMap((root) => tabChildren.get(root.key) ?? []);
+      if (first.length) tabRows.set(key, flattenRows(first, tabChildren, 1));
+    }
+  }
+  return { agents, workspaces, byWorkspace, parents, children, rootOf, tabRows, tabParents, tabChildren };
 }
 
 export type AgentRelationships = ReturnType<typeof agentRelationships>;
@@ -162,20 +171,34 @@ export function relationshipRows(
   relationships: AgentRelationships,
   compare?: (left: AgentRef, right: AgentRef) => number,
 ): RelationshipRow[] {
+  const all = [...relationships.agents.values()];
+  const roots = all.filter((agent) => !relationships.parents.has(agent.key));
+  return flattenRows(roots, relationships.children, 0, compare, all);
+}
+
+function flattenRows(
+  roots: readonly AgentRef[],
+  childrenByParent: ReadonlyMap<string, readonly AgentRef[]>,
+  depth: 0 | 1,
+  compare?: (left: AgentRef, right: AgentRef) => number,
+  fallback: readonly AgentRef[] = [],
+): RelationshipRow[] {
   const sorted = (agents: readonly AgentRef[]) => (compare ? [...agents].sort(compare) : agents);
   const rows: RelationshipRow[] = [];
   const seen = new Set<string>();
 
   const visitAll = (starts: readonly AgentRef[]) => {
-    for (const start of starts) {
+    for (const [index, start] of starts.entries()) {
       if (seen.has(start.key)) continue;
-      const stack: RelationshipRow[] = [{ agent: start, depth: 0, last: true, guides: EMPTY_GUIDES }];
+      const stack: RelationshipRow[] = [{
+        agent: start, depth, last: depth === 0 || index === starts.length - 1, guides: EMPTY_GUIDES,
+      }];
       while (stack.length > 0) {
         const frame = stack.pop()!;
         if (seen.has(frame.agent.key)) continue;
         seen.add(frame.agent.key);
         rows.push(frame);
-        const rawChildren = relationships.children.get(frame.agent.key);
+        const rawChildren = childrenByParent.get(frame.agent.key);
         if (!rawChildren?.length) continue;
         const children = sorted(rawChildren);
         const nextGuides =
@@ -196,12 +219,8 @@ export function relationshipRows(
     }
   };
 
-  const roots: AgentRef[] = [];
-  for (const agent of relationships.agents.values()) {
-    if (!relationships.parents.has(agent.key)) roots.push(agent);
-  }
   visitAll(sorted(roots));
   // Stale or inconsistent parent links must not hide an agent or loop forever.
-  visitAll([...relationships.agents.values()]);
+  visitAll(fallback);
   return rows;
 }
