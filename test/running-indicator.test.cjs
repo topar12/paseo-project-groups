@@ -254,7 +254,7 @@ test("settings tabs expose each control once, keep the preview and do not save o
     .map((node) => node.props.label);
   const seen = [];
   assert.ok(renderer.root.findByProps({ accessibilityLabel: "Spinning circle" }).props.accessibilityState.checked);
-  for (const [tab, label] of [["Activity", "Workspace status dots"], ["Appearance", "Text size"], ["Workspaces", "Workspace title"]]) {
+  for (const [tab, label] of [["Activity", "Workspace status dots"], ["Lines", "Lines between workspaces"], ["Appearance", "Text size"], ["Workspaces", "Workspace title"]]) {
     press(tab);
     assert.ok(preview());
     const tabs = renderer.root.findAllByProps({ accessibilityRole: "tab" });
@@ -340,4 +340,33 @@ test("default color restores the theme without resetting the mark", async (t) =>
   assert.equal(saves[0].runningColor, null);
   assert.equal(saves[0].runningIndicator, "spinner");
   assert.equal(preview().findAllByType("Icon").find((node) => node.props.icon?.svg).props.color, theme.colors.accent);
+});
+
+test("line choices update both examples, persist independently of running color, and reset", async (t) => {
+  const { renderer, saves, preview, press } = settingsScreen(t, { runningColor: "#30A46C", language: "en" }, true);
+  press("Lines");
+  const example = () => preview().findAllByType("View").map((node) => node.props.style)
+    .find((style) => style?.borderBottomLeftRadius === 5);
+  assert.equal(example().borderLeftWidth, 2);
+  assert.equal(preview().findAllByProps({ testID: "rail-child-node" }).length, 1);
+  press("3 px");
+  assert.equal(example().borderLeftWidth, 3);
+  await act(async () => {});
+  press("Pink");
+  assert.equal(example().borderColor, "#D6409F");
+  await act(async () => {});
+  assert.equal(saves.at(-1).relationColor, "#D6409F");
+  assert.equal(saves.at(-1).relationWidth, 3);
+  assert.equal(saves.at(-1).runningColor, "#30A46C");
+  press("Default color");
+  assert.notEqual(example().borderColor, "#D6409F");
+  await act(async () => {});
+  act(() => renderer.root.findByProps({ label: "Lines between workspaces" }).props.onValueChange(false));
+  assert.equal(preview().findAllByProps({ testID: "rail-child-node" }).length, 0);
+  assert.equal(example().borderLeftWidth, 3);
+  await act(async () => {});
+  act(() => renderer.root.findByType("SettingsAction").props.onPress());
+  assert.equal(example().borderLeftWidth, 2);
+  await act(async () => {});
+  assert.equal(saves.at(-1).language, "en");
 });

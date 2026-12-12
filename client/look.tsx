@@ -33,6 +33,8 @@ export interface Look {
   showLabels: boolean;
   showPinned: boolean;
   showRelations: boolean;
+  relationWidth: AppearanceValues["relationWidth"];
+  relationColor: string | null;
   workspaceSort: WorkspaceSort;
   workspaceTitle: WorkspaceTitle;
   showBackground: boolean;
@@ -79,6 +81,8 @@ export function lookFrom(values: AppearanceValues): Look {
     showLabels: values.showLabels,
     showPinned: values.showPinned,
     showRelations: values.showRelations,
+    relationWidth: values.relationWidth,
+    relationColor: values.relationColor,
     workspaceSort: values.workspaceSort,
     workspaceTitle: values.workspaceTitle,
     showBackground: values.showBackground,

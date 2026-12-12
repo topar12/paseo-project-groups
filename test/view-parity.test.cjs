@@ -576,3 +576,20 @@ test("whole animals have room before the name without shifting text when a task 
     if (!byRelation) assert.equal(slots[0], 12, "workspace names keep their original indent");
   }
 });
+
+test("line width and color reach both the project rail and the relation tree", async (t) => {
+  const color = "#D6409F";
+  for (const width of [1, 3]) {
+    const { renderer, harness } = mountFixture(t, { relationWidth: width, relationColor: color });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
+    const { withAlpha } = harness.load("client/relationship-rail.tsx");
+    const rail = renderer.root.findByProps({ accessibilityElementsHidden: true, pointerEvents: "none" });
+    const styles = (root) => root.findAllByType("View").map((node) => flattenStyle(node.props.style));
+    assert.ok(styles(rail).some((s) => s.width === width && s.backgroundColor === withAlpha(color, 0.9)));
+    const badge = renderer.root.findByProps({ accessibilityLabel: "2 child agents" });
+    assert.equal(badge.findByType("Icon").props.color, withAlpha(color, 0.85));
+    act(() => renderer.root.findByProps({ accessibilityLabel: "By relation" }).props.onPress());
+    assert.ok(styles(renderer.root).some((s) => s.borderBottomLeftRadius && s.borderColor === color &&
+      s.borderLeftWidth === width && s.borderBottomWidth === width));
+  }
+});

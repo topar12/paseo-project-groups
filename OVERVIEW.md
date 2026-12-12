@@ -60,7 +60,7 @@ An agent can start sub-agents in other workspaces, even in other projects. Group
 - Select or point at one of them, and the whole family lights up.
 - Both views show only running sub-agents within a workspace. In By project they appear under the workspace name. When the last one finishes, the count and arrow disappear. Select a row to open that agent’s tab. The arrow beside the count folds the list on this device.
 - On the plugin’s own host, the list also includes workers run inside a provider such as Codex. Selecting one opens its native sub-agent view or focuses it if already open. Older clients without workspace layout controls open the parent conversation.
-- To hide the lines, the child count and the highlight, turn off **Relationship lines** in the settings.
+- In **Lines**, choose a width of 1, 2 or 3 pixels and a color for both views. The default is 2 pixels with automatic colors. Turn off **Lines between workspaces** to hide cross-workspace lines, counts and highlights while keeping local branches.
 
 **By relation** at the top of the sidebar shows the agent tree: each parent with its children under it, and the project name under each agent. It follows the same Display choices as the project view: Sort, Title, status dots, and the branch and labels under each name. **By project** goes back to the groups. The sidebar always opens **By project**.
 

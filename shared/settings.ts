@@ -45,6 +45,7 @@ export const LANGUAGES = ["auto", "en", "es", "ko", "zh-CN"] as const;
 export const WORKSPACE_SORTS = ["name", "created", "lastPrompt"] as const;
 export const WORKSPACE_TITLES = ["title", "branch"] as const;
 export const ROW_TRAILINGS = ["diff", "timestamp", "none"] as const;
+export const RELATION_WIDTHS = [1, 2, 3] as const;
 export const RUNNING_INDICATORS = ["spinner", "cat", "dog", "rabbit", "rocket"] as const;
 
 /** Sidebar look. Device scope because text size and spacing depend on the screen. */
@@ -82,6 +83,9 @@ export const appearanceDocument = defineSettings({
      * count and the family highlight. The "By relation" view does not depend on it.
      */
     showRelations: z.boolean().default(true),
+    /** Shared by local branches, the relation tree and cross-workspace rails. */
+    relationWidth: z.literal(RELATION_WIDTHS).default(2),
+    relationColor: z.string().regex(/^#[0-9a-f]{6}$/i).nullable().default(null),
     /** Order of workspaces inside a project. Times sort newest first, like the app. */
     workspaceSort: z.enum(WORKSPACE_SORTS).default("name"),
     /** `branch` shows the branch name where the workspace has one. */

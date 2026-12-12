@@ -1,6 +1,7 @@
 import type { AgentRef, PluginSidebarViewProps } from "@getpaseo/plugin/client";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Platform, View, type ScrollView } from "react-native";
+import { useLook } from "./look";
 import type { RelationshipFamily } from "./relationship-model";
 
 type Anchor = { center: number; top: number; bottom: number };
@@ -679,13 +680,10 @@ export function useRelationshipRail(
 }
 
 type RailTone = "default" | "active" | "dimmed";
-// Use the same widths for the painted lines and the gaps at intersections.
-const STROKE = { default: 2, active: 2, dimmed: 1.5 } as const;
 
 function railStyleTokens(baseHex: string, tone: RailTone) {
   if (tone === "active") {
     return {
-      stroke: STROKE.active,
       lineColor: baseHex,
       parentDotColor: baseHex,
       parentHaloColor: withAlpha(baseHex, 0.22),
@@ -697,7 +695,6 @@ function railStyleTokens(baseHex: string, tone: RailTone) {
   }
   if (tone === "dimmed") {
     return {
-      stroke: STROKE.dimmed,
       lineColor: withAlpha(baseHex, 0.68),
       parentDotColor: withAlpha(baseHex, 0.76),
       parentHaloColor: withAlpha(baseHex, 0.1),
@@ -708,7 +705,6 @@ function railStyleTokens(baseHex: string, tone: RailTone) {
     };
   }
   return {
-    stroke: STROKE.default,
     lineColor: withAlpha(baseHex, 0.9),
     parentDotColor: withAlpha(baseHex, 0.96),
     parentHaloColor: withAlpha(baseHex, 0.16),
@@ -724,11 +720,13 @@ type CrossingBox = { key: string; x: number; y: number; width: number; height: n
 interface RailRenderPlan {
   readonly rail: RailSegment;
   readonly tone: RailTone;
+  readonly stroke: number;
   readonly horizontalCrossings: readonly CrossingBox[];
   readonly verticalCrossings: readonly CrossingBox[];
 }
 
 function RailItem({
+  stroke,
   rail,
   tone,
   horizontalCrossings,
@@ -737,6 +735,7 @@ function RailItem({
   theme,
 }: {
   rail: RailSegment;
+  stroke: number;
   tone: RailTone;
   horizontalCrossings: readonly CrossingBox[];
   verticalCrossings: readonly CrossingBox[];
@@ -745,9 +744,8 @@ function RailItem({
 }) {
   const x = RAIL_BASE_X + rail.lane * LANE_STEP;
   const armEnd = elbowEndX - 1;
-  const baseHex = familyColor(rail.parentKey);
+  const baseHex = useLook().relationColor ?? familyColor(rail.parentKey);
   const {
-    stroke,
     lineColor,
     parentDotColor,
     parentHaloColor,
@@ -939,6 +937,9 @@ export function RelationshipRail({
   activeParentKey?: string | null;
   theme: PluginSidebarViewProps["theme"];
 }) {
+  const { relationWidth } = useLook();
+  // Share the widths between strokes and bridge cutouts, even for thin lines.
+  const dimmedWidth = Math.max(1, relationWidth - 0.5);
   // Memoize ordering and crossing bridge topology so theme/parent re-renders avoid O(R^2) scans.
   const plan = useMemo<readonly RailRenderPlan[]>(() => {
     if (!rails.length) return [];
@@ -953,7 +954,7 @@ export function RelationshipRail({
     return ordered.map((rail) => {
       const tone: RailTone =
         activeParentKey === null ? "default" : rail.parentKey === activeParentKey ? "active" : "dimmed";
-      const stroke = STROKE[tone];
+      const stroke = tone === "dimmed" ? dimmedWidth : relationWidth;
       const x = RAIL_BASE_X + rail.lane * LANE_STEP;
       const arms = [
         { key: `parent:${rail.parentKey}`, y: rail.parent },
@@ -970,7 +971,7 @@ export function RelationshipRail({
           if (activeParentKey && other.parentKey === activeParentKey) continue;
           if (arm.y > other.top + EPSILON && arm.y < other.bottom - EPSILON) {
             const otherX = RAIL_BASE_X + other.lane * LANE_STEP;
-            const otherStroke = activeParentKey ? STROKE.dimmed : STROKE.default;
+            const otherStroke = activeParentKey ? dimmedWidth : relationWidth;
             horizontalCrossings.push({
               key: `hbridge:${arm.key}:${other.parentKey}`,
               x: otherX - CROSSING_HALO_PAD,
@@ -994,18 +995,18 @@ export function RelationshipRail({
               verticalCrossings.push({
                 key: `vbridge:${other.parentKey}:${armY}`,
                 x: x - CROSSING_HALO_PAD,
-                y: armY - STROKE.dimmed / 2 - CROSSING_HALO_PAD,
+                y: armY - dimmedWidth / 2 - CROSSING_HALO_PAD,
                 width: stroke + CROSSING_HALO_PAD * 2,
-                height: STROKE.dimmed + CROSSING_HALO_PAD * 2,
+                height: dimmedWidth + CROSSING_HALO_PAD * 2,
               });
             }
           }
         }
       }
 
-      return { rail, tone, horizontalCrossings, verticalCrossings };
+      return { rail, tone, stroke, horizontalCrossings, verticalCrossings };
     });
-  }, [rails, activeParentKey]);
+  }, [rails, activeParentKey, relationWidth, dimmedWidth]);
 
   if (!plan.length) return null;
   const extra = laneCount * LANE_STEP;
@@ -1018,11 +1019,12 @@ export function RelationshipRail({
       importantForAccessibility="no-hide-descendants"
       style={{ position: "absolute", top: 0, left: 0, bottom: 0, width: elbowEndX + 5 }}
     >
-      {plan.map(({ rail, tone, horizontalCrossings, verticalCrossings }) => (
+      {plan.map(({ rail, tone, stroke, horizontalCrossings, verticalCrossings }) => (
         <RailItem
           key={rail.parentKey}
           rail={rail}
           tone={tone}
+          stroke={stroke}
           horizontalCrossings={horizontalCrossings}
           verticalCrossings={verticalCrossings}
           elbowEndX={elbowEndX}

@@ -292,7 +292,6 @@ function RelationHostTag({ label, theme }: { label: string; theme: PluginSidebar
   );
 }
 
-const GUIDE_WIDTH = 2;
 const RELATION_ROW_GAP = 2;
 
 function TreeGuides({
@@ -314,10 +313,11 @@ function TreeGuides({
   emphasized: boolean;
   rowGap?: number;
 }) {
+  const { relationWidth: width, relationColor } = useLook();
   if (depth <= 0) return null;
   // Sidebar borders can be nearly identical to the background. Use the text
   // palette on both themes, including over the selected row's border-color fill.
-  const color = emphasized ? theme.colors.foreground : withAlpha(theme.colors.foregroundMuted, 0.82);
+  const color = relationColor ?? (emphasized ? theme.colors.foreground : withAlpha(theme.colors.foregroundMuted, 0.82));
   const elbowX = baseIndent + (Math.min(4, depth) - 1) * step + 3;
   const arm = Math.max(6, step - 5);
   const vertical = (level: number) => (
@@ -326,7 +326,7 @@ function TreeGuides({
       pointerEvents="none"
       style={{
         position: "absolute", left: baseIndent + level * step + 3,
-        top: rowGap ? -rowGap : 0, bottom: 0, width: GUIDE_WIDTH, backgroundColor: color,
+        top: rowGap ? -rowGap : 0, bottom: 0, width, backgroundColor: color,
       }}
     />
   );
@@ -338,8 +338,8 @@ function TreeGuides({
           pointerEvents="none"
           style={{
             position: "absolute", left: elbowX, top: rowGap ? -rowGap : 0, bottom: "50%",
-            marginBottom: -GUIDE_WIDTH / 2, width: arm,
-            borderLeftWidth: GUIDE_WIDTH, borderBottomWidth: GUIDE_WIDTH,
+            marginBottom: -width / 2, width: arm,
+            borderLeftWidth: width, borderBottomWidth: width,
             borderBottomLeftRadius: 5, borderColor: color,
           }}
         />
@@ -349,8 +349,8 @@ function TreeGuides({
           <View
             pointerEvents="none"
             style={{
-              position: "absolute", left: elbowX + GUIDE_WIDTH, top: "50%",
-              marginTop: -GUIDE_WIDTH / 2, width: arm - GUIDE_WIDTH, height: GUIDE_WIDTH,
+              position: "absolute", left: elbowX + width, top: "50%",
+              marginTop: -width / 2, width: arm - width, height: width,
               backgroundColor: color,
             }}
           />
@@ -746,7 +746,7 @@ function RelatedWorkspaceRow({
     [sidebar.hoverStore],
   );
 
-  const { showRelations } = useLook();
+  const { showRelations, relationColor } = useLook();
   // A local-only root needs a keyboard anchor, but cannot represent a rail.
   const railRoots = showRelations
     ? related.filter((item) => model.parents.has(item.key) || model.children.has(item.key))
@@ -777,7 +777,7 @@ function RelatedWorkspaceRow({
             count > 0 ? (
               <ChildBadge
                 count={count}
-                familyHex={familyColor(primary.key)}
+                familyHex={relationColor ?? familyColor(primary.key)}
                 highlighted={highlighted}
                 theme={view.theme}
               />
