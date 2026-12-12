@@ -33,7 +33,7 @@ Installing does not change the sidebar. Open **Settings → Sidebar** and set **
 - Pick what a running workspace shows: a spinning circle, a running cat or dog, a hopping rabbit, or a launching rocket.
 - Folded projects and groups show the most urgent workspace status on their icon, and a light fill when they hold the workspace you have open.
 - Pinned workspaces show their project's name. A project whose workspaces are all pinned shows a pin instead of a fold arrow.
-- Expand a workspace to see its running sub-agents. Select a sub-agent to open its tab. Provider workers without a tab open the parent conversation on the plugin’s host.
+- Expand a workspace to see its running sub-agents. Select a sub-agent to open its tab. For provider sub-agents, clients without workspace layout controls open the parent conversation.
 - See which agents started which: lines join a parent agent's workspace with its sub-agents' workspaces, and **By relation** shows the agent tree. Turn the lines off in the settings if you don't need them.
 - Move through the list with the keyboard in the desktop app and browser, including jumps to an agent's parent and siblings.
 - Use the ⋯ menus to move, rename, label, pin, archive or remove things, mark a workspace as read or unread, and open a project's settings.

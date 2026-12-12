@@ -23,7 +23,7 @@ import {
 import { Pressable, Text, View } from "react-native";
 import { useDecorations } from "./decor";
 import { useT } from "./i18n";
-import { useLook } from "./look";
+import { useLook, useViewActions } from "./look";
 import { compareWorkspaceTimes } from "./model";
 import { activeFamily, relationshipRows, type AgentRelationships, type RelationshipRow, type RelationshipFamily } from "./relationship-model";
 import { RelationshipRail, familyColor, withAlpha, type RailSegment } from "./relationship-rail";
@@ -576,6 +576,7 @@ function ProviderRow({ row, indent, sidebar, tree = false }: {
   const { agent } = row;
   const { theme, layout } = sidebar.view;
   const t = useT();
+  const { openSubagent } = useViewActions();
   const item = sidebar.model.providers.get(agent.key)!;
   const title = item.title?.trim() || t("relation.subagent");
   return (
@@ -588,7 +589,7 @@ function ProviderRow({ row, indent, sidebar, tree = false }: {
         title={title}
         tree={tree}
         indicator="running"
-        action={{ key: agent.key, open: () => sidebar.open(agent), parent: true }}
+        action={{ key: agent.key, open: () => sidebar.open(agent), parent: !openSubagent }}
       />
     </RelationAnchor>
   );

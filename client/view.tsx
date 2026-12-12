@@ -39,7 +39,7 @@ import { DragProvider, useDragController } from "./drag";
 import type { Hit } from "./hit";
 import { useT } from "./i18n";
 import { DisplayMenuButton } from "./display-menu";
-import { DEFAULT_APPEARANCE, LookContext, lookFrom, useLook } from "./look";
+import { DEFAULT_APPEARANCE, LookContext, lookFrom, useLook, useViewActions } from "./look";
 import { useProviderSubagents } from "./provider-subagents";
 import { ProjectIcon } from "./project-icon";
 import {
@@ -759,10 +759,29 @@ function GroupsList(view: PluginSidebarViewProps) {
     hasVisibleFamily,
   });
 
-  /** Normal click/tap opens the agent directly without disturbing sidebar scroll or folds. */
+  const { openSubagent } = useViewActions();
   const openAgent = useCallback((agent: AgentRef) => {
-    view.navigation.openAgent(relationships.providers.get(agent.key)?.owner ?? agent);
-  }, [relationships.providers, view.navigation]);
+    const worker = relationships.providers.get(agent.key);
+    if (!worker || !openSubagent) {
+      view.navigation.openAgent(worker?.owner ?? agent);
+      return;
+    }
+    const key = relationships.workspaces.get(worker.owner.key);
+    for (const group of visibleWorkspaces) {
+      const workspace = group.items.find((ref) => ref.key === key && ref.hostId === worker.hostId);
+      if (!workspace) continue;
+      try {
+        // Reveal the native panel first. Navigating to the parent agent here
+        // would immediately focus its chat instead of the subagent.
+        openSubagent(workspace.id, worker.owner.id, worker.id);
+        view.navigation.openWorkspace(workspace);
+        return;
+      } catch {
+        break;
+      }
+    }
+    toast.error(t("relation.openFailed"));
+  }, [openSubagent, relationships, visibleWorkspaces, view.navigation, toast, t]);
 
   /** Explicit keyboard jump unfolds collapsed sections and minimally scrolls only when off-screen. */
   const jumpToAgent = useCallback((agent: AgentRef) => {

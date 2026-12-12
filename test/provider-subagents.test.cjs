@@ -14,10 +14,10 @@ const rows = [
   { id: "five", title: "Canceled task", status: "canceled" },
 ].map((item) => ({ hostId: parent.hostId, parentAgentId: parent.id, parentSubagentId: null, ...item }));
 
-test("provider children are visible without separate Paseo agents, including nesting and status", async (t) => {
-  let current = rows;
-  const harness = makeHarness({
+function providerHarness(workspaceLayout, getRows = () => rows) {
+  return makeHarness({
     locale: "en",
+    workspaceLayout,
     projects: [{ ref: project, hostId: project.hostId, displayName: "App", iconRevision: null }],
     workspaces: [{ ref: workspace, project, hostId: workspace.hostId, title: "Current work", name: "Work",
       projectDisplayName: "App", labels: [], indicator: "running", pinnedAt: null, background: false }],
@@ -25,25 +25,60 @@ test("provider children are visible without separate Paseo agents, including nes
       title: "Parent", status: "running", background: false, provider: "codex" }],
     // Supply the same list the provider RPC returns through the query cache.
     queryCache: ({ queryKey, enabled }) => ({
-      data: enabled && queryKey[1] === "provider-subagents" ? { subagents: current } : undefined,
+      data: enabled && queryKey[1] === "provider-subagents" ? { subagents: getRows() } : undefined,
     }),
   });
+}
+
+test("older apps without the panel API label and open the real parent", (t) => {
+  const harness = providerHarness(undefined);
+  const renderer = harness.mount();
+  t.after(() => harness.unmount());
+  const button = renderer.root.findByProps({ accessibilityLabel: "Open parent conversation for Marks" });
+  act(() => button.props.onPress());
+  assert.deepEqual(harness.openedAgents, [parent]);
+  assert.deepEqual(harness.openedWorkspaces, []);
+});
+
+test("an unavailable subagent shows a message without switching to another conversation", (t) => {
+  const harness = providerHarness(() => ({ open() { throw new Error("unavailable"); } }));
+  const renderer = harness.mount();
+  t.after(() => harness.unmount());
+  act(() => renderer.root.findByProps({ accessibilityLabel: "Open Marks" }).props.onPress());
+  assert.match(harness.toastErrors[0], /open the subagent/);
+  assert.deepEqual(harness.openedAgents, []);
+  assert.deepEqual(harness.openedWorkspaces, []);
+});
+
+test("provider children are visible without separate Paseo agents, including nesting and status", async (t) => {
+  let current = rows;
+  const panels = [];
+  const harness = providerHarness(
+    (id) => ({ open: (target) => panels.push({ id, ...plain(target) }) }),
+    () => current,
+  );
   const renderer = harness.mount();
   t.after(() => harness.unmount());
   const button = (label) => renderer.root.findByProps({ accessibilityRole: "button", accessibilityLabel: label });
   const { RunningSpinner } = harness.load("client/running-spinner.tsx");
   const verify = () => {
     assert.ok(textOf(renderer.toJSON()).includes("Marks"));
-    const marks = button("Open parent conversation for Marks");
+    const marks = button("Open Marks");
     assert.equal(marks.findAllByType(RunningSpinner).length, 1);
     for (const name of ["Reader", "Failed task", "Canceled task"]) {
       assert.ok(!textOf(renderer.toJSON()).includes(name));
     }
-    const nested = button("Open parent conversation for Latex");
+    const nested = button("Open Latex");
     assert.ok(flattenStyle(nested.props.style).paddingLeft > flattenStyle(marks.props.style).paddingLeft);
     assert.equal(nested.props.accessibilityHint, "Working");
     act(() => marks.props.onPress());
-    assert.equal(harness.openedAgents.at(-1), parent);
+    assert.deepEqual(panels.at(-1), {
+      id: workspace.id, panelId: "paseo/subagent", params: { parentAgentId: parent.id, subagentId: "one" },
+    });
+    assert.equal(harness.openedWorkspaces.at(-1), workspace);
+    act(() => nested.props.onPress());
+    assert.deepEqual(panels.at(-1).params, { parentAgentId: parent.id, subagentId: "three" });
+    assert.deepEqual(harness.openedAgents, [], "do not redirect to the parent chat");
   };
   verify();
   await act(async () => button("Hide subagents in Current work (2)").props.onPress());

@@ -269,10 +269,12 @@ function makeHarness({
   activeWorkspace = null,
   rpc = {},
   queryCache,
+  workspaceLayout,
 } = {}) {
   const workspaceRefCalls = [];
   const openedAgents = [];
   const openedWorkspaces = [];
+  const toastErrors = [];
   const savedLayouts = [];
   const savedGroups = [];
   const scrollCalls = [];
@@ -377,12 +379,14 @@ function makeHarness({
   const load = createLoader({
     "react-native": { Platform: { OS: platform } },
     "@getpaseo/plugin/client": sdkClient,
+    "@getpaseo/plugin/client/ui": { useToast: () => ({ show() {}, error: (message) => toastErrors.push(message) }) },
     ...(queryCache ? { "@tanstack/react-query": { useQuery: queryCache } } : {}),
   });
 
   const entry = load("index.client.tsx").default;
   let SidebarComponent = null;
   entry({
+    workspaceLayout,
     openSettings() {},
     addSettingsScreen() {
       return () => {};
@@ -475,6 +479,7 @@ function makeHarness({
     workspaceRefCalls,
     openedAgents,
     openedWorkspaces,
+    toastErrors,
     savedLayouts,
     savedGroups,
     scrollCalls,
