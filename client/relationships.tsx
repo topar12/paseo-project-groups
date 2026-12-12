@@ -292,64 +292,70 @@ function RelationHostTag({ label, theme }: { label: string; theme: PluginSidebar
   );
 }
 
+const GUIDE_WIDTH = 2;
+const RELATION_ROW_GAP = 2;
+
 function TreeGuides({
   depth,
   last,
   guides,
   step,
   baseIndent,
-  color,
+  theme,
+  emphasized,
+  rowGap = 0,
 }: {
   depth: number;
   last: boolean;
   guides: readonly boolean[];
   step: number;
   baseIndent: number;
-  color: string;
+  theme: PluginSidebarViewProps["theme"];
+  emphasized: boolean;
+  rowGap?: number;
 }) {
   if (depth <= 0) return null;
-  const visibleDepth = Math.min(4, depth);
-  const elbowX = baseIndent + (visibleDepth - 1) * step + 3;
+  // Sidebar borders can be nearly identical to the background. Use the text
+  // palette on both themes, including over the selected row's border-color fill.
+  const color = emphasized ? theme.colors.foreground : withAlpha(theme.colors.foregroundMuted, 0.82);
+  const elbowX = baseIndent + (Math.min(4, depth) - 1) * step + 3;
+  const arm = Math.max(6, step - 5);
+  const vertical = (level: number) => (
+    <View
+      key={level}
+      pointerEvents="none"
+      style={{
+        position: "absolute", left: baseIndent + level * step + 3,
+        top: rowGap ? -rowGap : 0, bottom: 0, width: GUIDE_WIDTH, backgroundColor: color,
+      }}
+    />
+  );
   return (
     <>
-      {guides.slice(0, visibleDepth - 1).map((active, level) =>
-        active ? (
+      {guides.slice(0, 3).map((active, level) => active ? vertical(level) : null)}
+      {last ? (
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute", left: elbowX, top: rowGap ? -rowGap : 0, bottom: "50%",
+            marginBottom: -GUIDE_WIDTH / 2, width: arm,
+            borderLeftWidth: GUIDE_WIDTH, borderBottomWidth: GUIDE_WIDTH,
+            borderBottomLeftRadius: 5, borderColor: color,
+          }}
+        />
+      ) : (
+        <>
+          {vertical(Math.min(4, depth) - 1)}
           <View
-            key={level}
             pointerEvents="none"
             style={{
-              position: "absolute",
-              left: baseIndent + level * step + 3,
-              top: 0,
-              bottom: 0,
-              width: 1,
+              position: "absolute", left: elbowX + GUIDE_WIDTH, top: "50%",
+              marginTop: -GUIDE_WIDTH / 2, width: arm - GUIDE_WIDTH, height: GUIDE_WIDTH,
               backgroundColor: color,
             }}
           />
-        ) : null,
+        </>
       )}
-      <View
-        pointerEvents="none"
-        style={{
-          position: "absolute",
-          left: elbowX,
-          top: 0,
-          height: last ? "50%" : "100%",
-          width: 1,
-          backgroundColor: color,
-        }}
-      />
-      <View
-        pointerEvents="none"
-        style={{
-          position: "absolute",
-          left: elbowX,
-          top: "50%",
-          width: Math.max(6, step - 5),
-          height: 1,
-          backgroundColor: color,
-        }}
-      />
     </>
   );
 }
@@ -424,7 +430,6 @@ function AgentRowContent({
   const showTimestamp = look.trailing === "timestamp" && !!workspace?.enteredAt;
   const highlighted = useIsAgentHighlighted(model, sidebar.activeAgentKey, sidebar.hoverStore, agent.key);
   useEffect(() => () => sidebar.hoverStore.unhover(agent.key), [agent.key, sidebar.hoverStore]);
-  const lineColor = highlighted ? theme.colors.accent : theme.colors.border;
   const agentKeys = useMemo(() => [agent.key], [agent.key]);
   const openLabel = statusLabel
     ? t("workspace.openWithStatus", { name: title, status: statusLabel })
@@ -455,7 +460,9 @@ function AgentRowContent({
           guides={guides}
           step={treeStep}
           baseIndent={treeBase}
-          color={lineColor}
+          theme={theme}
+          emphasized={active || hovered || highlighted}
+          rowGap={RELATION_ROW_GAP}
         />
         <Pressable
           {...sidebarNavProps({ pgNav: "", pgAgent: agent.key })}
@@ -657,7 +664,9 @@ export function SubagentLine({ row, indent, compact, theme, title, indicator, se
         guides={guides}
         step={step}
         baseIndent={base}
-        color={theme.colors.border}
+        theme={theme}
+        emphasized={selected || hovered}
+        rowGap={tree ? RELATION_ROW_GAP : 0}
       />
       {look.showStatusDots && (
         <StatusDot inTree theme={theme} color={indicatorColor(indicator, theme)} running={indicator === "running"} />
@@ -882,7 +891,7 @@ export function RelationshipsList({
   const base = layout.compact ? 10 : 12;
   const step = layout.compact ? 12 : 14;
   return (
-    <View style={{ paddingTop: 4, gap: 2 }}>
+    <View style={{ paddingTop: 4, gap: RELATION_ROW_GAP }}>
       {nodes.map(({ agent, depth, last, guides }) => sidebar.model.providers.has(agent.key) ? (
         <ProviderRow
           key={agent.key}

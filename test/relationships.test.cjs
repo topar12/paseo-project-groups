@@ -677,8 +677,8 @@ test("always-visible rail uses deterministic family color, promotes active/hover
   const railOverlay = renderer.root.findByProps({ accessibilityElementsHidden: true, pointerEvents: "none" });
   const railViews = railOverlay.findAllByType("View");
   assert.ok(
-    railViews.some((v) => v.props.style?.backgroundColor === railMod.withAlpha(expectedHex, 0.62) && v.props.style?.width === 1.5),
-    "unrelated selection draws calm 1.5px rgba family rail",
+    railViews.some((v) => v.props.style?.backgroundColor === railMod.withAlpha(expectedHex, 0.9) && v.props.style?.width === 2),
+    "unrelated selection draws a visible 2px family rail",
   );
   assert.equal(
     railViews.some((v) => typeof v.props.style?.opacity === "number" && v.props.style.opacity < 1),
@@ -839,7 +839,7 @@ test("rail geometry keeps lanes/bridges in pure surface0 gutter outside row caps
     );
   }
 
-  // Render with inner family (`fam-b`) active: active family gets solid 2px on top, outer `fam-a` dims to 0.28 alpha & 1.25px.
+  // Render with inner family (`fam-b`) active: active family gets solid 2px on top, outer `fam-a` retains a visible 1.5px stroke.
   act(() => {
     renderer.update(React.createElement(RelationshipRail, {
       rails: crossingLayout.rails,
@@ -856,8 +856,8 @@ test("rail geometry keeps lanes/bridges in pure surface0 gutter outside row caps
     "active family renders solid 2px trunk",
   );
   assert.ok(
-    allViews.some((v) => v.props.style?.backgroundColor === withAlpha(colorA, 0.28) && v.props.style?.width === 1.25),
-    "non-active family recedes to dimmed 0.28 alpha & 1.25px stroke",
+    allViews.some((v) => v.props.style?.backgroundColor === withAlpha(colorA, 0.68) && v.props.style?.width === 1.5),
+    "non-active family recedes to 0.68 alpha and a 1.5px stroke",
   );
   assert.ok(
     renderer.root.findAllByProps({ testID: "rail-bridge-halo" }).length >= 1,
@@ -2578,4 +2578,49 @@ test("a root with local tabs does not suppress another root's cross-workspace co
   t.after(() => harness.unmount());
   assert.equal(renderer.root.findAllByProps({ accessibilityLabel: "2 child agents" }).length, 1);
   assert.equal(renderer.root.findAllByProps({ accessibilityLabel: "Open Local tab" }).length, 1);
+});
+
+test("local and relation branches stay visible on both themes and meet across row gaps", (t) => {
+  for (const dark of [false, true]) {
+    const colors = dark
+      ? { ...theme.colors, foreground: "#fafafa", foregroundMuted: "#a2a4b0", border: "#22232e", surface0: "#131521" }
+      : theme.colors;
+    const { SubagentLine } = createLoader()("client/relationships.tsx");
+    let renderer;
+    act(() => {
+      renderer = create(React.createElement(SubagentLine, {
+        row: { depth: 2, guides: [true], last: true },
+        indent: 10, theme: { colors }, title: "Worker", indicator: "running", tree: true, compact: true,
+      }));
+    });
+    t.after(() => act(() => renderer.unmount()));
+    const views = renderer.root.findAllByType("View").map((v) => flattenStyle(v.props.style));
+    const elbow = views.find((style) => style.borderBottomLeftRadius > 0);
+    assert.equal(elbow?.borderBottomWidth, 2);
+    assert.equal(elbow.borderLeftWidth, 2);
+    assert.ok(elbow.top <= -2, "cover the relation list's row gap");
+    const ancestor = views.find((style) => style.position === "absolute" && style.width === 2);
+    assert.equal(ancestor?.backgroundColor, elbow.borderColor);
+    assert.notEqual(elbow.borderColor, colors.border);
+    assert.ok(ancestor.top <= -2);
+  }
+});
+
+test("workspace guides brighten on hover without changing the row indentation", (t) => {
+  const { fixture } = tabFixture();
+  const harness = makeHarness(fixture);
+  const renderer = harness.mount();
+  t.after(() => harness.unmount());
+  const child = renderer.root.findByProps({ accessibilityLabel: "Open Design UI", accessibilityRole: "button" });
+  const indent = flattenStyle(child.props.style).paddingLeft;
+  const guide = () => child.findAllByType("View").map((view) => flattenStyle(view.props.style))
+    .find((style) => style.position === "absolute" && style.width === 2);
+  const idle = guide();
+  assert.ok(idle && idle.backgroundColor !== theme.colors.border);
+  assert.equal(idle.top, 0, "project rows already touch");
+  act(() => child.props.onHoverIn());
+  assert.notEqual(guide().backgroundColor, idle.backgroundColor);
+  assert.equal(flattenStyle(child.props.style).paddingLeft, indent);
+  act(() => child.props.onHoverOut());
+  assert.equal(guide().backgroundColor, idle.backgroundColor);
 });

@@ -679,11 +679,13 @@ export function useRelationshipRail(
 }
 
 type RailTone = "default" | "active" | "dimmed";
+// Use the same widths for the painted lines and the gaps at intersections.
+const STROKE = { default: 2, active: 2, dimmed: 1.5 } as const;
 
 function railStyleTokens(baseHex: string, tone: RailTone) {
   if (tone === "active") {
     return {
-      stroke: 2,
+      stroke: STROKE.active,
       lineColor: baseHex,
       parentDotColor: baseHex,
       parentHaloColor: withAlpha(baseHex, 0.22),
@@ -695,24 +697,24 @@ function railStyleTokens(baseHex: string, tone: RailTone) {
   }
   if (tone === "dimmed") {
     return {
-      stroke: 1.25,
-      lineColor: withAlpha(baseHex, 0.28),
-      parentDotColor: withAlpha(baseHex, 0.36),
+      stroke: STROKE.dimmed,
+      lineColor: withAlpha(baseHex, 0.68),
+      parentDotColor: withAlpha(baseHex, 0.76),
       parentHaloColor: withAlpha(baseHex, 0.1),
       parentDotSize: 5.5,
       parentHaloSize: 8.5,
-      childDotColor: withAlpha(baseHex, 0.34),
+      childDotColor: withAlpha(baseHex, 0.72),
       childDotSize: 3.5,
     };
   }
   return {
-    stroke: 1.5,
-    lineColor: withAlpha(baseHex, 0.62),
-    parentDotColor: withAlpha(baseHex, 0.85),
+    stroke: STROKE.default,
+    lineColor: withAlpha(baseHex, 0.9),
+    parentDotColor: withAlpha(baseHex, 0.96),
     parentHaloColor: withAlpha(baseHex, 0.16),
     parentDotSize: 6,
     parentHaloSize: 9,
-    childDotColor: withAlpha(baseHex, 0.78),
+    childDotColor: withAlpha(baseHex, 0.92),
     childDotSize: 4,
   };
 }
@@ -951,7 +953,7 @@ export function RelationshipRail({
     return ordered.map((rail) => {
       const tone: RailTone =
         activeParentKey === null ? "default" : rail.parentKey === activeParentKey ? "active" : "dimmed";
-      const stroke = tone === "active" ? 2 : tone === "dimmed" ? 1.25 : 1.5;
+      const stroke = STROKE[tone];
       const x = RAIL_BASE_X + rail.lane * LANE_STEP;
       const arms = [
         { key: `parent:${rail.parentKey}`, y: rail.parent },
@@ -968,7 +970,7 @@ export function RelationshipRail({
           if (activeParentKey && other.parentKey === activeParentKey) continue;
           if (arm.y > other.top + EPSILON && arm.y < other.bottom - EPSILON) {
             const otherX = RAIL_BASE_X + other.lane * LANE_STEP;
-            const otherStroke = activeParentKey ? 1.25 : 1.5;
+            const otherStroke = activeParentKey ? STROKE.dimmed : STROKE.default;
             horizontalCrossings.push({
               key: `hbridge:${arm.key}:${other.parentKey}`,
               x: otherX - CROSSING_HALO_PAD,
@@ -992,9 +994,9 @@ export function RelationshipRail({
               verticalCrossings.push({
                 key: `vbridge:${other.parentKey}:${armY}`,
                 x: x - CROSSING_HALO_PAD,
-                y: armY - 1.25 / 2 - CROSSING_HALO_PAD,
+                y: armY - STROKE.dimmed / 2 - CROSSING_HALO_PAD,
                 width: stroke + CROSSING_HALO_PAD * 2,
-                height: 1.25 + CROSSING_HALO_PAD * 2,
+                height: STROKE.dimmed + CROSSING_HALO_PAD * 2,
               });
             }
           }
