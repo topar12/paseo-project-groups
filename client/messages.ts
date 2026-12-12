@@ -9,7 +9,7 @@ const en = {
   },
   plugin: {
     viewTitle: "Project groups",
-    viewDescription: "Group projects and drag to reorder groups and projects.",
+    viewDescription: "Group projects and open running subagents from the sidebar.",
     settingsTitle: "Appearance",
   },
   common: {
@@ -283,7 +283,7 @@ const ko = {
   },
   plugin: {
     viewTitle: "프로젝트 그룹",
-    viewDescription: "프로젝트를 그룹으로 묶고, 끌어서 그룹과 순서를 바꿉니다.",
+    viewDescription: "프로젝트를 그룹으로 묶고 실행 중인 하위 에이전트를 사이드바에서 엽니다.",
     settingsTitle: "보기 설정",
   },
   common: {
@@ -542,7 +542,7 @@ const zhCN = {
   },
   plugin: {
     viewTitle: "项目分组",
-    viewDescription: "分组管理项目，拖动调整顺序。",
+    viewDescription: "为项目分组，从侧栏打开运行中的子 Agent。",
     settingsTitle: "外观",
   },
   common: {
@@ -805,7 +805,7 @@ const es = {
   },
   plugin: {
     viewTitle: "Grupos de proyectos",
-    viewDescription: "Agrupa proyectos y arrástralos para reordenarlos. También puedes reordenar los grupos.",
+    viewDescription: "Agrupa proyectos y abre subagentes en ejecución desde la barra lateral.",
     settingsTitle: "Apariencia",
   },
   common: {

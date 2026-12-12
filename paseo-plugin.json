@@ -1,17 +1,18 @@
 {
   "id": "project-groups",
   "name": "Project groups",
-  "description": "Sort sidebar projects into groups you can drag, fold and color.",
+  "description": "Group projects, track running subagents and open their work directly from the Paseo sidebar.",
   "icon": "assets/icon.png",
   "media": [
     "assets/thumbnail.png",
     "assets/setup.png",
     "assets/screenshot-sidebar.png",
     "assets/screenshot-relations.png",
-    "assets/screenshot-display.png",
     "assets/screenshot-drag.png",
     "assets/screenshot-colors.png",
-    "assets/screenshot-settings.png"
+    "assets/screenshot-display.png",
+    "assets/screenshot-settings.png",
+    "assets/screenshot-lines.png"
   ],
   "requirements": {
     "paseo": ">=0.16.0"
@@ -19,11 +20,15 @@
   "translations": {
     "ko": {
       "name": "프로젝트 그룹",
-      "description": "사이드바 프로젝트를 그룹으로 묶습니다. 끌어서 옮기고, 접어 두고, 색을 입힐 수 있습니다."
+      "description": "프로젝트를 그룹으로 묶고, 실행 중인 하위 에이전트의 작업 화면을 사이드바에서 바로 엽니다."
     },
     "zh-CN": {
       "name": "项目分组",
-      "description": "为侧栏项目分组，支持拖动排序、折叠和自定义颜色。"
+      "description": "在侧栏中为项目分组，查看运行中的子 Agent，并直接打开它们的工作界面。"
+    },
+    "es": {
+      "name": "Grupos de proyectos",
+      "description": "Agrupa proyectos, sigue a los subagentes en ejecución y abre su trabajo desde la barra lateral."
     }
   }
 }

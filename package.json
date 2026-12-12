@@ -2,7 +2,7 @@
   "name": "paseo-project-groups",
   "private": true,
   "version": "1.7.1",
-  "description": "Sort Paseo sidebar projects into groups you can drag, fold and color.",
+  "description": "Group projects, track running subagents and open their work directly from the Paseo sidebar.",
   "license": "MIT",
   "repository": {
     "type": "git",
