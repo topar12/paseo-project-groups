@@ -81,3 +81,51 @@ test("a daemon without the call reports that this Paseo cannot add folders", asy
   const result = await actions.addFolder({ path: "/work/app", create: false });
   assert.deepEqual(plain(result), { status: "failed", code: "unsupported", message: null });
 });
+
+test("the folder search asks the daemon what Paseo's own field asks and keeps only folders", async (t) => {
+  const asked = [];
+  const home = homedir();
+  const { actions } = actionsFor(t, {
+    getDirectorySuggestions: async (options) => {
+      asked.push(options);
+      return {
+        entries: [
+          { path: join(home, "code", "app"), kind: "directory" },
+          { path: join(home, "notes.md"), kind: "file" },
+          { path: "/srv/app", kind: "directory" },
+        ],
+        error: null,
+      };
+    },
+  });
+  const result = await actions.folderSuggestions({ query: "app" });
+  assert.deepEqual(plain(asked), [{ query: "app", includeDirectories: true, includeFiles: false, limit: 30 }]);
+  assert.deepEqual(plain(result), {
+    folders: [
+      { path: join(home, "code", "app"), shown: "~/code/app" },
+      { path: "/srv/app", shown: "/srv/app" },
+    ],
+    error: null,
+    supported: true,
+  });
+});
+
+test("the folder search passes on the daemon's error", async (t) => {
+  const { actions } = actionsFor(t, {
+    getDirectorySuggestions: async () => ({ entries: [], error: "Permission denied" }),
+  });
+  assert.deepEqual(plain(await actions.folderSuggestions({ query: "app" })), {
+    folders: [],
+    error: "Permission denied",
+    supported: true,
+  });
+});
+
+test("a daemon without the folder search says so instead of failing", async (t) => {
+  const { actions } = actionsFor(t);
+  assert.deepEqual(plain(await actions.folderSuggestions({ query: "app" })), {
+    folders: [],
+    error: null,
+    supported: false,
+  });
+});

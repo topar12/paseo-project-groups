@@ -2,7 +2,7 @@
 import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
-import type { addFolderRpc, projectIdsRpc, removeProjectRpc, renameProjectRpc } from "../shared/rpc";
+import type { addFolderRpc, folderSuggestionsRpc, projectIdsRpc, removeProjectRpc, renameProjectRpc } from "../shared/rpc";
 import type { DaemonConnection, DaemonProjectAnswer, LocalDaemon } from "./daemon";
 
 type AddFolderOutput = RpcOutput<typeof addFolderRpc>;
@@ -12,6 +12,12 @@ function folderPath(input: string): string | null {
   const path = input.trim();
   const expanded = path === "~" ? homedir() : path.startsWith("~/") ? resolve(homedir(), path.slice(2)) : path;
   return isAbsolute(expanded) ? resolve(expanded) : null;
+}
+
+/** `~` in place of the home folder, as Paseo shows paths. */
+function shownPath(path: string): string {
+  const home = homedir();
+  return path === home ? "~" : path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
 }
 
 function added(daemon: LocalDaemon, answer: DaemonProjectAnswer): AddFolderOutput | null {
@@ -77,6 +83,19 @@ export function createProjectActions(connection: DaemonConnection) {
         if (result) return result;
         if (!create && answer.errorCode === "directory_not_found") return { status: "missing", path: folder };
         return { status: "failed", code: "daemon", message: answer.error ?? answer.errorCode ?? null };
+      });
+    },
+    folderSuggestions({ query }: RpcInput<typeof folderSuggestionsRpc>): Promise<RpcOutput<typeof folderSuggestionsRpc>> {
+      return connection.run(async (daemon, call) => {
+        if (!daemon.getDirectorySuggestions) return { folders: [], error: null, supported: false };
+        // The same request as Paseo's Open project field, so both lists agree.
+        const answer = await call(() =>
+          daemon.getDirectorySuggestions!({ query, includeDirectories: true, includeFiles: false, limit: 30 }),
+        );
+        const folders = (answer.entries ?? [])
+          .filter((entry) => entry.kind === "directory" && typeof entry.path === "string")
+          .map((entry) => ({ path: entry.path, shown: shownPath(entry.path) }));
+        return { folders, error: answer.error ?? null, supported: true };
       });
     },
     renameProject({ projectId, hostId, name }: RpcInput<typeof renameProjectRpc>): Promise<RpcOutput<typeof renameProjectRpc>> {

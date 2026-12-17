@@ -14,7 +14,7 @@ import {
 import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, Platform, Pressable, Text, View, type ScrollView as NativeScrollView } from "react-native";
-import { addFolderRpc, projectIdsRpc, removeProjectRpc, renameProjectRpc } from "../shared/rpc";
+import { addFolderRpc, folderSuggestionsRpc, projectIdsRpc, removeProjectRpc, renameProjectRpc } from "../shared/rpc";
 import {
   appearanceDocument,
   decorationsDocument,
@@ -395,6 +395,7 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
   const removeProjectCall = useRpc(removeProjectRpc);
   const projectIdsCall = useRpc(projectIdsRpc);
   const addFolderCall = useRpc(addFolderRpc);
+  const searchFoldersCall = useRpc(folderSuggestionsRpc);
   const renameProjectCall = useRpc(renameProjectRpc);
   const toast = useToast();
   const paseo = usePaseo();
@@ -1572,6 +1573,7 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
             host={multiHost && typeof pluginHost === "string" ? hostLabel(pluginHost) : null}
             theme={view.theme}
             addFolder={addFolderCall}
+            searchFolders={searchFoldersCall}
             onAdded={(serverId, projectId) => addedFolder(dialog.groupId, serverId, projectId)}
             onClose={closeDialog}
           />

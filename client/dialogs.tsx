@@ -8,13 +8,13 @@ import {
   type ProjectRef,
   type WorkspaceRef,
 } from "@getpaseo/plugin/client";
-import { Icon, Modal, TextInput, copyText, useToast } from "@getpaseo/plugin/client/ui";
-import { useRef, useState, type ReactNode } from "react";
+import { Icon, Modal, ScrollView, TextInput, copyText, useToast } from "@getpaseo/plugin/client/ui";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useT } from "./i18n";
 import { labelColors, labelKey, useLabelCatalog } from "./labels";
 import { groupOfProject, type Parents } from "./model";
-import { markWorkspaceRpc, type addFolderRpc } from "../shared/rpc";
+import { markWorkspaceRpc, type addFolderRpc, type folderSuggestionsRpc } from "../shared/rpc";
 import type { RpcOutput } from "@getpaseo/plugin";
 import type { ProjectGroup } from "../shared/settings";
 
@@ -408,6 +408,7 @@ export function NewWorkspaceDialog({
 }
 
 export type AddFolderResult = RpcOutput<typeof addFolderRpc>;
+export type FolderSearchResult = RpcOutput<typeof folderSuggestionsRpc>;
 
 type AddFolderProps = {
   title: string;
@@ -415,6 +416,8 @@ type AddFolderProps = {
   host: string | null;
   theme: Theme;
   addFolder: (input: { path: string; create: boolean }) => Promise<AddFolderResult>;
+  /** Must keep its identity between renders, as `useRpc` does: a new function searches again. */
+  searchFolders: (input: { query: string }) => Promise<FolderSearchResult>;
   onAdded: (serverId: string, projectId: string) => void;
   onClose: () => void;
 };
@@ -427,8 +430,9 @@ export function parentFolder(root: string | null | undefined): string {
 }
 
 /**
- * Asks for a full path and adds that folder as a project on the plugin's host. `sample` is a
- * project of the group whose parent folder fills the field.
+ * Searches the host's folders or takes a full path, and adds the chosen folder as a project on the
+ * plugin's host, like Paseo's own Open project field. `sample` is a project of the group whose
+ * parent folder fills the field.
  */
 export function AddFolderDialog({ sample, ...props }: AddFolderProps & { sample: ProjectRef | null }) {
   return sample ? <SampleFolder sample={sample} {...props} /> : <AddFolderForm {...props} initialPath="~/" />;
@@ -439,26 +443,137 @@ function SampleFolder({ sample, ...props }: AddFolderProps & { sample: ProjectRe
   return <AddFolderForm {...props} initialPath={parentFolder(root)} />;
 }
 
+/** Paseo's own wait after the last key before it searches, so typing does not search per key. */
+const FOLDER_SEARCH_DELAY_MS = 250;
+
+/** Text the daemon takes as a path: anything else is a folder name to search for. */
+const isFullPath = (text: string) => text.startsWith("/") || text === "~" || text.startsWith("~/");
+
+function folderName(path: string): string {
+  const trimmed = path.replace(/[\\/]+$/, "");
+  return trimmed.slice(Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\")) + 1) || path;
+}
+
+type FolderChoice = { path: string; title: string; detail: string };
+
+/** The answer for one query. `folders` is null on a daemon that cannot search. */
+type FolderSearch = { query: string; folders: FolderChoice[] | null; error: string | null };
+
+function FolderRow({
+  choice,
+  selected,
+  theme,
+  onPress,
+}: {
+  choice: FolderChoice;
+  selected: boolean;
+  theme: Theme;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${choice.title}, ${choice.detail}`}
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        paddingVertical: 6,
+        paddingHorizontal: 10,
+        borderRadius: 6,
+        backgroundColor: selected ? theme.colors.surface2 : undefined,
+      }}
+    >
+      <Icon name="Folder" size={15} color={theme.colors.foregroundMuted} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: 13 }}>
+          {choice.title}
+        </Text>
+        <Text numberOfLines={1} style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>
+          {choice.detail}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
 function AddFolderForm({
   title,
   host,
   theme,
   initialPath,
   addFolder,
+  searchFolders,
   onAdded,
   onClose,
 }: AddFolderProps & { initialPath: string }) {
   const t = useT();
-  const path = useRef(initialPath);
+  // The field stays uncontrolled so typing with an input method is never cut short.
+  const [query, setQuery] = useState(initialPath);
+  const [search, setSearch] = useState<FolderSearch | null>(null);
+  // The row the user picked; until then the first row counts, as in Paseo.
+  const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // A missing folder is created only after a second, explicit press.
   const [missing, setMissing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const run = (create: boolean) => {
+  const text = query.trim();
+
+  useEffect(() => {
+    if (!text) {
+      setSearch(null);
+      return;
+    }
+    let current = true;
+    const timer = setTimeout(() => {
+      const answer = (result: FolderSearch) => current && setSearch(result);
+      searchFolders({ query: text }).then(
+        (result) =>
+          answer({
+            query: text,
+            folders: result.supported
+              ? result.folders.map((folder) => ({ path: folder.path, title: folderName(folder.path), detail: folder.shown }))
+              : null,
+            error: result.error,
+          }),
+        (reason: unknown) => answer({ query: text, folders: [], error: errorText(reason) }),
+      );
+    }, FOLDER_SEARCH_DELAY_MS);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [text, searchFolders]);
+
+  // Earlier results stay on screen while a new search runs, but only a picked row or the typed
+  // path counts until it answers, so Return never adds a folder from an older search.
+  const waiting = text.length > 0 && search?.query !== text;
+  const found = search?.folders ?? [];
+  const typed: FolderChoice[] =
+    isFullPath(text) && !found.some((folder) => folder.path === text || folder.detail === text)
+      ? [{ path: text, title: text, detail: t("folder.thisPath") }]
+      : [];
+  const rows = [...typed, ...found];
+  const chosen =
+    rows.find((row) => row.path === picked) ?? (waiting && typed.length === 0 ? undefined : rows[0]);
+  // Like Paseo, a notice stands in for an empty list only. The daemon searches the home folder, so
+  // a typed path elsewhere finds nothing but still has its own row.
+  const notice =
+    rows.length > 0 || search === null || search.folders === null
+      ? null
+      : waiting
+        ? t("folder.searching")
+        : search.error === null
+          ? t("folder.noMatches")
+          : null;
+
+  const run = (path: string, create: boolean) => {
     if (busy) return;
     setBusy(true);
     setError(null);
-    addFolder({ path: path.current, create }).then(
+    addFolder({ path, create }).then(
       (result) => {
         setBusy(false);
         if (result.status === "added") return onAdded(result.serverId, result.projectId);
@@ -478,8 +593,13 @@ function AddFolderForm({
       },
     );
   };
-  const hint = (text: string) => (
-    <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{text}</Text>
+  const pick = (path: string) => {
+    setPicked(path);
+    setMissing(null);
+    setError(null);
+  };
+  const hint = (line: string) => (
+    <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{line}</Text>
   );
   return (
     <Modal title={title} open onOpenChange={closeOnDismiss(onClose)}>
@@ -490,15 +610,16 @@ function AddFolderForm({
           autoCapitalize="none"
           autoCorrect={false}
           defaultValue={initialPath}
-          onChangeText={(text) => {
-            path.current = text;
+          onChangeText={(next) => {
+            setQuery(next);
+            setPicked(null);
             setMissing(null);
             setError(null);
           }}
           // Return only adds; creating a missing folder takes the button.
-          onSubmitEditing={() => run(false)}
+          onSubmitEditing={() => (chosen ? run(chosen.path, false) : undefined)}
           editable={!busy}
-          placeholder={t("folder.pathLabel")}
+          placeholder={t("folder.search")}
           placeholderTextColor={theme.colors.foregroundMuted}
           style={{
             color: theme.colors.foreground,
@@ -511,6 +632,21 @@ function AddFolderForm({
             backgroundColor: theme.colors.surface1,
           }}
         />
+        {rows.length > 0 ? (
+          <ScrollView style={{ maxHeight: 240 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+            {rows.map((row) => (
+              <FolderRow
+                key={row.path}
+                choice={row}
+                selected={row === chosen}
+                theme={theme}
+                onPress={() => pick(row.path)}
+              />
+            ))}
+          </ScrollView>
+        ) : null}
+        {notice !== null ? hint(notice) : null}
+        {search?.error ? <Body theme={theme} tone="warning">{t("folder.searchFailed", { reason: search.error })}</Body> : null}
         {hint(t("folder.hint"))}
         {host ? hint(t("folder.host", { host })) : null}
         {missing !== null ? <Body theme={theme}>{t("folder.missing", { path: missing })}</Body> : null}
@@ -521,8 +657,8 @@ function AddFolderForm({
             label={busy ? t("folder.adding") : missing !== null ? t("folder.create") : t("folder.submit")}
             theme={theme}
             kind="primary"
-            disabled={busy}
-            onPress={() => run(missing !== null)}
+            disabled={busy || (missing === null && !chosen)}
+            onPress={() => (missing !== null ? run(missing, true) : chosen ? run(chosen.path, false) : undefined)}
           />
         </Buttons>
       </Modal.Content>

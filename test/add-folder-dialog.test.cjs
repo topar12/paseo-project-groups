@@ -15,7 +15,8 @@ const projects = [
   { ref: remote, hostId: "host-b", displayName: "Remote", rootPath: "/srv/remote", iconRevision: null },
 ];
 
-function mountSidebar(t, answers) {
+// `search` answers the folder search; without it the daemon cannot search, as before Paseo had it.
+function mountSidebar(t, answers, search) {
   const calls = [];
   const harness = makeHarness({
     locale: "en",
@@ -27,6 +28,7 @@ function mountSidebar(t, answers) {
         calls.push(plain(input));
         return answers.shift();
       },
+      ...(search ? { "project.folder-suggestions": search } : {}),
     },
   });
   const renderer = harness.mount();
@@ -38,6 +40,13 @@ function mountSidebar(t, answers) {
       await settle();
     });
   const field = () => renderer.root.findByProps({ accessibilityLabel: "Folder path" });
+  const button = (label) =>
+    renderer.root.find((node) => node.type === "Pressable" && node.props.accessibilityLabel === label);
+  const rows = () =>
+    renderer.root
+      .findAll((node) => node.type === "Pressable" && node.props.accessibilityState?.selected !== undefined)
+      .filter((node) => node.findAll((child) => child.props.name === "Folder").length > 0)
+      .map((node) => (node.props.accessibilityState.selected ? `* ${node.props.accessibilityLabel}` : node.props.accessibilityLabel));
   const type = (text) => act(async () => field().props.onChangeText(text));
   const text = () => [renderer.toJSON()].flat().map(textOf).join("\n");
   const dialogs = () => renderer.root.findAll((node) => node.props.title !== undefined && node.props.onOpenChange);
@@ -45,7 +54,7 @@ function mountSidebar(t, answers) {
     await press("New workspace in Work");
     await press("Add folder…");
   };
-  return { harness, calls, press, field, type, text, dialogs, open };
+  return { harness, calls, press, field, button, rows, type, text, dialogs, open };
 }
 
 test("Add folder… starts in the group's project folder and names the plugin's host", async (t) => {
@@ -53,7 +62,7 @@ test("Add folder… starts in the group's project folder and names the plugin's 
   await open();
   assert.equal(dialogs()[0].props.title, "Add a folder to Work");
   assert.equal(field().props.defaultValue, "/work/");
-  assert.match(text(), /Enter a full path\. ~ means your home folder\./);
+  assert.match(text(), /Type a folder name to search, or a full path\. ~ means your home folder\./);
   assert.match(text(), /The folder is added on MacBook\./);
 });
 
@@ -89,18 +98,107 @@ test("Return adds but never creates a missing folder", async (t) => {
 });
 
 test("refusals stay in the dialog with a reason", async (t) => {
-  const { harness, press, type, text, dialogs, open } = mountSidebar(t, [
-    { status: "failed", code: "relative", message: null },
+  const { harness, calls, press, button, type, text, dialogs, open } = mountSidebar(t, [
     { status: "failed", code: "daemon", message: "Permission denied" },
   ]);
   await open();
+  // A name with no folder found is nothing to add, so Add stays off.
   await type("code/app");
-  await press("Add");
-  assert.match(text(), /Enter a full path that starts with \/ or ~\./);
+  assert.equal(button("Add").props.disabled, true);
+  assert.deepEqual(calls, []);
   await type("/root/app");
   await press("Add");
   assert.match(text(), /Couldn't add the folder\. Permission denied/);
   assert.equal(dialogs().length, 1);
   assert.deepEqual(harness.savedGroups, []);
   assert.deepEqual(harness.openedProjects, []);
+});
+
+// Waits out the dialog's pause after the last key, then lets the search answer.
+const searched = () => act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+
+test("typing a folder name searches once after a pause and lists the host's folders", async (t) => {
+  const queries = [];
+  const { calls, harness, press, rows, type, open } = mountSidebar(
+    t,
+    [{ status: "added", serverId: "host-a", projectId: "prj-new" }],
+    async ({ query }) => {
+      queries.push(query);
+      return query === "new"
+        ? {
+            folders: [
+              { path: "/Users/me/code/new-app", shown: "~/code/new-app" },
+              { path: "/work/new-app", shown: "/work/new-app" },
+            ],
+            error: null,
+            supported: true,
+          }
+        : { folders: [], error: null, supported: true };
+    },
+  );
+  await open();
+  await searched();
+  await type("n");
+  await type("ne");
+  await type("new");
+  await searched();
+  // One search for the prefilled /work/ and one for the last text, none per key.
+  assert.deepEqual(queries, ["/work/", "new"]);
+  assert.deepEqual(rows(), ["* new-app, ~/code/new-app", "new-app, /work/new-app"]);
+
+  await press("new-app, /work/new-app");
+  assert.deepEqual(rows(), ["new-app, ~/code/new-app", "* new-app, /work/new-app"]);
+  await press("Add");
+  assert.deepEqual(calls, [{ path: "/work/new-app", create: false }]);
+  assert.deepEqual(harness.savedGroups.at(-1).groups, [{ id: "g1", name: "Work", projects: [alpha.key, fresh.key] }]);
+  assert.deepEqual(harness.openedProjects.map((item) => item.key), [fresh.key]);
+});
+
+test("a typed full path comes first, and Return never adds a folder from an older search", async (t) => {
+  const { calls, field, rows, type, open } = mountSidebar(
+    t,
+    [{ status: "missing", path: "/work/brand-new" }],
+    async ({ query }) => ({
+      folders: query === "alpha" ? [{ path: "/work/alpha", shown: "/work/alpha" }] : [],
+      error: null,
+      supported: true,
+    }),
+  );
+  await open();
+  await type("alpha");
+  await searched();
+  assert.deepEqual(rows(), ["* alpha, /work/alpha"]);
+
+  // The list still shows the search for "alpha" until "alph" answers.
+  await type("alph");
+  assert.deepEqual(rows(), ["alpha, /work/alpha"]);
+  await act(async () => field().props.onSubmitEditing());
+  assert.deepEqual(calls, []);
+
+  await type("/work/brand-new");
+  assert.deepEqual(rows(), ["* /work/brand-new, Add this path", "alpha, /work/alpha"]);
+  await act(async () => field().props.onSubmitEditing());
+  assert.deepEqual(calls, [{ path: "/work/brand-new", create: false }]);
+});
+
+test("the dialog says when no folder matches and when the search fails", async (t) => {
+  const { rows, type, text, open } = mountSidebar(t, [], async ({ query }) =>
+    query === "broken"
+      ? { folders: [], error: "Permission denied", supported: true }
+      : { folders: [], error: null, supported: true },
+  );
+  await open();
+  await type("zzz");
+  await searched();
+  assert.deepEqual(rows(), []);
+  assert.match(text(), /No matching folders/);
+  await type("broken");
+  await searched();
+  assert.match(text(), /Couldn't search folders\. Permission denied/);
+  assert.doesNotMatch(text(), /No matching folders/);
+  // Paseo searches only the home folder, so a path elsewhere finds nothing yet can still be added.
+  await type("/Volumes/disk/app");
+  await searched();
+  assert.deepEqual(rows(), ["* /Volumes/disk/app, Add this path"]);
+  assert.doesNotMatch(text(), /No matching folders/);
 });

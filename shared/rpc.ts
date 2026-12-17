@@ -48,6 +48,21 @@ export const addFolderRpc = defineRpc({
 });
 
 /**
+ * Searches the host's folders the way Paseo's own Open project field does: the daemon's directory
+ * suggestions, folders only, 30 at most. `shown` puts `~` for the home folder. `supported` is
+ * false on a daemon without the call, where the dialog shows no list.
+ */
+export const folderSuggestionsRpc = defineRpc({
+  name: "project.folder-suggestions",
+  input: z.object({ query: z.string() }),
+  output: z.object({
+    folders: z.array(z.object({ path: z.string(), shown: z.string() })),
+    error: z.string().nullable(),
+    supported: z.boolean(),
+  }),
+});
+
+/**
  * The daemon's own server id and project ids, read over the local daemon connection. Unlike the
  * client's project list, this answer is never partial: it fails instead.
  */

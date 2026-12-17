@@ -328,6 +328,7 @@ function makeHarness({
     return [...grouped.entries()].map(([key, items]) => ({ key, title: null, color: null, items }));
   }
 
+  const noRpc = async () => ({ serverId: "host-a", projectIds: [] });
   const sdkClient = {
     openExternalUrl,
     useTranslation: () => ({ locale }),
@@ -379,8 +380,9 @@ function makeHarness({
       return snap && selector ? selector(snap) : snap;
     },
     // `rpc` maps an RPC name to a handler, for tests that need to see or steer a plugin RPC. Every
-    // other RPC answers as the daemon of host-a with no projects.
-    useRpc: (definition) => rpc[definition.name] ?? (async () => ({ serverId: "host-a", projectIds: [] })),
+    // other RPC answers as the daemon of host-a with no projects. Like the app's `useRpc`, the same
+    // RPC returns the same function on every render.
+    useRpc: (definition) => rpc[definition.name] ?? noRpc,
     // `paseo` stands in for the app's Paseo API, for tests that need to see a call such as an archive.
     usePaseo: () => paseo,
   };
