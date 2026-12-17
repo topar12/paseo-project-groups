@@ -40,8 +40,9 @@ function mountSidebar(t, answers, search) {
       await settle();
     });
   const field = () => renderer.root.findByProps({ accessibilityLabel: "Folder path" });
-  const button = (label) =>
-    renderer.root.find((node) => node.type === "Pressable" && node.props.accessibilityLabel === label);
+  const buttons = (label) =>
+    renderer.root.findAll((node) => node.type === "Pressable" && node.props.accessibilityLabel === label);
+  const button = (label) => buttons(label)[0];
   const rows = () =>
     renderer.root
       .findAll((node) => node.type === "Pressable" && node.props.accessibilityState?.selected !== undefined)
@@ -54,7 +55,7 @@ function mountSidebar(t, answers, search) {
     await press("New workspace in Work");
     await press("Add folder…");
   };
-  return { harness, calls, press, field, button, rows, type, text, dialogs, open };
+  return { harness, calls, press, field, button, buttons, rows, type, text, dialogs, open };
 }
 
 test("Add folder… starts in the group's project folder and names the plugin's host", async (t) => {
@@ -62,7 +63,7 @@ test("Add folder… starts in the group's project folder and names the plugin's 
   await open();
   assert.equal(dialogs()[0].props.title, "Add a folder to Work");
   assert.equal(field().props.defaultValue, "/work/");
-  assert.match(text(), /Type a folder name to search, or a full path\. ~ means your home folder\./);
+  assert.match(text(), /A name searches your home folder\. A full path lists the folders in it\./);
   assert.match(text(), /The folder is added on MacBook\./);
 });
 
@@ -201,4 +202,35 @@ test("the dialog says when no folder matches and when the search fails", async (
   await searched();
   assert.deepEqual(rows(), ["* /Volumes/disk/app, Add this path"]);
   assert.doesNotMatch(text(), /No matching folders/);
+});
+
+test("› next to a folder lists the folders inside it without typing its name", async (t) => {
+  const queries = [];
+  const { calls, field, press, buttons, rows, open } = mountSidebar(
+    t,
+    [{ status: "added", serverId: "host-a", projectId: "prj-new" }],
+    async ({ query }) => {
+      queries.push(query);
+      if (query === "/work/") return { folders: [{ path: "/work/프로젝트", shown: "/work/프로젝트" }], error: null, supported: true };
+      if (query === "/work/프로젝트/") {
+        return { folders: [{ path: "/work/프로젝트/new-app", shown: "/work/프로젝트/new-app" }], error: null, supported: true };
+      }
+      return { folders: [], error: null, supported: true };
+    },
+  );
+  await open();
+  await searched();
+  assert.deepEqual(rows(), ["* /work/, Add this path", "프로젝트, /work/프로젝트"]);
+  // The typed path itself has nothing to open.
+  assert.equal(buttons("Show folders in /work/").length, 0);
+
+  await press("Show folders in 프로젝트");
+  assert.equal(field().props.defaultValue, "/work/프로젝트/");
+  await searched();
+  assert.deepEqual(queries, ["/work/", "/work/프로젝트/"]);
+  assert.deepEqual(rows(), ["* /work/프로젝트/, Add this path", "new-app, /work/프로젝트/new-app"]);
+
+  await press("new-app, /work/프로젝트/new-app");
+  await press("Add");
+  assert.deepEqual(calls, [{ path: "/work/프로젝트/new-app", create: false }]);
 });

@@ -129,3 +129,59 @@ test("a daemon without the folder search says so instead of failing", async (t) 
     supported: false,
   });
 });
+
+// A real folder tree, because the plugin reads a typed path's folders itself.
+function tree(t) {
+  const { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync } = require("node:fs");
+  const root = mkdtempSync(join(require("node:os").tmpdir(), "project-groups-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const name of ["alpha", "Beta", "app10", "app9", ".hidden", "zz-alpha", "한글 폴더".normalize("NFD")]) {
+    mkdirSync(join(root, name));
+  }
+  writeFileSync(join(root, "alpha.md"), "");
+  symlinkSync(join(root, "Beta"), join(root, "beta-link"));
+  return root;
+}
+
+test("a typed path ending in / lists its folders, without files or hidden folders", async (t) => {
+  const root = tree(t);
+  const { actions } = actionsFor(t, {
+    getDirectorySuggestions: async () => assert.fail("a path is read by the plugin, not searched"),
+  });
+  const result = plain(await actions.folderSuggestions({ query: ` ${root}/ ` }));
+  assert.deepEqual(
+    result.folders.map((folder) => folder.path.slice(root.length + 1).normalize("NFC")),
+    ["alpha", "app9", "app10", "Beta", "beta-link", "zz-alpha", "한글 폴더"],
+  );
+  assert.equal(result.error, null);
+  assert.equal(result.supported, true);
+});
+
+test("the last part of a typed path narrows the list, names that start with it first", async (t) => {
+  const root = tree(t);
+  const { actions } = actionsFor(t);
+  const names = async (query) =>
+    plain(await actions.folderSuggestions({ query })).folders.map((folder) =>
+      folder.path.slice(root.length + 1).normalize("NFC"),
+    );
+  assert.deepEqual(await names(`${root}/ALP`), ["alpha", "zz-alpha"]);
+  assert.deepEqual(await names(`${root}/.h`), [".hidden"]);
+  // Typed Korean is composed even when the disk stores the name decomposed.
+  assert.deepEqual(await names(`${root}/한글`), ["한글 폴더"]);
+  // A folder that does not exist yet lists nothing and is not an error.
+  assert.deepEqual(plain(await actions.folderSuggestions({ query: `${root}/new/` })), {
+    folders: [],
+    error: null,
+    supported: true,
+  });
+});
+
+test("a typed path under the home folder is shown with ~", async (t) => {
+  const { actions } = actionsFor(t);
+  const home = homedir();
+  const result = plain(await actions.folderSuggestions({ query: "~/" }));
+  for (const folder of result.folders) {
+    assert.equal(folder.path.startsWith(`${home}/`), true);
+    assert.equal(folder.shown, `~${folder.path.slice(home.length)}`);
+  }
+});

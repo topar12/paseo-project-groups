@@ -47,10 +47,16 @@ export const addFolderRpc = defineRpc({
   ]),
 });
 
+/** Text the add-folder field takes as a path; anything else is a folder name to search for. */
+export function isFullPath(text: string): boolean {
+  return text.startsWith("/") || text === "~" || text.startsWith("~/");
+}
+
 /**
- * Searches the host's folders the way Paseo's own Open project field does: the daemon's directory
- * suggestions, folders only, 30 at most. `shown` puts `~` for the home folder. `supported` is
- * false on a daemon without the call, where the dialog shows no list.
+ * Finds folders for the add-folder field. A name goes to the daemon's search, the same request as
+ * Paseo's own Open project field, which covers only the home folder. A full path lists the folders
+ * in it anywhere on the host, read by the plugin. `shown` puts `~` for the home folder.
+ * `supported` is false when a name cannot be searched because the daemon lacks the call.
  */
 export const folderSuggestionsRpc = defineRpc({
   name: "project.folder-suggestions",
