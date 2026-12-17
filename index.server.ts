@@ -4,6 +4,7 @@ import { createProjectActions } from "./server/remove-project";
 import { createProjectIconReader } from "./server/project-icon";
 import { createWorkspaceActions } from "./server/workspace-actions";
 import {
+  addFolderRpc,
   labelCatalogRpc,
   markWorkspaceRpc,
   projectIconRpc,
@@ -23,6 +24,7 @@ export default function contribute(server: PluginServerContext) {
   server.handle(removeProjectRpc, projects.removeProject);
   server.handle(projectIdsRpc, projects.projectIds);
   server.handle(renameProjectRpc, projects.renameProject);
+  server.handle(addFolderRpc, projects.addFolder);
   const icons = createProjectIconReader(daemon);
   server.handle(projectIconRpc, icons.read);
   const workspaces = createWorkspaceActions(daemon);

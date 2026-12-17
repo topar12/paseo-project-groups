@@ -48,7 +48,7 @@ test("with a mouse, only the hovered button gets a background and a stronger ico
 test("on touch layouts, rows keep only + and ⋯, with larger, pressable buttons", (t) => {
   const { icons, pressable } = mountSidebar(t, { compact: true });
   assert.deepEqual(icons(" Work"), ["Plus", "Ellipsis"]);
-  assert.deepEqual(icons(" Empty"), ["Ellipsis"]);
+  assert.deepEqual(icons(" Empty"), ["Plus", "Ellipsis"]);
   assert.deepEqual(icons(" Alpha"), ["Plus", "Ellipsis"]);
   const style = pressable("Actions for Work").props.style;
   assert.equal(style({ pressed: false }).padding, 5);

@@ -30,7 +30,7 @@ function mountSidebar(t, options) {
   return { harness, renderer, buttons, press, dialogs };
 }
 
-test("a group's + sits after its palette button and opens its only project, even when folded", async (t) => {
+test("a group's + sits after its palette button and lists its projects, even when folded", async (t) => {
   const { harness, renderer, press, dialogs } = mountSidebar(t, {
     groups: [{ id: "g1", name: "Work", projects: [alpha.key] }],
     collapsed: ["g:g1"],
@@ -48,6 +48,10 @@ test("a group's + sits after its palette button and opens its only project, even
     ],
   );
   await press("New workspace in Work");
+  // Even one project gets the list, because Add folder… is always the last choice.
+  const listed = dialogs()[0].findAll((node) => node.props.accessibilityRole === "button" && typeof node.type === "string");
+  assert.deepEqual(listed.map((node) => node.props.accessibilityLabel), ["Alpha, MacBook", "Add folder…"]);
+  await press("Alpha, MacBook");
   assert.deepEqual(harness.openedProjects.map((item) => item.key), [alpha.key]);
   assert.equal(dialogs().length, 0);
 });
@@ -64,7 +68,7 @@ test("with several projects, + lists them in sidebar order with hosts and opens 
   const listed = dialogs()[0].findAll((node) => node.props.accessibilityRole === "button" && typeof node.type === "string");
   assert.deepEqual(
     listed.map((node) => node.props.accessibilityLabel),
-    ["Alpha, MacBook", "Child, MacBook", "Remote, Linux Box"],
+    ["Alpha, MacBook", "Child, MacBook", "Remote, Linux Box", "Add folder…"],
   );
   await press("Remote, Linux Box");
   assert.deepEqual(harness.openedProjects.map((item) => item.key), [remote.key]);
@@ -79,16 +83,16 @@ test("hiding host tags hides the host names in the project list", async (t) => {
   });
   await press("New workspace in Work");
   const listed = dialogs()[0].findAll((node) => node.props.accessibilityRole === "button" && typeof node.type === "string");
-  assert.deepEqual(listed.map((node) => node.props.accessibilityLabel), ["Alpha", "Remote"]);
+  assert.deepEqual(listed.map((node) => node.props.accessibilityLabel), ["Alpha", "Remote", "Add folder…"]);
 });
 
-test("an empty group has no + button", (t) => {
-  const { renderer } = mountSidebar(t, {
-    groups: [
-      { id: "empty", name: "Empty", projects: [] },
-      { id: "offline", name: "Offline", projects: [JSON.stringify(["gone", "prj-gone"])] },
-    ],
+test("an empty group's + goes straight to adding a folder, starting at the home folder", async (t) => {
+  const { harness, press, dialogs, renderer } = mountSidebar(t, {
+    groups: [{ id: "empty", name: "Empty", projects: [] }],
   });
-  const plus = renderer.root.findAll((node) => node.type?.name === "ActionButton" && node.props.icon === "Plus" && /Empty|Offline/.test(node.props.label));
-  assert.deepEqual(plus, []);
+  await press("New workspace in Empty");
+  assert.equal(dialogs().length, 1);
+  assert.equal(dialogs()[0].props.title, "Add a folder to Empty");
+  assert.equal(renderer.root.findByProps({ accessibilityLabel: "Folder path" }).props.defaultValue, "~/");
+  assert.deepEqual(harness.openedProjects, []);
 });

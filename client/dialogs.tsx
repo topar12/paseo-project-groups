@@ -14,7 +14,8 @@ import { Pressable, Text, View } from "react-native";
 import { useT } from "./i18n";
 import { labelColors, labelKey, useLabelCatalog } from "./labels";
 import { groupOfProject, type Parents } from "./model";
-import { markWorkspaceRpc } from "../shared/rpc";
+import { markWorkspaceRpc, type addFolderRpc } from "../shared/rpc";
+import type { RpcOutput } from "@getpaseo/plugin";
 import type { ProjectGroup } from "../shared/settings";
 
 type Theme = PluginSidebarViewProps["theme"];
@@ -382,20 +383,148 @@ export function NewWorkspaceDialog({
   choices,
   theme,
   onChoose,
+  onAddFolder,
   onClose,
 }: {
   title: string;
   choices: readonly NewWorkspaceChoice[];
   theme: Theme;
   onChoose: (reference: ProjectRef) => void;
+  /** Starts in a folder that is not a project yet. */
+  onAddFolder: () => void;
   onClose: () => void;
 }) {
+  const t = useT();
   return (
     <Modal title={title} open onOpenChange={closeOnDismiss(onClose)}>
       <Modal.Content contentContainerStyle={{ padding: 8, gap: 2 }}>
         {choices.map((choice) => (
           <NewWorkspaceRow key={choice.reference.key} choice={choice} theme={theme} onChoose={onChoose} />
         ))}
+        <MenuRow label={t("folder.add")} icon="FolderPlus" theme={theme} onPress={onAddFolder} />
+      </Modal.Content>
+    </Modal>
+  );
+}
+
+export type AddFolderResult = RpcOutput<typeof addFolderRpc>;
+
+type AddFolderProps = {
+  title: string;
+  /** The host the folder goes to, shown when the sidebar has projects from several hosts. */
+  host: string | null;
+  theme: Theme;
+  addFolder: (input: { path: string; create: boolean }) => Promise<AddFolderResult>;
+  onAdded: (serverId: string, projectId: string) => void;
+  onClose: () => void;
+};
+
+/** The folder that holds `root`, with a trailing separator, so the user types only the new name. */
+export function parentFolder(root: string | null | undefined): string {
+  const trimmed = (root ?? "").replace(/[\\/]+$/, "");
+  const cut = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
+  return cut > 0 ? trimmed.slice(0, cut + 1) : "~/";
+}
+
+/**
+ * Asks for a full path and adds that folder as a project on the plugin's host. `sample` is a
+ * project of the group whose parent folder fills the field.
+ */
+export function AddFolderDialog({ sample, ...props }: AddFolderProps & { sample: ProjectRef | null }) {
+  return sample ? <SampleFolder sample={sample} {...props} /> : <AddFolderForm {...props} initialPath="~/" />;
+}
+
+function SampleFolder({ sample, ...props }: AddFolderProps & { sample: ProjectRef }) {
+  const root = useProject(sample, (item) => item.rootPath);
+  return <AddFolderForm {...props} initialPath={parentFolder(root)} />;
+}
+
+function AddFolderForm({
+  title,
+  host,
+  theme,
+  initialPath,
+  addFolder,
+  onAdded,
+  onClose,
+}: AddFolderProps & { initialPath: string }) {
+  const t = useT();
+  const path = useRef(initialPath);
+  const [busy, setBusy] = useState(false);
+  // A missing folder is created only after a second, explicit press.
+  const [missing, setMissing] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const run = (create: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    addFolder({ path: path.current, create }).then(
+      (result) => {
+        setBusy(false);
+        if (result.status === "added") return onAdded(result.serverId, result.projectId);
+        if (result.status === "missing") return setMissing(result.path);
+        setMissing(null);
+        setError(
+          result.code === "relative"
+            ? t("folder.relative")
+            : result.code === "unsupported"
+              ? t("folder.unsupported")
+              : t("folder.failed", { reason: result.message ?? "" }),
+        );
+      },
+      (reason: unknown) => {
+        setBusy(false);
+        setError(t("folder.failed", { reason: errorText(reason) }));
+      },
+    );
+  };
+  const hint = (text: string) => (
+    <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{text}</Text>
+  );
+  return (
+    <Modal title={title} open onOpenChange={closeOnDismiss(onClose)}>
+      <Modal.Content>
+        <TextInput
+          accessibilityLabel={t("folder.pathLabel")}
+          autoFocus
+          autoCapitalize="none"
+          autoCorrect={false}
+          defaultValue={initialPath}
+          onChangeText={(text) => {
+            path.current = text;
+            setMissing(null);
+            setError(null);
+          }}
+          // Return only adds; creating a missing folder takes the button.
+          onSubmitEditing={() => run(false)}
+          editable={!busy}
+          placeholder={t("folder.pathLabel")}
+          placeholderTextColor={theme.colors.foregroundMuted}
+          style={{
+            color: theme.colors.foreground,
+            fontSize: 13,
+            paddingVertical: 8,
+            paddingHorizontal: 10,
+            borderRadius: 6,
+            borderWidth: 1,
+            borderColor: theme.colors.border,
+            backgroundColor: theme.colors.surface1,
+          }}
+        />
+        {hint(t("folder.hint"))}
+        {host ? hint(t("folder.host", { host })) : null}
+        {missing !== null ? <Body theme={theme}>{t("folder.missing", { path: missing })}</Body> : null}
+        {error !== null ? <Body theme={theme} tone="warning">{error}</Body> : null}
+        <Buttons>
+          <DialogButton label={t("common.cancel")} theme={theme} onPress={onClose} disabled={busy} />
+          <DialogButton
+            label={busy ? t("folder.adding") : missing !== null ? t("folder.create") : t("folder.submit")}
+            theme={theme}
+            kind="primary"
+            disabled={busy}
+            onPress={() => run(missing !== null)}
+          />
+        </Buttons>
       </Modal.Content>
     </Modal>
   );

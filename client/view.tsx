@@ -14,7 +14,7 @@ import {
 import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, Platform, Pressable, Text, View, type ScrollView as NativeScrollView } from "react-native";
-import { projectIdsRpc, removeProjectRpc, renameProjectRpc } from "../shared/rpc";
+import { addFolderRpc, projectIdsRpc, removeProjectRpc, renameProjectRpc } from "../shared/rpc";
 import {
   appearanceDocument,
   decorationsDocument,
@@ -36,6 +36,7 @@ import {
   type Decorations,
 } from "./decor";
 import {
+  AddFolderDialog,
   ArchiveAgentDialog,
   DeleteGroupDialog,
   GroupMenuDialog,
@@ -127,6 +128,7 @@ type Dialog =
   | { kind: "archive-agent"; agent: AgentRef; name: string }
   | { kind: "delete-group"; group: ProjectGroup }
   | { kind: "new-workspace"; groupId: string; name: string }
+  | { kind: "add-folder"; groupId: string; name: string }
   | { kind: "group"; group: ProjectGroup }
   | { kind: "decorate"; target: DecorateTarget };
 
@@ -392,6 +394,7 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
   const decorationsState = useSettings(decorationsDocument);
   const removeProjectCall = useRpc(removeProjectRpc);
   const projectIdsCall = useRpc(projectIdsRpc);
+  const addFolderCall = useRpc(addFolderRpc);
   const renameProjectCall = useRpc(renameProjectRpc);
   const toast = useToast();
   const paseo = usePaseo();
@@ -943,15 +946,45 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
     (groupId: string) => refsOf(withSubProjects(layout.groups.get(groupId) ?? [])),
     [layout, refsOf, withSubProjects],
   );
-  // Paseo opens the new workspace screen for one project, so a group with more asks which one.
+  // Paseo opens the new workspace screen for one project, so the group asks which one, or for a
+  // new folder. A group without projects can only take a new folder.
   const newWorkspaceInGroup = useCallback(
     (groupId: string) => {
-      const choices = projectsInGroup(groupId);
-      if (choices.length === 1) return view.navigation.openProject(choices[0]);
       const group = groups.find((item) => item.id === groupId);
-      if (choices.length > 1 && group) setDialog({ kind: "new-workspace", groupId, name: group.name });
+      if (!group) return;
+      const kind = projectsInGroup(groupId).length ? "new-workspace" : "add-folder";
+      setDialog({ kind, groupId, name: group.name });
     },
-    [groups, projectsInGroup, view.navigation],
+    [groups, projectsInGroup],
+  );
+  /** A project added from a group's + opens once the app lists it. */
+  const [opening, setOpening] = useState<string | null>(null);
+  useEffect(() => {
+    if (opening === null) return;
+    const reference = byKey.get(opening);
+    if (reference) {
+      setOpening(null);
+      view.navigation.openProject(reference);
+      return;
+    }
+    // The project stays in its group; only the automatic opening gives up.
+    const timer = setTimeout(() => setOpening(null), 15_000);
+    return () => clearTimeout(timer);
+  }, [byKey, opening, view.navigation]);
+  const addedFolder = useCallback(
+    (groupId: string, serverId: string, projectId: string) => {
+      setDialog(null);
+      const key = JSON.stringify([serverId, projectId]);
+      void savePlacement(({ groups, parents }) => {
+        if (!groups.some((group) => group.id === groupId)) return null;
+        // A folder that already was a project in this group keeps its place.
+        if (!(key in parents) && groupOfProject(groups, key) === groupId) return null;
+        return placeProject(groups, parents, key, { kind: "into-group", groupId });
+      });
+      reveal([`g:${groupId}`]);
+      setOpening(key);
+    },
+    [reveal, savePlacement],
   );
   const openWorkspaceMenu = useCallback(
     (reference: WorkspaceRef) => setDialog({ kind: "workspace", reference }),
@@ -1002,8 +1035,9 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
     },
     [archiveAgentNow],
   );
-  // Ask once a project menu opens, again on the next opening if it failed.
-  const projectMenuOpen = dialog?.kind === "project";
+  // Ask once a project menu or a group's + list opens, again on the next opening if it failed.
+  const projectMenuOpen =
+    dialog?.kind === "project" || dialog?.kind === "new-workspace" || dialog?.kind === "add-folder";
   const pluginHostKnown = typeof pluginHost === "string";
   useEffect(() => {
     if (!projectMenuOpen || pluginHostKnown) return;
@@ -1364,7 +1398,7 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
                           onRename={rename}
                           onCancelRename={cancelRename}
                           onDelete={requestDelete}
-                          onNewWorkspace={members.length ? newWorkspaceInGroup : undefined}
+                          onNewWorkspace={newWorkspaceInGroup}
                           onMenu={openGroupMenu}
                         />
                         {folded ? null : members.length ? (
@@ -1524,6 +1558,21 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
               setDialog(null);
               view.navigation.openProject(reference);
             }}
+            onAddFolder={() => setDialog({ kind: "add-folder", groupId: dialog.groupId, name: dialog.name })}
+            onClose={closeDialog}
+          />
+        ) : null}
+        {dialog?.kind === "add-folder" ? (
+          <AddFolderDialog
+            title={t("folder.title", { name: dialog.name })}
+            sample={(() => {
+              const choices = projectsInGroup(dialog.groupId);
+              return choices.find((reference) => reference.hostId === pluginHost) ?? choices[0] ?? null;
+            })()}
+            host={multiHost && typeof pluginHost === "string" ? hostLabel(pluginHost) : null}
+            theme={view.theme}
+            addFolder={addFolderCall}
+            onAdded={(serverId, projectId) => addedFolder(dialog.groupId, serverId, projectId)}
             onClose={closeDialog}
           />
         ) : null}

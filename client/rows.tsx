@@ -307,8 +307,8 @@ export function GroupHeader({
   onRename: (id: string, name: string) => void;
   onCancelRename: () => void;
   onDelete: (id: string) => void;
-  /** Undefined for a group without projects, which gets no + button. */
-  onNewWorkspace?: (id: string) => void;
+  /** Opens the group's project list, or the new folder dialog for an empty group. */
+  onNewWorkspace: (id: string) => void;
   /** Touch layouts keep icon and color, rename and delete in this menu. */
   onMenu: (id: string) => void;
 }) {
@@ -342,7 +342,7 @@ export function GroupHeader({
   const button = { color: muted, size: look.icon, theme: view.theme, touch, onHoverIn: hover.onHoverIn };
   const create = useCallback(() => {
     if (controller.recentlyDropped()) return;
-    onNewWorkspace?.(group.id);
+    onNewWorkspace(group.id);
   }, [controller, onNewWorkspace, group.id]);
 
   if (renaming) {
@@ -402,7 +402,7 @@ export function GroupHeader({
         </Text>
         <RowActions
           show={hover.show}
-          slots={(touch ? 1 : 3) + (onNewWorkspace ? 1 : 0)}
+          slots={touch ? 2 : 4}
           iconSize={look.icon}
           touch={touch}
           detail={
@@ -414,9 +414,7 @@ export function GroupHeader({
           {touch ? null : (
             <ActionButton {...button} icon="Palette" label={t("group.decorate", { name: group.name })} onPress={decorate} />
           )}
-          {onNewWorkspace ? (
-            <ActionButton {...button} icon="Plus" label={t("project.newWorkspace", { name: group.name })} onPress={create} />
-          ) : null}
+          <ActionButton {...button} icon="Plus" label={t("project.newWorkspace", { name: group.name })} onPress={create} />
           {touch ? (
             <ActionButton
               {...button}

@@ -1,6 +1,25 @@
+/// <reference types="node" />
 import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
-import type { projectIdsRpc, removeProjectRpc, renameProjectRpc } from "../shared/rpc";
-import type { DaemonConnection, LocalDaemon } from "./daemon";
+import { homedir } from "node:os";
+import { basename, dirname, isAbsolute, resolve } from "node:path";
+import type { addFolderRpc, projectIdsRpc, removeProjectRpc, renameProjectRpc } from "../shared/rpc";
+import type { DaemonConnection, DaemonProjectAnswer, LocalDaemon } from "./daemon";
+
+type AddFolderOutput = RpcOutput<typeof addFolderRpc>;
+
+/** `~` is the home folder of the daemon's user. Other paths must be full paths. */
+function folderPath(input: string): string | null {
+  const path = input.trim();
+  const expanded = path === "~" ? homedir() : path.startsWith("~/") ? resolve(homedir(), path.slice(2)) : path;
+  return isAbsolute(expanded) ? resolve(expanded) : null;
+}
+
+function added(daemon: LocalDaemon, answer: DaemonProjectAnswer): AddFolderOutput | null {
+  const serverId = daemon.getLastServerInfoMessage()?.serverId;
+  const projectId = answer.project?.projectId;
+  if (typeof serverId !== "string" || !serverId || typeof projectId !== "string" || !projectId) return null;
+  return { status: "added", serverId, projectId };
+}
 
 export const NOT_ON_THIS_DAEMON =
   "This project is not on the daemon running the plugin. Remove it from the default sidebar view.";
@@ -40,6 +59,25 @@ export function createProjectActions(connection: DaemonConnection) {
         });
         return { removedWorkspaceIds: [...(result?.removedWorkspaceIds ?? [])] };
       }, { timeoutMs: 60_000 });
+    },
+    addFolder({ path, create }: RpcInput<typeof addFolderRpc>): Promise<AddFolderOutput> {
+      return connection.run(async (daemon, call) => {
+        const folder = folderPath(path);
+        if (folder === null) return { status: "failed", code: "relative", message: null };
+        if (!(create ? daemon.createProjectDirectory : daemon.addProject)) {
+          return { status: "failed", code: "unsupported", message: null };
+        }
+        console.log(`[project-groups] ${create ? "creating and adding" : "adding"} folder ${folder}`);
+        const answer = await call(() =>
+          create
+            ? daemon.createProjectDirectory!({ parentPath: dirname(folder), name: basename(folder) })
+            : daemon.addProject!(folder),
+        );
+        const result = added(daemon, answer);
+        if (result) return result;
+        if (!create && answer.errorCode === "directory_not_found") return { status: "missing", path: folder };
+        return { status: "failed", code: "daemon", message: answer.error ?? answer.errorCode ?? null };
+      });
     },
     renameProject({ projectId, hostId, name }: RpcInput<typeof renameProjectRpc>): Promise<RpcOutput<typeof renameProjectRpc>> {
       return connection.run(async (daemon, call) => {

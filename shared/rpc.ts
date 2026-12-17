@@ -28,6 +28,26 @@ export const renameProjectRpc = defineRpc({
 });
 
 /**
+ * Adds a folder as a project through the plugin's local daemon connection, because the plugin SDK
+ * has no call to add a project. A missing folder comes back as `missing` and is created only when
+ * the user confirms with `create`. `serverId` names the host, which is always the plugin's own.
+ */
+export const addFolderRpc = defineRpc({
+  name: "project.add-folder",
+  input: z.object({ path: z.string().refine((path) => path.trim().length > 0), create: z.boolean() }),
+  output: z.discriminatedUnion("status", [
+    z.object({ status: z.literal("added"), serverId: z.string(), projectId: z.string() }),
+    z.object({ status: z.literal("missing"), path: z.string() }),
+    z.object({
+      status: z.literal("failed"),
+      /** `relative`: not a full path. `unsupported`: this Paseo has no such daemon call. */
+      code: z.enum(["relative", "unsupported", "daemon"]),
+      message: z.string().nullable(),
+    }),
+  ]),
+});
+
+/**
  * The daemon's own server id and project ids, read over the local daemon connection. Unlike the
  * client's project list, this answer is never partial: it fails instead.
  */
