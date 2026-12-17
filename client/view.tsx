@@ -38,6 +38,7 @@ import {
 import {
   ArchiveAgentDialog,
   DeleteGroupDialog,
+  NewWorkspaceDialog,
   ProjectMenuDialog,
   RemoveProjectDialog,
   WorkspaceMenuDialog,
@@ -124,6 +125,7 @@ type Dialog =
   | { kind: "workspace"; reference: WorkspaceRef; step?: "archive" }
   | { kind: "archive-agent"; agent: AgentRef; name: string }
   | { kind: "delete-group"; group: ProjectGroup }
+  | { kind: "new-workspace"; groupId: string; name: string }
   | { kind: "decorate"; target: DecorateTarget };
 
 function errorText(error: unknown): string {
@@ -927,6 +929,21 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
     (reference: ProjectRef) => setDialog({ kind: "project", reference }),
     [],
   );
+  /** The group's projects in sidebar order, each followed by its sub-projects. */
+  const projectsInGroup = useCallback(
+    (groupId: string) => refsOf(withSubProjects(layout.groups.get(groupId) ?? [])),
+    [layout, refsOf, withSubProjects],
+  );
+  // Paseo opens the new workspace screen for one project, so a group with more asks which one.
+  const newWorkspaceInGroup = useCallback(
+    (groupId: string) => {
+      const choices = projectsInGroup(groupId);
+      if (choices.length === 1) return view.navigation.openProject(choices[0]);
+      const group = groups.find((item) => item.id === groupId);
+      if (choices.length > 1 && group) setDialog({ kind: "new-workspace", groupId, name: group.name });
+    },
+    [groups, projectsInGroup, view.navigation],
+  );
   const openWorkspaceMenu = useCallback(
     (reference: WorkspaceRef) => setDialog({ kind: "workspace", reference }),
     [],
@@ -1338,6 +1355,7 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
                           onRename={rename}
                           onCancelRename={cancelRename}
                           onDelete={requestDelete}
+                          onNewWorkspace={members.length ? newWorkspaceInGroup : undefined}
                         />
                         {folded ? null : members.length ? (
                           members.map((reference) => projectBlock(reference, group.id))
@@ -1461,6 +1479,22 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
               const target = dialog.target;
               setDialog(null);
               void withDecoration(target.kind, target.key, decoration);
+            }}
+            onClose={closeDialog}
+          />
+        ) : null}
+        {dialog?.kind === "new-workspace" ? (
+          <NewWorkspaceDialog
+            title={t("project.newWorkspace", { name: dialog.name })}
+            choices={projectsInGroup(dialog.groupId).map((reference) => ({
+              reference,
+              nested: reference.key in parents,
+              host: multiHost && look.showHostTags ? hostLabel(reference.hostId) : null,
+            }))}
+            theme={view.theme}
+            onChoose={(reference) => {
+              setDialog(null);
+              view.navigation.openProject(reference);
             }}
             onClose={closeDialog}
           />

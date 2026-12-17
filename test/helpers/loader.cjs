@@ -279,6 +279,7 @@ function makeHarness({
   const workspaceRefCalls = [];
   const openedAgents = [];
   const openedWorkspaces = [];
+  const openedProjects = [];
   const toasts = [];
   const toastErrors = [];
   const savedLayouts = [];
@@ -416,7 +417,7 @@ function makeHarness({
       openWorkspace: (r) => openedWorkspaces.push(r),
       openAgent: (r) => openedAgents.push(r),
       openTerminal: () => {},
-      openProject: () => {},
+      openProject: (r) => openedProjects.push(r),
     },
     dismiss: () => {},
   };
@@ -489,6 +490,7 @@ function makeHarness({
     workspaceRefCalls,
     openedAgents,
     openedWorkspaces,
+    openedProjects,
     toasts,
     toastErrors,
     savedLayouts,

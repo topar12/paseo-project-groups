@@ -267,6 +267,7 @@ export function GroupHeader({
   onRename,
   onCancelRename,
   onDelete,
+  onNewWorkspace,
 }: {
   group: ProjectGroup;
   /** Ref keys of the group's projects and their sub-projects. */
@@ -281,6 +282,8 @@ export function GroupHeader({
   onRename: (id: string, name: string) => void;
   onCancelRename: () => void;
   onDelete: (id: string) => void;
+  /** Undefined for a group without projects, which gets no + button. */
+  onNewWorkspace?: (id: string) => void;
 }) {
   const look = useLook();
   const styles = useRowStyles(view.theme);
@@ -307,6 +310,10 @@ export function GroupHeader({
   const handle = useDragHandle({ kind: "group", id: group.id, label: group.name }, toggle);
 
   const beginRename = useCallback(() => onStartRename(group.id), [group.id, onStartRename]);
+  const create = useCallback(() => {
+    if (controller.recentlyDropped()) return;
+    onNewWorkspace?.(group.id);
+  }, [controller, onNewWorkspace, group.id]);
 
   if (renaming) {
     return (
@@ -365,7 +372,7 @@ export function GroupHeader({
         </Text>
         <RowActions
           show={hover.show}
-          slots={3}
+          slots={onNewWorkspace ? 4 : 3}
           iconSize={look.icon}
           detail={
             <Text selectable={false} style={styles.detail}>
@@ -381,6 +388,16 @@ export function GroupHeader({
             onPress={decorate}
             onHoverIn={hover.onHoverIn}
           />
+          {onNewWorkspace ? (
+            <ActionButton
+              icon="Plus"
+              label={t("project.newWorkspace", { name: group.name })}
+              color={muted}
+              size={look.icon}
+              onPress={create}
+              onHoverIn={hover.onHoverIn}
+            />
+          ) : null}
           <ActionButton
             icon="Pencil"
             label={t("group.rename", { name: group.name })}

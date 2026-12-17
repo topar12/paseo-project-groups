@@ -25,6 +25,7 @@ The second screenshot shows where to select the view. Switching back to **Defaul
 - Use **⋯ → Put under project** to nest a project under another in the same group. One level is supported. **Back to top level** undoes the nesting. Removing the parent promotes its sub-projects.
 - Pin a workspace to keep it at the top. Its **⋯** menu also lets you rename it, change labels, mark it read or unread, copy a path or branch, and archive it.
 - On desktop and web, hovering a workspace row shows an Archive button beside **⋯**. In **By relation**, the same button on an agent row archives only that agent. A worktree, or anything still running, asks first; the rest is archived at once. Phones keep the **⋯** menu.
+- Select **+** on a group heading to open the new workspace screen of its project, even while the group is folded. When the group holds several projects, choose one from the list. On desktop and web, the button appears when you hover over the heading.
 - Fold a group or project to hide its rows. The icon prioritizes input requests, then failures, running tasks and results ready for review. A shaded row tells you where the open workspace is.
 - With multiple hosts, **Ungrouped** is split by host. Moving a project never changes its host. Projects on a disconnected host return to their previous positions when it reconnects.
 

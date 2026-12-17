@@ -25,6 +25,7 @@ function errorText(error: unknown): string {
 
 function MenuRow({
   label,
+  detail,
   icon,
   theme,
   onPress,
@@ -33,6 +34,8 @@ function MenuRow({
   disabled = false,
 }: {
   label: string;
+  /** Muted text after the label, such as a host name. */
+  detail?: string | null;
   icon: string;
   theme: Theme;
   onPress: () => void;
@@ -44,7 +47,7 @@ function MenuRow({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={detail ? `${label}, ${detail}` : label}
       accessibilityState={{ selected: checked, disabled }}
       disabled={disabled}
       onPress={onPress}
@@ -63,6 +66,11 @@ function MenuRow({
       <Text numberOfLines={1} style={{ flex: 1, color, fontSize: 13 }}>
         {label}
       </Text>
+      {detail ? (
+        <Text numberOfLines={1} style={{ flexShrink: 1, maxWidth: 140, color: theme.colors.foregroundMuted, fontSize: 12 }}>
+          {detail}
+        </Text>
+      ) : null}
       {checked ? <Icon name="Check" size={15} color={theme.colors.accent} /> : null}
     </Pressable>
   );
@@ -331,6 +339,63 @@ export function ProjectMenuDialog({
           />
           <MenuRow label={t("project.remove")} icon="Trash2" theme={theme} onPress={onRemove} danger />
         </MenuSection>
+      </Modal.Content>
+    </Modal>
+  );
+}
+
+export type NewWorkspaceChoice = {
+  reference: ProjectRef;
+  /** A sub-project, listed under its parent. */
+  nested: boolean;
+  /** The host name when the sidebar tags projects with their host. */
+  host: string | null;
+};
+
+function NewWorkspaceRow({
+  choice,
+  theme,
+  onChoose,
+}: {
+  choice: NewWorkspaceChoice;
+  theme: Theme;
+  onChoose: (reference: ProjectRef) => void;
+}) {
+  const name = useProject(choice.reference, (item) => item.displayName) ?? choice.reference.id;
+  return (
+    <MenuRow
+      label={name}
+      detail={choice.host}
+      icon={choice.nested ? "CornerDownRight" : "Folder"}
+      theme={theme}
+      onPress={() => onChoose(choice.reference)}
+    />
+  );
+}
+
+/**
+ * A group's + button asks which project gets the new workspace when the group holds more than one,
+ * because Paseo opens the new workspace screen for a single project.
+ */
+export function NewWorkspaceDialog({
+  title,
+  choices,
+  theme,
+  onChoose,
+  onClose,
+}: {
+  title: string;
+  choices: readonly NewWorkspaceChoice[];
+  theme: Theme;
+  onChoose: (reference: ProjectRef) => void;
+  onClose: () => void;
+}) {
+  return (
+    <Modal title={title} open onOpenChange={closeOnDismiss(onClose)}>
+      <Modal.Content contentContainerStyle={{ padding: 8, gap: 2 }}>
+        {choices.map((choice) => (
+          <NewWorkspaceRow key={choice.reference.key} choice={choice} theme={theme} onChoose={onChoose} />
+        ))}
       </Modal.Content>
     </Modal>
   );
