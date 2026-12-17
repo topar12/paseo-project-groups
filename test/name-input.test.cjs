@@ -198,7 +198,10 @@ test("group rename starts with the current name and Return saves the new draft",
     onRename: (id, name) => renamed.push([id, name]),
     onCancelRename: noop,
     onDelete: noop,
+    onMenu: noop,
   };
+  // The heading's own Rename button exists where hover does; touch layouts use the ⋯ menu.
+  props.view = { ...view, layout: { compact: false, platform: "web" } };
   await act(() => {
     renderer = create(render(props));
   });

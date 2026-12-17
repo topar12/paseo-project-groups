@@ -645,6 +645,7 @@ function AgentRowContent({
                   label={t("relation.archive", { name: title })}
                   color={theme.colors.foregroundMuted}
                   size={look.icon}
+                  theme={theme}
                   onPress={() => sidebar.archive(agent, { name: title, running: isBusyIndicator(agentStatus) })}
                   onHoverIn={() => {
                     setHovered(true);

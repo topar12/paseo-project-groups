@@ -77,6 +77,7 @@ const en = {
     deleteBody_one: "Its {{count}} project moves to Ungrouped. Projects and workspaces are not deleted.",
     deleteBody_other: "Its {{count}} projects move to Ungrouped. Projects and workspaces are not deleted.",
     deleteConfirm: "Delete",
+    deleteItem: "Delete group",
   },
   project: {
     dragHint: "Drag to move to another group",
@@ -366,6 +367,7 @@ const ko = {
     deleteBody_other:
       "이 그룹의 프로젝트 {{count}}개는 ‘그룹 없음’으로 옮겨집니다. 프로젝트와 워크스페이스는 지워지지 않습니다.",
     deleteConfirm: "지우기",
+    deleteItem: "그룹 지우기",
   },
   project: {
     dragHint: "끌어서 다른 그룹으로 옮깁니다",
@@ -641,6 +643,7 @@ const zhCN = {
     deleteTitle: "删除分组“{{name}}”？",
     deleteBody_other: "其中 {{count}} 个项目将移至“未分组”，不会删除项目和工作区。",
     deleteConfirm: "删除",
+    deleteItem: "删除分组",
   },
   project: {
     dragHint: "拖动移至其他分组",
@@ -924,6 +927,7 @@ const es = {
     deleteBody_one: "{{count}} proyecto pasará a «Sin grupo». Se conservarán los proyectos y los espacios de trabajo.",
     deleteBody_other: "{{count}} proyectos pasarán a «Sin grupo». Se conservarán los proyectos y los espacios de trabajo.",
     deleteConfirm: "Eliminar",
+    deleteItem: "Eliminar grupo",
   },
   project: {
     dragHint: "Arrastra para mover el proyecto a otro grupo",

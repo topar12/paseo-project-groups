@@ -38,6 +38,7 @@ import {
 import {
   ArchiveAgentDialog,
   DeleteGroupDialog,
+  GroupMenuDialog,
   NewWorkspaceDialog,
   ProjectMenuDialog,
   RemoveProjectDialog,
@@ -126,6 +127,7 @@ type Dialog =
   | { kind: "archive-agent"; agent: AgentRef; name: string }
   | { kind: "delete-group"; group: ProjectGroup }
   | { kind: "new-workspace"; groupId: string; name: string }
+  | { kind: "group"; group: ProjectGroup }
   | { kind: "decorate"; target: DecorateTarget };
 
 function errorText(error: unknown): string {
@@ -929,6 +931,13 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
     (reference: ProjectRef) => setDialog({ kind: "project", reference }),
     [],
   );
+  const openGroupMenu = useCallback(
+    (groupId: string) => {
+      const group = groups.find((item) => item.id === groupId);
+      if (group) setDialog({ kind: "group", group });
+    },
+    [groups],
+  );
   /** The group's projects in sidebar order, each followed by its sub-projects. */
   const projectsInGroup = useCallback(
     (groupId: string) => refsOf(withSubProjects(layout.groups.get(groupId) ?? [])),
@@ -1356,6 +1365,7 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
                           onCancelRename={cancelRename}
                           onDelete={requestDelete}
                           onNewWorkspace={members.length ? newWorkspaceInGroup : undefined}
+                          onMenu={openGroupMenu}
                         />
                         {folded ? null : members.length ? (
                           members.map((reference) => projectBlock(reference, group.id))
@@ -1479,6 +1489,24 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
               const target = dialog.target;
               setDialog(null);
               void withDecoration(target.kind, target.key, decoration);
+            }}
+            onClose={closeDialog}
+          />
+        ) : null}
+        {dialog?.kind === "group" ? (
+          <GroupMenuDialog
+            name={dialog.group.name}
+            theme={view.theme}
+            onDecorate={() =>
+              setDialog({ kind: "decorate", target: { kind: "groups", key: dialog.group.id, name: dialog.group.name } })
+            }
+            onRename={() => {
+              setDialog(null);
+              setRenamingId(dialog.group.id);
+            }}
+            onDelete={() => {
+              setDialog(null);
+              requestDelete(dialog.group.id);
             }}
             onClose={closeDialog}
           />

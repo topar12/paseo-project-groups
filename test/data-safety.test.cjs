@@ -134,7 +134,8 @@ test("removing a project uses the latest group and decoration documents after th
 test("deleting a group with only offline projects asks for confirmation and counts them", async (t) => {
   const offline = project("offline", "project", "Offline project");
   const sidebar = mountSidebar(t, { groups: [group("offline", "Offline group", [offline.ref.key])] });
-  await sidebar.press("Delete group Offline group");
+  await sidebar.press("Actions for Offline group");
+  await sidebar.press("Delete group");
   assert.ok(sidebar.buttons().includes("Delete"));
   assert.match(sidebar.text(), /Its 1 project moves to Ungrouped/);
   assert.deepEqual(sidebar.writes, []);
@@ -146,10 +147,11 @@ test("group decorations are untouched if group deletion fails", { timeout: 5000 
     decorations: { groups: { empty: tint } },
   });
   sidebar.failures.add("groups");
-  await sidebar.press("Delete group Empty group");
+  await sidebar.press("Actions for Empty group");
+  await sidebar.press("Delete group");
   await act(async () => { await sidebar.saveError; });
   assert.deepEqual(sidebar.writes, ["groups"]);
-  assert.ok(sidebar.buttons().includes("Delete group Empty group"));
+  assert.ok(sidebar.buttons().includes("Actions for Empty group"));
   assert.deepEqual(sidebar.values("decorations").groups, { empty: tint });
 });
 
@@ -158,7 +160,8 @@ test("deleting an empty group stays quiet while decorations are loading", async 
     groups: [group("empty", "Empty group")],
     decorationsLoading: true,
   });
-  await sidebar.press("Delete group Empty group");
+  await sidebar.press("Actions for Empty group");
+  await sidebar.press("Delete group");
   assert.deepEqual(sidebar.values("groups").groups, []);
   assert.deepEqual(sidebar.writes, ["groups"]);
   assert.deepEqual(sidebar.errors, []);
@@ -170,7 +173,8 @@ test("confirmed deletion saves the groups document before cleaning its decoratio
     groups: [group("offline", "Offline group", [offline.ref.key])],
     decorations: { groups: { offline: tint, other: tint } },
   });
-  await sidebar.press("Delete group Offline group");
+  await sidebar.press("Actions for Offline group");
+  await sidebar.press("Delete group");
   await sidebar.press("Delete");
   assert.deepEqual(sidebar.writes, ["groups", "decorations"]);
   assert.deepEqual(sidebar.values("groups").groups, []);

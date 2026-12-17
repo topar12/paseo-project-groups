@@ -862,6 +862,34 @@ export function ArchiveAgentDialog({
   );
 }
 
+/** A group's ⋯ menu on touch layouts, which show only + and ⋯ on the heading. */
+export function GroupMenuDialog({
+  name,
+  theme,
+  onDecorate,
+  onRename,
+  onDelete,
+  onClose,
+}: {
+  name: string;
+  theme: Theme;
+  onDecorate: () => void;
+  onRename: () => void;
+  onDelete: () => void;
+  onClose: () => void;
+}) {
+  const t = useT();
+  return (
+    <Modal title={name} open onOpenChange={closeOnDismiss(onClose)}>
+      <Modal.Content contentContainerStyle={{ padding: 8, gap: 2 }}>
+        <MenuRow label={t("project.decorateItem")} icon="Palette" theme={theme} onPress={onDecorate} />
+        <MenuRow label={t("project.rename")} icon="Pencil" theme={theme} onPress={onRename} />
+        <MenuRow label={t("group.deleteItem")} icon="Trash2" theme={theme} onPress={onDelete} danger />
+      </Modal.Content>
+    </Modal>
+  );
+}
+
 export function DeleteGroupDialog({
   group,
   theme,

@@ -97,11 +97,18 @@ export function useRowStyles(theme: Theme) {
   return useMemo(() => rowStyles(theme, look), [theme, look]);
 }
 
+/** Padding around a row button's icon. Touch layouts get more room for a finger. */
+const buttonPadding = (touch: boolean) => (touch ? 5 : 3);
+/** Space between row buttons, so one button's background never touches the next. */
+const buttonGap = (touch: boolean) => (touch ? 8 : 2);
+
 export function ActionButton({
   icon,
   label,
   color,
   size,
+  theme,
+  touch = false,
   onPress,
   onHoverIn,
 }: {
@@ -109,20 +116,34 @@ export function ActionButton({
   label: string;
   color: string;
   size: number;
+  theme: Theme;
+  /** A layout without hover, where buttons are always shown and pressed with a finger. */
+  touch?: boolean;
   onPress: () => void;
   /** Entering a child counts as leaving the row on web, so the button re-asserts the hover. */
   onHoverIn: () => void;
 }) {
+  const [hovered, setHovered] = useState(false);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       hitSlop={4}
       onPress={onPress}
-      onHoverIn={onHoverIn}
-      style={{ padding: 3, borderRadius: 4 }}
+      onHoverIn={() => {
+        setHovered(true);
+        onHoverIn();
+      }}
+      onHoverOut={() => setHovered(false)}
+      // Only the button under the pointer or finger stands out, so the row's own highlight keeps
+      // meaning the open workspace and related agents.
+      style={({ pressed }: { pressed: boolean }) => ({
+        padding: buttonPadding(touch),
+        borderRadius: 5,
+        backgroundColor: hovered || pressed ? theme.colors.surface2 : undefined,
+      })}
     >
-      <Icon name={icon} size={size} color={color} />
+      <Icon name={icon} size={size} color={hovered ? theme.colors.foreground : color} />
     </Pressable>
   );
 }
@@ -137,19 +158,21 @@ export function RowActions({
   detail,
   slots,
   iconSize,
+  touch = false,
   children,
 }: {
   show: boolean;
   detail: ReactNode;
   slots: number;
   iconSize: number;
+  touch?: boolean;
   children: ReactNode;
 }) {
-  const button = iconSize + 6;
+  const button = iconSize + 2 * buttonPadding(touch);
   return (
     <View
       style={{
-        minWidth: slots * button,
+        minWidth: slots * button + Math.max(0, slots - 1) * buttonGap(touch),
         minHeight: button,
         alignItems: "flex-end",
         justifyContent: "center",
@@ -164,6 +187,7 @@ export function RowActions({
           bottom: 0,
           flexDirection: "row",
           alignItems: "center",
+          gap: buttonGap(touch),
           opacity: show ? 1 : 0,
         }}
       >
@@ -268,6 +292,7 @@ export function GroupHeader({
   onCancelRename,
   onDelete,
   onNewWorkspace,
+  onMenu,
 }: {
   group: ProjectGroup;
   /** Ref keys of the group's projects and their sub-projects. */
@@ -284,6 +309,8 @@ export function GroupHeader({
   onDelete: (id: string) => void;
   /** Undefined for a group without projects, which gets no + button. */
   onNewWorkspace?: (id: string) => void;
+  /** Touch layouts keep icon and color, rename and delete in this menu. */
+  onMenu: (id: string) => void;
 }) {
   const look = useLook();
   const styles = useRowStyles(view.theme);
@@ -310,6 +337,9 @@ export function GroupHeader({
   const handle = useDragHandle({ kind: "group", id: group.id, label: group.name }, toggle);
 
   const beginRename = useCallback(() => onStartRename(group.id), [group.id, onStartRename]);
+  // Without hover, four always-visible buttons crowd the heading and put Delete beside Rename.
+  const touch = !hover.canHover;
+  const button = { color: muted, size: look.icon, theme: view.theme, touch, onHoverIn: hover.onHoverIn };
   const create = useCallback(() => {
     if (controller.recentlyDropped()) return;
     onNewWorkspace?.(group.id);
@@ -372,48 +402,39 @@ export function GroupHeader({
         </Text>
         <RowActions
           show={hover.show}
-          slots={onNewWorkspace ? 4 : 3}
+          slots={(touch ? 1 : 3) + (onNewWorkspace ? 1 : 0)}
           iconSize={look.icon}
+          touch={touch}
           detail={
             <Text selectable={false} style={styles.detail}>
               {count}
             </Text>
           }
         >
-          <ActionButton
-            icon="Palette"
-            label={t("group.decorate", { name: group.name })}
-            color={muted}
-            size={look.icon}
-            onPress={decorate}
-            onHoverIn={hover.onHoverIn}
-          />
+          {touch ? null : (
+            <ActionButton {...button} icon="Palette" label={t("group.decorate", { name: group.name })} onPress={decorate} />
+          )}
           {onNewWorkspace ? (
-            <ActionButton
-              icon="Plus"
-              label={t("project.newWorkspace", { name: group.name })}
-              color={muted}
-              size={look.icon}
-              onPress={create}
-              onHoverIn={hover.onHoverIn}
-            />
+            <ActionButton {...button} icon="Plus" label={t("project.newWorkspace", { name: group.name })} onPress={create} />
           ) : null}
-          <ActionButton
-            icon="Pencil"
-            label={t("group.rename", { name: group.name })}
-            color={muted}
-            size={look.icon}
-            onPress={beginRename}
-            onHoverIn={hover.onHoverIn}
-          />
-          <ActionButton
-            icon="Trash2"
-            label={t("group.delete", { name: group.name })}
-            color={muted}
-            size={look.icon}
-            onPress={() => onDelete(group.id)}
-            onHoverIn={hover.onHoverIn}
-          />
+          {touch ? (
+            <ActionButton
+              {...button}
+              icon="Ellipsis"
+              label={t("project.actions", { name: group.name })}
+              onPress={() => onMenu(group.id)}
+            />
+          ) : (
+            <>
+              <ActionButton {...button} icon="Pencil" label={t("group.rename", { name: group.name })} onPress={beginRename} />
+              <ActionButton
+                {...button}
+                icon="Trash2"
+                label={t("group.delete", { name: group.name })}
+                onPress={() => onDelete(group.id)}
+              />
+            </>
+          )}
         </RowActions>
       </Pressable>
     </View>
@@ -838,13 +859,21 @@ export function WorkspaceRow({
       </View>
       {tabs && <TabDisclosure tabs={tabs} name={workspace.title} theme={view.theme} />}
       {relation?.trailing}
-      <RowActions show={hover.show} slots={archive ? 2 : 1} iconSize={look.icon} detail={trailing}>
+      <RowActions
+        show={hover.show}
+        slots={archive ? 2 : 1}
+        iconSize={look.icon}
+        touch={!hover.canHover}
+        detail={trailing}
+      >
         {archive ? (
           <ActionButton
             icon="Archive"
             label={t("workspace.archiveNamed", { name: workspace.title })}
             color={view.theme.colors.foregroundMuted}
             size={look.icon}
+            theme={view.theme}
+            touch={!hover.canHover}
             onPress={() => archive(reference, workspace.worktree || isBusyIndicator(workspace.indicator))}
             onHoverIn={hover.onHoverIn}
           />
@@ -854,6 +883,8 @@ export function WorkspaceRow({
           label={t("workspace.actions", { name: workspace.title })}
           color={view.theme.colors.foregroundMuted}
           size={look.icon}
+          theme={view.theme}
+          touch={!hover.canHover}
           onPress={() => onMenu(reference)}
           onHoverIn={hover.onHoverIn}
         />
@@ -1181,6 +1212,13 @@ export function ProjectBlock({
   }, [controller, expandable, onToggle, reference.key]);
   const handle = useDragHandle({ kind: "project", key: reference.key, label: name }, expandable ? toggle : NOOP);
   const create = useCallback(() => view.navigation.openProject(reference), [view.navigation, reference]);
+  const button = {
+    color: view.theme.colors.foregroundMuted,
+    size: look.icon,
+    theme: view.theme,
+    touch: !hover.canHover,
+    onHoverIn: hover.onHoverIn,
+  };
 
   if (!project) return null;
   return (
@@ -1259,8 +1297,9 @@ export function ProjectBlock({
             </View>
             <RowActions
               show={hover.show}
-              slots={3}
+              slots={hover.canHover ? 3 : 2}
               iconSize={look.icon}
+              touch={!hover.canHover}
               detail={
                 collapsed && workspaces.length + subProjects.length ? (
                   <Text selectable={false} style={styles.detail}>
@@ -1269,30 +1308,12 @@ export function ProjectBlock({
                 ) : null
               }
             >
-              <ActionButton
-                icon="Palette"
-                label={t("group.decorate", { name })}
-                color={muted}
-                size={look.icon}
-                onPress={decorate}
-                onHoverIn={hover.onHoverIn}
-              />
-              <ActionButton
-                icon="Plus"
-                label={t("project.newWorkspace", { name })}
-                color={muted}
-                size={look.icon}
-                onPress={create}
-                onHoverIn={hover.onHoverIn}
-              />
-              <ActionButton
-                icon="Ellipsis"
-                label={t("project.actions", { name })}
-                color={muted}
-                size={look.icon}
-                onPress={() => onMenu(reference)}
-                onHoverIn={hover.onHoverIn}
-              />
+              {/* Touch layouts reach icon and color through the ⋯ menu, which already offers it. */}
+              {hover.canHover ? (
+                <ActionButton {...button} icon="Palette" label={t("group.decorate", { name })} onPress={decorate} />
+              ) : null}
+              <ActionButton {...button} icon="Plus" label={t("project.newWorkspace", { name })} onPress={create} />
+              <ActionButton {...button} icon="Ellipsis" label={t("project.actions", { name })} onPress={() => onMenu(reference)} />
             </RowActions>
           </Pressable>
         </View>
