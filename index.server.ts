@@ -14,11 +14,12 @@ import {
   removeProjectRpc,
   renameProjectRpc,
 } from "./shared/rpc";
-import { decorationsDocument, groupsDocument } from "./shared/settings";
+import { decorationsDocument, groupsDocument, workspaceOrderDocument } from "./shared/settings";
 
 export default function contribute(server: PluginServerContext) {
   // Host-scoped documents are stored by the daemon, so the server entry registers them.
   server.registerSettings(groupsDocument);
+  server.registerSettings(workspaceOrderDocument);
   server.registerSettings(decorationsDocument);
   const daemon = createDaemonConnection();
   const projects = createProjectActions(daemon);

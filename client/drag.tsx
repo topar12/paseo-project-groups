@@ -331,16 +331,27 @@ export function useDragController(
 
 /** Registers a row as a drop slot. Returns a ref callback for the row's outer View. */
 export function useDragSlot(id: string, slot: Slot): (node: View | null) => void {
-  const controller = useDrag();
+  return useSlot(useDrag(), id, slot)!;
+}
+
+/** `useDragSlot` for a row that is draggable only in some places: null slot or no list, no slot. */
+export function useOptionalDragSlot(id: string, slot: Slot | null): ((node: View | null) => void) | undefined {
+  return useSlot(useContext(DragContext), id, slot);
+}
+
+function useSlot(controller: DragController | null, id: string, slot: Slot | null) {
   const signature = JSON.stringify(slot);
   const slotRef = useRef(slot);
   slotRef.current = slot;
-  return useCallback(
-    (node: View | null) => controller.register(id, slotRef.current, node),
+  const register = useCallback(
+    (node: View | null) => {
+      if (slotRef.current) controller?.register(id, slotRef.current, node);
+    },
     // The signature changes when the slot moves to another group, which re-registers it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [controller, id, signature],
   );
+  return controller && slot ? register : undefined;
 }
 
 export interface DragHandle {
@@ -357,7 +368,23 @@ export interface DragHandle {
  * `onPress` is the row's own press action.
  */
 export function useDragHandle(subject: DragSubject, onPress: () => void): DragHandle {
-  const controller = useDrag();
+  return useHandle(useDrag(), subject, onPress)!;
+}
+
+/**
+ * `useDragHandle` for a row that is draggable only in some places, such as a workspace row, which
+ * moves within its project but not in Pinned. Null when the row cannot be dragged.
+ */
+export function useOptionalDragHandle(
+  subject: DragSubject | null,
+  onPress: () => void,
+): (DragHandle & { recentlyDropped(): boolean }) | null {
+  const controller = useContext(DragContext);
+  const handle = useHandle(controller, subject, onPress);
+  return handle && controller ? { ...handle, recentlyDropped: controller.recentlyDropped } : null;
+}
+
+function useHandle(controller: DragController | null, subject: DragSubject | null, onPress: () => void) {
   const subjectRef = useRef(subject);
   subjectRef.current = subject;
   const onPressRef = useRef(onPress);
@@ -367,16 +394,17 @@ export function useDragHandle(subject: DragSubject, onPress: () => void): DragHa
   const pressCapture = useMemo(
     () => ({
       onStartShouldSetResponderCapture: () => {
-        controller.press(subjectRef.current);
+        if (subjectRef.current) controller?.press(subjectRef.current);
         return false;
       },
     }),
     [controller],
   );
   const onLongPress = useCallback(() => {
-    mouseLongPress.current = !controller.armTouch();
+    if (controller) mouseLongPress.current = !controller.armTouch();
   }, [controller]);
   const onPressOut = useCallback(() => {
+    if (!controller) return;
     controller.release();
     if (!mouseLongPress.current) return;
     mouseLongPress.current = false;
@@ -387,5 +415,5 @@ export function useDragHandle(subject: DragSubject, onPress: () => void): DragHa
     }, 0);
   }, [controller]);
 
-  return { pressCapture, onLongPress, onPressOut };
+  return controller && subject ? { pressCapture, onLongPress, onPressOut } : null;
 }

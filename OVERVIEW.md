@@ -21,7 +21,8 @@ The second screenshot shows where to select the view. Switching back to **Defaul
 ## Organize projects
 
 - Drop a project on a group heading to put it last, or between projects at the insertion line. Drag a heading to reorder the whole group. On a phone or tablet, press and hold before dragging.
-- New projects start in **Ungrouped**. Deleting a group returns its projects there. Workspaces stay with their projects and cannot be dragged separately.
+- New projects start in **Ungrouped**. Deleting a group returns its projects there.
+- Drag a workspace up or down to reorder it within its project. It cannot move to another project. Dragging switches the sort to **Manual**. Rows in **Pinned** keep their pin order.
 - Use **⋯ → Put under project** to nest a project under another in the same group. One level is supported. **Back to top level** undoes the nesting. Removing the parent promotes its sub-projects.
 - Pin a workspace to keep it at the top. Its **⋯** menu also lets you rename it, change labels, mark it read or unread, copy a path or branch, and archive it.
 - On desktop and web, hovering a workspace row shows an Archive button beside **⋯**. In **By relation**, the same button on an agent row archives only that agent. A worktree, or anything still running, asks first; the rest is archived at once. Phones keep the **⋯** menu.
@@ -38,7 +39,7 @@ Open **Display → Settings…** in the sidebar toolbar to preview changes.
 - **Activity** — Choose a spinning circle, running cat or dog, hopping rabbit or launching rocket. Pick its color and where status appears.
 - **Lines** — Choose 1, 2 or 3 pixels and a color for both views. The default is 2 pixels with automatic colors. **Lines between workspaces** controls the colored links and counts in By project. Local branches stay visible.
 - **Appearance** — Adjust text size, row height, spacing and indentation. Choose whether to show project icons, bold group names and host tags.
-- **Workspaces** — Sort by name, creation time or last prompt. Show a title or branch name, with optional labels below. **Pull requests** shows the branch's GitHub pull request and its check status under the name. Select the number to open it in GitHub. Use the right side for changed lines or last activity. Choose whether to show background workspaces and a separate Pinned section.
+- **Workspaces** — Sort by name, creation time, last prompt or **Manual**. **Manual** keeps the order you set by dragging and puts new workspaces at the top. Show a title or branch name, with optional labels below. **Pull requests** shows the branch's GitHub pull request and its check status under the name. Select the number to open it in GitHub. Use the right side for changed lines or last activity. Choose whether to show background workspaces and a separate Pinned section.
 
 The plugin follows the app language or uses your choice of English, Korean, Simplified Chinese or Spanish.
 
@@ -48,7 +49,7 @@ With a sidebar row focused on desktop or web, use ↑ and ↓ to move between ro
 
 ## Data and limits
 
-- The host providing this view saves groups, order, nesting, colors and icons. Each device saves its own appearance and collapsed rows. Removing the plugin deletes its group and decoration settings. Update it in place to keep them.
+- The host providing this view saves groups, order, nesting, colors and icons. It also saves the workspace order you set by dragging. Each device saves its own appearance and collapsed rows. Removing the plugin deletes these settings. Update it in place to keep them.
 - The plugin reads project, workspace and agent information from Paseo. It uses the local daemon for project images, label colors, read state, project actions and provider subagent information. It sends no prompts or tool results to providers and contacts no external service.
 - With **Pull requests** on, the plugin reads the workspace list of each connected host once a minute. It shows the pull request and check status that Paseo has already found for each branch. The plugin sends no requests to GitHub and needs no GitHub token. Turn the option off to stop these reads.
 - Only the host running the plugin supplies its provider-managed workers, such as Codex subagents. The sidebar uses their IDs, titles, parent links and status. On Paseo 0.19 or later, selecting a worker opens its native panel or focuses the existing one. Older clients open the parent conversation.

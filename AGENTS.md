@@ -30,8 +30,9 @@ contributor's own setup and is never committed.
   appearance settings page.
 - `client/dialogs.tsx`, `client/decor.tsx`, `client/labels.tsx`: menus, colors and icons, labels.
 - `client/messages.ts` + `client/i18n.ts`: translations.
-- `shared/settings.ts`: daemon-side settings (groups, decorations). Appearance and folding are per
-  device. `server/`: daemon-side actions (project icons, remove project, workspace actions).
+- `shared/settings.ts`: daemon-side settings (groups, decorations, manual workspace order).
+  Appearance and folding are per device. `server/`: daemon-side actions (project icons, remove
+  project, workspace actions).
 - Plugin API types: `node_modules/@getpaseo/plugin/dist/client/contracts.d.ts`
   (`PluginSidebarViewProps`) and `client-state.d.ts` (`useWorkspaces`, `useWorkspace`).
 

@@ -21,7 +21,8 @@ La segunda captura muestra dónde elegir la vista. Si vuelves a la vista predete
 ## Organizar proyectos
 
 - Suelta un proyecto sobre el encabezado para añadirlo al final del grupo. Para colocarlo entre dos proyectos, suéltalo en la línea de inserción. Arrastra el encabezado para mover todo el grupo. En pantallas táctiles, mantén pulsado el nombre antes de arrastrarlo.
-- Los proyectos nuevos aparecen en **Sin grupo**. Al borrar un grupo, sus proyectos vuelven allí. Cada espacio de trabajo pertenece a su proyecto y no se puede arrastrar por separado.
+- Los proyectos nuevos aparecen en **Sin grupo**. Al borrar un grupo, sus proyectos vuelven allí.
+- Arrastra un espacio de trabajo hacia arriba o hacia abajo para cambiar su orden dentro del proyecto. No puede pasar a otro proyecto. Al arrastrarlo, el orden cambia a **Manual**. Los de **Fijados** siguen el orden en que los fijaste.
 - En **⋯ → Anidar en un proyecto**, elige un proyecto del mismo grupo. Se admite un nivel de anidación. Elige **Volver al nivel principal** para sacarlo. Si quitas el proyecto padre, los subproyectos ocupan su lugar.
 - Fija un espacio de trabajo para verlo arriba. El menú **⋯** también permite cambiar el nombre o las etiquetas, marcarlo como leído o no leído, copiar la ruta o la rama y archivarlo.
 - En escritorio y web, al pasar el puntero por un espacio de trabajo aparece un botón Archivar junto a **⋯**. En **Por relación**, el mismo botón en la fila de un agente archiva solo ese agente. Un worktree o algo que sigue en ejecución pide confirmación; lo demás se archiva al momento. En el teléfono se usa el menú **⋯**.
@@ -38,7 +39,7 @@ Abre **Opciones de vista → Ajustes…** para ver cómo quedarán los cambios.
 - **Actividad** permite elegir un círculo giratorio, un gato o un perro corriendo, un conejo saltando o un cohete despegando. También puedes cambiar el color y dónde aparece el estado.
 - **Líneas** cambia el color y el grosor en ambas vistas. Puedes elegir 1, 2 o 3 píxeles. El valor inicial es de 2 píxeles con colores automáticos. Si desactivas **Líneas entre espacios**, las ramas internas siguen visibles.
 - **Apariencia** ajusta el tamaño del texto, la altura de las filas, la distancia entre grupos y la sangría. Puedes mostrar los iconos de proyecto, los grupos en negrita y las etiquetas de host.
-- **Espacios de trabajo** permite ordenar por nombre, creación o último mensaje. Puedes usar el nombre de la rama como título, mostrar etiquetas debajo y ver las líneas modificadas o la última actividad a la derecha. **Solicitudes de extracción** muestra bajo el nombre la solicitud de extracción de GitHub de la rama y el estado de sus comprobaciones. Selecciona el número para abrirla en GitHub.
+- **Espacios de trabajo** permite ordenar por nombre, creación, último mensaje o **Manual**. **Manual** mantiene el orden que fijas al arrastrar y pone arriba los espacios de trabajo nuevos. Puedes usar el nombre de la rama como título, mostrar etiquetas debajo y ver las líneas modificadas o la última actividad a la derecha. **Solicitudes de extracción** muestra bajo el nombre la solicitud de extracción de GitHub de la rama y el estado de sus comprobaciones. Selecciona el número para abrirla en GitHub.
 
 El plugin sigue el idioma de la aplicación. También puedes elegir español, inglés, coreano o chino simplificado.
 
@@ -48,7 +49,7 @@ En la aplicación de escritorio y en el navegador, enfoca una fila de la barra l
 
 ## Datos y límites
 
-- El host que ofrece la vista guarda los grupos, su orden, la jerarquía, los colores y los iconos. Cada dispositivo guarda la apariencia y las filas contraídas. Actualiza el plugin sin desinstalarlo para conservar los grupos y los iconos.
+- El host que ofrece la vista guarda los grupos, su orden, la jerarquía, los colores y los iconos. También guarda el orden de los espacios de trabajo que fijas al arrastrar. Cada dispositivo guarda la apariencia y las filas contraídas. Actualiza el plugin sin desinstalarlo para conservar los grupos y los iconos.
 - El plugin lee información de proyectos, espacios de trabajo y agentes de Paseo. Usa el servicio local de Paseo para las imágenes, los colores de las etiquetas, el estado de lectura, las acciones de proyecto y los subagentes del proveedor. No contacta con servicios externos ni envía instrucciones o resultados de herramientas a proveedores.
 - Con **Solicitudes de extracción** activado, el plugin lee la lista de espacios de trabajo de cada host conectado una vez por minuto. Muestra la solicitud de extracción y las comprobaciones que Paseo ya encontró para cada rama. El plugin no envía peticiones a GitHub ni necesita un token de GitHub. Desactiva la opción para detener estas lecturas.
 - Los subagentes internos de proveedores como Codex solo aparecen en el host del plugin. La barra lateral usa sus identificadores, títulos, relaciones y estados. Con Paseo 0.19 o posterior, al pulsar un nombre se abre su panel o se enfoca la pestaña existente. Los clientes anteriores abren la conversación principal.

@@ -20,6 +20,7 @@ import {
   decorationsDocument,
   groupsDocument,
   layoutDocument,
+  workspaceOrderDocument,
   type Decoration,
   type DecorationKind,
   type DecorationsValues,
@@ -60,6 +61,7 @@ import {
   foldAllKeys,
   groupOfProject,
   moveGroup,
+  moveWorkspace,
   nestProject,
   nextGroupName,
   placeProject,
@@ -67,6 +69,7 @@ import {
   projectSettingsPath,
   removeGroup,
   renameGroup,
+  savedWorkspaceOrder,
   sectionOf,
   sidebarLayout,
   type DragSubject,
@@ -81,11 +84,14 @@ import {
   SectionHeading,
   TextButton,
   UngroupedHeader,
+  WorkspaceOrders,
   hasListedRows,
   isListed,
   useRowStyles,
+  type WorkspaceDrag,
+  type WorkspaceOrderState,
 } from "./rows";
-import { useOptimisticSettings, type SettingsTransform } from "./save";
+import { useOptimisticSettings, useSettingsSaver, type SettingsTransform } from "./save";
 import { agentRelationships, relationshipFamilies } from "./relationship-model";
 import { useRelationshipRail } from "./relationship-rail";
 import {
@@ -114,6 +120,7 @@ function navigateTo(path: string) {
 const EMPTY_GROUPS: readonly ProjectGroup[] = [];
 const EMPTY_KEYS: readonly string[] = [];
 const EMPTY_PARENTS: Parents = {};
+const EMPTY_ORDERS: Readonly<Record<string, readonly string[]>> = {};
 /** Startup and reconnects settle before a missing parent is checked with the daemon. */
 const PARENT_CHECK_DELAY_MS = 3000;
 const PARENT_CHECK_RETRY_MS = 30_000;
@@ -179,7 +186,7 @@ function Ghost({ subject, reference, y, theme }: {
 }) {
   const look = useLook();
   const decoration = useDecorations().get(
-    subject.kind === "group" ? "groups" : "projects",
+    subject.kind === "group" ? "groups" : subject.kind === "workspace" ? "workspaces" : "projects",
     subject.kind === "group" ? subject.id : subject.key,
   );
   return (
@@ -218,7 +225,7 @@ function Ghost({ subject, reference, y, theme }: {
       ) : (
         <DecorIcon
           icon={decoration.icon}
-          fallback={subject.kind === "group" ? "Layers" : "Folder"}
+          fallback={subject.kind === "group" ? "Layers" : subject.kind === "workspace" ? "AppWindow" : "Folder"}
           color={decoration.color ?? theme.colors.foregroundMuted}
           size={look.icon}
         />
@@ -388,10 +395,30 @@ export function GroupsView(view: PluginSidebarViewProps) {
   );
 }
 
+/** The list-wide values that rows read through context. */
+function RowContexts({
+  decorations,
+  orders,
+  children,
+}: {
+  decorations: Decorations;
+  orders: WorkspaceOrderState;
+  children: ReactNode;
+}) {
+  return (
+    <DecorationsContext.Provider value={decorations}>
+      <WorkspaceOrders.Provider value={orders}>{children}</WorkspaceOrders.Provider>
+    </DecorationsContext.Provider>
+  );
+}
+
 function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: ReturnType<typeof useHosts> }) {
   const groupsState = useSettings(groupsDocument);
   const layoutState = useSettings(layoutDocument);
   const decorationsState = useSettings(decorationsDocument);
+  const orderState = useSettings(workspaceOrderDocument);
+  // A drag switches the Sort setting to Manual, so this view saves appearance too.
+  const appearanceSaver = useSettingsSaver(useSettings(appearanceDocument));
   const removeProjectCall = useRpc(removeProjectRpc);
   const projectIdsCall = useRpc(projectIdsRpc);
   const addFolderCall = useRpc(addFolderRpc);
@@ -406,6 +433,7 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
   const { values: placement, save: saveGroupsDocument } = useOptimisticSettings(groupsState);
   const { values: layoutValues, save: saveLayout } = useOptimisticSettings(layoutState);
   const { values: looks, save: saveDecorationsDocument } = useOptimisticSettings(decorationsState);
+  const { values: orderValues, save: saveOrderDocument } = useOptimisticSettings(orderState);
   const decorationValues = looks ?? EMPTY_DECORATIONS;
   const groups = placement?.groups ?? EMPTY_GROUPS;
   const parents = placement?.parents ?? EMPTY_PARENTS;
@@ -441,6 +469,20 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
     where: (item) => (look.showBackground || !item.background) && !item.archivingAt,
     groupBy: (item) => `${isListed(item, look) ? "l" : "p"}:${item.project.key}`,
   });
+  // Every workspace with its project, hidden ones included: a drag keeps a hidden workspace's
+  // place in the manual order and drops the ones that are gone. One query for the whole list.
+  const allWorkspaces = useWorkspaces({
+    where: (item) => !item.archivingAt,
+    groupBy: (item) => item.project.key,
+  });
+  const workspaceProjectOf = useMemo(
+    () => new Map(allWorkspaces.flatMap((group) => group.items.map((item) => [item.key, group.key] as const))),
+    [allWorkspaces],
+  );
+  const workspaceOrders = useMemo(
+    () => ({ projects: orderValues?.projects ?? EMPTY_ORDERS, projectOf: workspaceProjectOf }),
+    [orderValues, workspaceProjectOf],
+  );
   const { workspaceProjects, listedProjects } = useMemo(() => {
     const projectsByWorkspace = new Map<string, string>();
     const listed = new Set<string>();
@@ -681,8 +723,47 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
 
   const onDrop = useCallback(
     (subject: DragSubject, target: DropTarget) => {
+      if (subject.kind === "workspace") {
+        if (target.kind !== "workspace-before" && target.kind !== "workspace-end") return;
+        if (target.projectKey !== subject.projectKey) return;
+        const moved = moveWorkspace(
+          subject.shown,
+          subject.key,
+          target.kind === "workspace-before" ? target.workspaceKey : null,
+        );
+        if (!moved) return;
+        const known = [...workspaceProjectOf]
+          .filter(([, project]) => project === subject.projectKey)
+          .map(([key]) => key);
+        void saveOrderDocument((current) => ({
+          ...current,
+          projects: {
+            ...current.projects,
+            [subject.projectKey]: savedWorkspaceOrder(
+              current.projects[subject.projectKey],
+              subject.shown,
+              moved,
+              known,
+            ),
+          },
+        })).then((saved) => {
+          if (!saved) toast.error(t("toast.orderSaveFailed"));
+        });
+        // Dragging means the user wants this order, so another sort would hide the move.
+        void appearanceSaver.save((current) =>
+          current.workspaceSort === "manual" ? null : { ...current, workspaceSort: "manual" },
+        );
+        return;
+      }
       if (subject.kind === "project") {
-        if (target.kind === "group-before" || target.kind === "group-after") return;
+        if (
+          target.kind === "group-before" ||
+          target.kind === "group-after" ||
+          target.kind === "workspace-before" ||
+          target.kind === "workspace-end"
+        ) {
+          return;
+        }
         void savePlacement(({ groups, parents }) =>
           target.kind === "ungroup" || groups.some((group) => group.id === target.groupId)
             ? placeProject(groups, parents, subject.key, target)
@@ -693,7 +774,7 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
       if (target.kind !== "group-before" && target.kind !== "group-after") return;
       void saveGroups((current) => moveGroup(current, subject.id, target));
     },
-    [saveGroups, savePlacement],
+    [appearanceSaver, saveGroups, saveOrderDocument, savePlacement, t, toast, workspaceProjectOf],
   );
 
   const viewportRef = useRef<View>(null);
@@ -1225,8 +1306,9 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
     }),
     [activeAgentKey, archiveAgent, hoverStore, openAgent, refresh, refreshSync, register, relationships, view],
   );
+  const draggedWorkspace = drag.subject?.kind === "workspace" ? drag.subject.key : null;
   const renderWorkspace = useCallback(
-    (reference: WorkspaceRef, indent: number, rowIndex?: number, showProject = false) => (
+    (reference: WorkspaceRef, indent: number, rowIndex?: number, order?: WorkspaceDrag, showProject = false) => (
       <RelationshipWorkspace
         key={reference.key}
         reference={reference}
@@ -1238,9 +1320,11 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
         onMenu={openWorkspaceMenu}
         onArchive={archiveWorkspace}
         showProject={showProject}
+        drag={order}
+        dragging={draggedWorkspace === reference.key}
       />
     ),
-    [archiveWorkspace, collapsed, openWorkspaceMenu, sidebar, toggle],
+    [archiveWorkspace, collapsed, draggedWorkspace, openWorkspaceMenu, sidebar, toggle],
   );
 
   if (groupsState.status === "loading" || layoutState.status === "loading") {
@@ -1319,7 +1403,7 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
   };
 
   return (
-    <DecorationsContext.Provider value={decorations}>
+    <RowContexts decorations={decorations} orders={workspaceOrders}>
       <DragProvider value={drag.controller}>
         <View style={{ flex: 1 }}>
           <ToolbarRow
@@ -1370,7 +1454,7 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
                   {pinned.length ? (
                     <View>
                       <SectionHeading title={t("sidebar.pinned")} view={view} />
-                      {pinned.map((reference, index) => renderWorkspace(reference, 18, index, true))}
+                      {pinned.map((reference, index) => renderWorkspace(reference, 18, index, undefined, true))}
                     </View>
                   ) : null}
 
@@ -1591,6 +1675,6 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
           />
         ) : null}
       </DragProvider>
-    </DecorationsContext.Provider>
+    </RowContexts>
   );
 }

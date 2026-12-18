@@ -96,7 +96,7 @@ function parityFixture() {
   return { projects, workspaces, agents, groups };
 }
 
-function mountFixture(t, appearance = {}, { byRelation = false } = {}) {
+function mountFixture(t, appearance = {}, { byRelation = false, workspaceOrder } = {}) {
   const data = parityFixture();
   const harness = makeHarness({
     locale: "en",
@@ -105,6 +105,7 @@ function mountFixture(t, appearance = {}, { byRelation = false } = {}) {
     agents: data.agents,
     groups: data.groups,
     appearance,
+    workspaceOrder,
   });
   const renderer = harness.mount();
   t.after(() => harness.unmount());
@@ -154,6 +155,30 @@ test(
     assert.deepEqual(workspaceRowTitles(byLastPrompt.renderer), ["Zeta task", "Beta task", "Alpha task", "Mid task"]);
   },
 );
+
+// Alpha's saved order is Zeta, Alpha. Mid was never saved, so it shows on top.
+const manualOrder = {
+  [ref("project", "host-a", "prj-alpha").key]: [
+    ref("workspace", "host-a", "w-zeta").key,
+    ref("workspace", "host-a", "w-alpha").key,
+  ],
+};
+
+test("By project honours the Manual sort", (t) => {
+  const { renderer } = mountFixture(t, { workspaceSort: "manual" }, { workspaceOrder: manualOrder });
+  assert.deepEqual(workspaceRowTitles(renderer), ["Mid task", "Zeta task", "Alpha task", "Beta task"]);
+});
+
+test("By relation honours the Manual sort", (t) => {
+  // Created order across projects is Mid, Alpha, Beta, Zeta. Alpha's workspaces take its places in
+  // Manual order (Mid, Zeta, Alpha), so Zeta's children list Beta before Alpha.
+  const { renderer } = mountFixture(
+    t,
+    { workspaceSort: "manual" },
+    { byRelation: true, workspaceOrder: manualOrder },
+  );
+  assert.deepEqual(workspaceRowTitles(renderer), ["Mid task", "Zeta task", "Beta task", "Alpha task"]);
+});
 
 // --- Workspace title (title vs branch) ---
 

@@ -74,22 +74,118 @@ export function projectSettingsPath(project: { hostId: string; id: string }): st
   return `/settings/hosts/${encodeURIComponent(project.hostId)}/projects/${encodeURIComponent(project.id)}`;
 }
 
+/** A workspace being dragged within its project. `shown` is the project's workspace keys in screen order. */
+export interface WorkspaceDragSubject {
+  kind: "workspace";
+  key: string;
+  projectKey: string;
+  label: string;
+  shown: readonly string[];
+}
+
 /** What the user is dragging. */
 export type DragSubject =
-  { kind: "project"; key: string; label: string } | { kind: "group"; id: string; label: string };
+  | { kind: "project"; key: string; label: string }
+  | { kind: "group"; id: string; label: string }
+  | WorkspaceDragSubject;
+
+/** A workspace lands before another one of its project, or after the last one. */
+export type WorkspaceDropTarget =
+  | { kind: "workspace-before"; projectKey: string; workspaceKey: string }
+  | { kind: "workspace-end"; projectKey: string };
 
 /** Stable group drop target anchored to a neighbouring group id rather than a measured index. */
 export type GroupDropTarget =
   | { kind: "group-before"; groupId: string }
   | { kind: "group-after"; groupId: string };
 
-/** Where a drop lands. Project targets and group targets never mix. */
-export type DropTarget =
+/** Where a project drop lands. */
+export type ProjectDropTarget =
   | { kind: "project-before"; groupId: string; projectKey: string }
   | { kind: "project-after"; groupId: string; projectKey: string }
   | { kind: "into-group"; groupId: string }
-  | { kind: "ungroup" }
-  | GroupDropTarget;
+  | { kind: "ungroup" };
+
+/** Where a drop lands. Project, group and workspace targets never mix. */
+export type DropTarget = ProjectDropTarget | GroupDropTarget | WorkspaceDropTarget;
+
+/**
+ * Manual order for one project's workspaces: saved ones in saved order, below the ones not saved
+ * yet, which come newest first so a new workspace shows at the top.
+ */
+export function compareManual(
+  saved: readonly string[] | undefined,
+): (
+  a: { createdAt: string | null; lastPromptAt: string | null; ref: { key: string } },
+  b: { createdAt: string | null; lastPromptAt: string | null; ref: { key: string } },
+) => number {
+  const rank = new Map((saved ?? []).map((key, index) => [key, index]));
+  const newest = compareWorkspaceTimes("created");
+  return (a, b) => (rank.get(a.ref.key) ?? -1) - (rank.get(b.ref.key) ?? -1) || newest(a, b);
+}
+
+/** `shown` with `key` moved before `before`, or to the end for null. Null when nothing moves. */
+export function moveWorkspace(shown: readonly string[], key: string, before: string | null): string[] | null {
+  if (!shown.includes(key) || key === before || (before !== null && !shown.includes(before))) return null;
+  const rest = shown.filter((item) => item !== key);
+  const at = before === null ? rest.length : rest.indexOf(before);
+  const next = [...rest.slice(0, at), key, ...rest.slice(at)];
+  return next.every((item, index) => item === shown[index]) ? null : next;
+}
+
+/**
+ * The order to save after a move. The places of the shown workspaces take the new order. Hidden
+ * ones, such as pinned or background workspaces, keep their place for when they show again, and
+ * workspaces that are gone drop out.
+ */
+export function savedWorkspaceOrder(
+  saved: readonly string[] | undefined,
+  shown: readonly string[],
+  moved: readonly string[],
+  known: readonly string[],
+): string[] {
+  const visible = new Set(shown);
+  const kept = new Set(known);
+  const before = saved ?? [];
+  // Workspaces not saved yet show above the saved ones, so their places come first.
+  const places = [...shown.filter((key) => !before.includes(key)), ...before];
+  const next: string[] = [];
+  let index = 0;
+  for (const key of places) {
+    if (visible.has(key)) next.push(moved[index++]!);
+    else if (kept.has(key)) next.push(key);
+  }
+  return next;
+}
+
+/**
+ * Manual order across projects for By relation: each workspace keeps a place in `keys`, newest
+ * first, and the workspaces of one project fill their places in that project's manual order.
+ */
+export function placeManually(
+  keys: readonly string[],
+  projectOf: ReadonlyMap<string, string>,
+  orders: Readonly<Record<string, readonly string[]>>,
+): string[] {
+  const byProject = new Map<string, string[]>();
+  for (const key of keys) {
+    const project = projectOf.get(key);
+    if (project === undefined) continue;
+    const list = byProject.get(project) ?? [];
+    list.push(key);
+    byProject.set(project, list);
+  }
+  const queues = new Map<string, string[]>();
+  for (const [project, list] of byProject) {
+    const rank = new Map((orders[project] ?? []).map((key, index) => [key, index]));
+    // `list` is newest first, so a stable sort keeps unsaved workspaces newest first on top.
+    queues.set(project, [...list].sort((a, b) => (rank.get(a) ?? -1) - (rank.get(b) ?? -1)));
+  }
+  return keys.map((key) => {
+    const project = projectOf.get(key);
+    return project === undefined ? key : queues.get(project)!.shift()!;
+  });
+}
 
 export function groupOfProject(groups: readonly ProjectGroup[], key: string): string | null {
   for (const group of groups) if (group.projects.includes(key)) return group.id;
@@ -114,7 +210,7 @@ function sameGroups(a: readonly ProjectGroup[], b: readonly ProjectGroup[]): boo
 export function moveProject(
   groups: readonly ProjectGroup[],
   key: string,
-  target: DropTarget,
+  target: ProjectDropTarget | GroupDropTarget,
 ): ProjectGroup[] | null {
   if (target.kind === "group-before" || target.kind === "group-after") return null;
   const without = groups.map((group) =>
@@ -255,7 +351,7 @@ export function placeProject(
   groups: readonly ProjectGroup[],
   parents: Parents,
   key: string,
-  target: DropTarget,
+  target: ProjectDropTarget | GroupDropTarget,
 ): Placement | null {
   const nextGroups = moveProject(groups, key, target);
   const nested = key in parents;

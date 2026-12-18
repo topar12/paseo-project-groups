@@ -35,7 +35,7 @@ The screenshots use sample projects and conversations. In **Launch checkout v2**
 
 | In the sidebar | What you can do |
 | --- | --- |
-| **By project** | Drag projects into groups, nest a project one level deep, and fold groups you’re not using. Folded rows still show the most urgent status. **+** on a group starts a workspace in one of its projects or adds a folder as a new project. |
+| **By project** | Drag projects into groups, nest a project one level deep, and fold groups you’re not using. Folded rows still show the most urgent status. Drag a workspace to reorder it within its project. **+** on a group starts a workspace in one of its projects or adds a folder as a new project. |
 | **Count and arrow** | Expand the running subagents in that workspace. Click a name to open its work. When the last one finishes, the list disappears automatically. |
 | **Colored line and fork count** | Trace work in other workspaces. Hover over a connected row to highlight the family. |
 | **By relation** | Follow the parent and child agents in a tree, even when their projects belong to different groups. |
@@ -56,7 +56,7 @@ Open **Display → Settings…** at the top of the sidebar. The preview responds
 
 ## Data and updates
 
-The host running the plugin saves group membership, order, nesting, colors and icons. Each device saves its own appearance and fold state. The plugin uses Paseo’s local daemon for project images, labels, read state, project actions, folder search and provider subagent status. When you type a path in **Add folder…**, it reads the folder names there. When Paseo omits a Codex worker’s model or effort, the plugin checks those two fields in the local Codex state database for that running worker. It contacts no external service. [Data access and limits](OVERVIEW.md#data-and-limits)
+The host running the plugin saves group membership, order, nesting, colors, icons and the workspace order you set by dragging. Each device saves its own appearance and fold state. The plugin uses Paseo’s local daemon for project images, labels, read state, project actions, folder search and provider subagent status. When you type a path in **Add folder…**, it reads the folder names there. When Paseo omits a Codex worker’s model or effort, the plugin checks those two fields in the local Codex state database for that running worker. It contacts no external service. [Data access and limits](OVERVIEW.md#data-and-limits)
 
 **Update in place.** Removing the plugin deletes its saved groups and decorations.
 

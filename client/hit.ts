@@ -6,7 +6,9 @@ export type Slot =
   | { kind: "project"; projectKey: string; groupId: string | null }
   | { kind: "empty"; groupId: string }
   /** `hostId` is set when Ungrouped is split by host. */
-  | { kind: "ungrouped"; hostId?: string | null };
+  | { kind: "ungrouped"; hostId?: string | null }
+  /** A workspace row with its open tab rows, inside its project's slot. */
+  | { kind: "workspace"; workspaceKey: string; projectKey: string };
 
 /** A slot's vertical extent in window coordinates, measured when the drag starts. */
 export interface MeasuredSlot {
@@ -88,6 +90,8 @@ function hitProject(key: string, sorted: readonly MeasuredSlot[], y: number): Hi
             indicator: { kind: "line", y: item.y + item.height },
           };
     }
+    case "workspace":
+      return null;
   }
 }
 
@@ -124,11 +128,41 @@ function hitGroup(id: string, sorted: readonly MeasuredSlot[], y: number): Hit |
   };
 }
 
+/**
+ * A workspace moves only among its own project's rows. The line goes above the row whose upper
+ * half holds the pointer, or below the last row.
+ */
+function hitWorkspace(key: string, projectKey: string, sorted: readonly MeasuredSlot[], y: number): Hit | null {
+  const rows: { workspaceKey: string; y: number; height: number }[] = [];
+  for (const item of sorted) {
+    if (item.slot.kind === "workspace" && item.slot.projectKey === projectKey) {
+      rows.push({ workspaceKey: item.slot.workspaceKey, y: item.y, height: item.height });
+    }
+  }
+  const from = rows.findIndex((row) => row.workspaceKey === key);
+  if (from < 0) return null;
+  let index = rows.findIndex((row) => y < row.y + row.height / 2);
+  if (index < 0) index = rows.length;
+  if (index === from || index === from + 1) return null;
+  const anchor = rows[index];
+  if (anchor) {
+    return {
+      target: { kind: "workspace-before", projectKey, workspaceKey: anchor.workspaceKey },
+      indicator: { kind: "line", y: anchor.y },
+    };
+  }
+  const last = rows[rows.length - 1]!;
+  return { target: { kind: "workspace-end", projectKey }, indicator: { kind: "line", y: last.y + last.height } };
+}
+
 /** Finds the drop target under window coordinate `y`. Null means "drop does nothing here". */
 export function hitTest(subject: DragSubject, slots: readonly MeasuredSlot[], y: number): Hit | null {
   if (slots.length === 0) return null;
   const sorted = [...slots].sort((a, b) => a.y - b.y);
-  return subject.kind === "project" ? hitProject(subject.key, sorted, y) : hitGroup(subject.id, sorted, y);
+  if (subject.kind === "workspace") return hitWorkspace(subject.key, subject.projectKey, sorted, y);
+  // Workspace rows sit inside their project's slot, which already covers them for these drags.
+  const blocks = sorted.filter((item) => item.slot.kind !== "workspace");
+  return subject.kind === "project" ? hitProject(subject.key, blocks, y) : hitGroup(subject.id, blocks, y);
 }
 
 export function sameHit(a: Hit | null, b: Hit | null): boolean {

@@ -268,6 +268,7 @@ function makeHarness({
   parents = {},
   collapsed = [],
   appearance = {},
+  workspaceOrder = {},
   activeAgent = null,
   activeWorkspace = null,
   rpc = {},
@@ -275,6 +276,7 @@ function makeHarness({
   queryCache,
   openExternalUrl,
   workspaceLayout,
+  rowTop,
 } = {}) {
   const workspaceRefCalls = [];
   const openedAgents = [];
@@ -284,6 +286,9 @@ function makeHarness({
   const toastErrors = [];
   const savedLayouts = [];
   const savedGroups = [];
+  const savedWorkspaceOrders = [];
+  const savedAppearances = [];
+  const panResponders = [];
   const scrollCalls = [];
   const keyListeners = [];
 
@@ -292,6 +297,8 @@ function makeHarness({
   let groupsRevision = 1;
   let currentCollapsed = [...collapsed];
   let layoutRevision = 1;
+  let currentWorkspaceOrder = { ...workspaceOrder };
+  let workspaceOrderRevision = 1;
   let listener = null;
 
   const projectMap = new Map(projects.map((p) => [p.ref.key, p]));
@@ -355,7 +362,21 @@ function makeHarness({
       if (doc.id === "decorations") {
         return readySettings("d1", { groups: {}, projects: {}, workspaces: {} });
       }
-      return readySettings("a1", doc.schema.parse(appearance));
+      if (doc.id === "workspace-order") {
+        return readySettings(`o${workspaceOrderRevision}`, { projects: currentWorkspaceOrder }, async (next) => {
+          savedWorkspaceOrders.push(plain(next));
+          currentWorkspaceOrder = { ...next.projects };
+          workspaceOrderRevision += 1;
+          listener?.();
+          return true;
+        });
+      }
+      // Appearance saves are recorded but do not change what renders, so tests that never look
+      // at them keep a fixed appearance.
+      return readySettings("a1", doc.schema.parse(appearance), async (next) => {
+        savedAppearances.push(plain(next));
+        return true;
+      });
     },
     useHosts: () => [
       { serverId: "host-a", label: "MacBook", status: "online" },
@@ -388,7 +409,17 @@ function makeHarness({
   };
 
   const load = createLoader({
-    "react-native": { Platform: { OS: platform } },
+    "react-native": {
+      Platform: { OS: platform },
+      // The test renderer has no gesture system. Keep the drag surface's handlers so a test can
+      // play a drag through them: see `dragSurface()`.
+      PanResponder: {
+        create: (config) => {
+          panResponders.push(config);
+          return { panHandlers: {} };
+        },
+      },
+    },
     "@getpaseo/plugin/client": sdkClient,
     "@getpaseo/plugin/client/ui": {
       useToast: () => ({ show: (message) => toasts.push(message), error: (message) => toastErrors.push(message) }),
@@ -434,7 +465,9 @@ function makeHarness({
       const y = viewCounter++ * 32;
       const mock = {
         measureLayout: (_relative, onSuccess) => onSuccess(0, y, 280, 28),
-        measureInWindow: (cb) => cb(0, y, 280, 28),
+        // `rowTop(element)` lets a test that plays a drag place the rows it drops on. The renderer
+        // makes a new mock each time it reads a View, so the y above is not stable across reads.
+        measureInWindow: (cb) => cb(0, rowTop?.(element) ?? y, 280, 28),
         addEventListener: (_type, fn) => keyListeners.push(fn),
         removeEventListener: (_type, fn) => {
           const idx = keyListeners.indexOf(fn);
@@ -497,6 +530,10 @@ function makeHarness({
     toastErrors,
     savedLayouts,
     savedGroups,
+    savedWorkspaceOrders,
+    savedAppearances,
+    /** The drag surface's PanResponder handlers from the latest render. */
+    dragSurface: () => panResponders[panResponders.length - 1],
     scrollCalls,
   };
 }

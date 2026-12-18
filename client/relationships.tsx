@@ -11,6 +11,7 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import type { PluginAgentSnapshot } from "@getpaseo/plugin";
 import {
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -21,9 +22,10 @@ import {
 } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useDecorations } from "./decor";
+import { useOptionalDragSlot } from "./drag";
 import { useT } from "./i18n";
 import { useLook, useViewActions, type Look } from "./look";
-import { compareWorkspaceTimes } from "./model";
+import { compareWorkspaceTimes, placeManually } from "./model";
 import { activeFamily, relationshipRows, type AgentRelationships, type RelationshipRow, type RelationshipFamily } from "./relationship-model";
 import { RelationshipRail, familyColor, withAlpha, type RailSegment } from "./relationship-rail";
 import { agentIndicator } from "./model";
@@ -33,6 +35,7 @@ import {
   RowActions,
   StatusDot,
   TimeAgo,
+  WorkspaceOrders,
   WorkspaceRow,
   canHover,
   indicatorColor,
@@ -42,6 +45,7 @@ import {
   useRowWorkspace,
   useWorkspaceMeta,
   workspaceRowHeight,
+  type WorkspaceDrag,
   type WorkspaceTabs,
 } from "./rows";
 import { sidebarNavProps } from "./web";
@@ -863,11 +867,13 @@ function RelatedWorkspaceRow({
   onArchive,
   onOpen,
   showProject = false,
+  drag,
 }: {
   reference: WorkspaceRef;
   indent: number;
   rowIndex?: number;
   tabs?: WorkspaceTabs;
+  drag?: WorkspaceDrag;
   related: readonly AgentRef[];
   singleRoot: boolean;
   activeRootKey: string | undefined;
@@ -926,6 +932,7 @@ function RelatedWorkspaceRow({
         onOpen={onOpen}
         showProject={showProject}
         tabs={tabs}
+        drag={drag}
         relation={{
           key: primary.key,
           highlighted,
@@ -956,6 +963,8 @@ export function RelationshipWorkspace({
   onMenu,
   onArchive,
   showProject = false,
+  drag,
+  dragging = false,
 }: {
   folded: boolean;
   onToggle: () => void;
@@ -966,6 +975,10 @@ export function RelationshipWorkspace({
   onMenu: (ref: WorkspaceRef) => void;
   onArchive?: (ref: WorkspaceRef, confirm: boolean) => void;
   showProject?: boolean;
+  /** Set in a project's list, where the row moves within the project. */
+  drag?: WorkspaceDrag;
+  /** This workspace is the one being dragged. */
+  dragging?: boolean;
 }) {
   const { model, view } = sidebar;
   const look = useLook();
@@ -1001,9 +1014,14 @@ export function RelationshipWorkspace({
     model.tabChildren.has(agent.key) ||
     (look.showRelations && (model.parents.has(agent.key) || model.children.has(agent.key))),
   );
-  const shared = { reference, indent, tabs, onMenu, onArchive, onOpen, showProject };
+  const shared = { reference, indent, tabs, onMenu, onArchive, onOpen, showProject, drag };
+  // The drop slot spans the row and its open tabs, which move with it.
+  const slotRef = useOptionalDragSlot(
+    `w:${reference.key}`,
+    drag ? { kind: "workspace", workspaceKey: reference.key, projectKey: drag.projectKey } : null,
+  );
   return (
-    <>
+    <View ref={slotRef} style={dragging ? { opacity: 0.4 } : undefined}>
       {related.length ? (
         <RelatedWorkspaceRow
           {...shared}
@@ -1020,30 +1038,36 @@ export function RelationshipWorkspace({
         ? <ProviderRow key={row.agent.key} row={row} indent={indent} sidebar={sidebar} />
         : <WorkspaceTabRow key={row.agent.key} row={row} indent={indent} sidebar={sidebar} />
       )}
-    </>
+    </View>
   );
 }
 
 /**
  * Row order for By relation, from the Sort setting. Name: by the agent's title, untitled agents
- * last. Created and Last prompt: by the agent's workspace in By project order, newest agent first.
+ * last. Created, Last prompt and Manual: by the agent's workspace in By project order, newest agent
+ * first.
  */
 function useRelationOrder(model: AgentRelationships): (left: AgentRef, right: AgentRef) => number {
   const look = useLook();
   const sort = look.workspaceSort;
-  const workspaces = useWorkspaces({ orderBy: compareWorkspaceTimes(sort === "name" ? "created" : sort) });
+  const manual = sort === "manual";
+  const workspaces = useWorkspaces({ orderBy: compareWorkspaceTimes(sort === "lastPrompt" ? "lastPrompt" : "created") });
+  // Manual: each project's workspaces take their saved order.
+  const { projects: orders, projectOf } = useContext(WorkspaceOrders);
   const agents = useAgents({
     orderBy: sort === "name" ? compareAgentTitles : ["createdAt", "desc"],
   });
   return useMemo(() => {
-    const workspaceRank = new Map(workspaces.map((ref, index) => [ref.key, index]));
+    const keys = workspaces.map((ref) => ref.key);
+    const ordered = manual ? placeManually(keys, projectOf, orders) : keys;
+    const workspaceRank = new Map(ordered.map((key, index) => [key, index]));
     const agentRank = new Map(agents.map((ref, index) => [ref.key, index]));
     const rank = (ranks: ReadonlyMap<string, number>, key: string | undefined) =>
       (key === undefined ? undefined : ranks.get(key)) ?? Number.MAX_SAFE_INTEGER;
     const byWorkspace = (left: AgentRef, right: AgentRef) =>
       sort === "name" ? 0 : rank(workspaceRank, model.workspaces.get(left.key)) - rank(workspaceRank, model.workspaces.get(right.key));
     return (left, right) => byWorkspace(left, right) || rank(agentRank, left.key) - rank(agentRank, right.key);
-  }, [agents, model, sort, workspaces]);
+  }, [agents, manual, model, orders, projectOf, sort, workspaces]);
 }
 
 function compareAgentTitles(left: PluginAgentSnapshot, right: PluginAgentSnapshot): number {

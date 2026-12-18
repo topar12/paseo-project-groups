@@ -27,6 +27,22 @@ export const groupsDocument = defineSettings({
 
 export type GroupsValues = z.infer<typeof groupsDocument.schema>;
 
+/**
+ * Manual workspace order: project ref key -> workspace ref keys, top first. Host scope like the
+ * groups, so every device shows the same order. A document of its own, so saving groups never
+ * touches it.
+ */
+export const workspaceOrderDocument = defineSettings({
+  id: "workspace-order",
+  scope: "host",
+  version: 1,
+  schema: z.object({
+    projects: z.record(z.string(), z.array(z.string())).default({}),
+  }),
+});
+
+export type WorkspaceOrderValues = z.infer<typeof workspaceOrderDocument.schema>;
+
 /** Folded groups and projects. Device scope because folding is a per-screen preference. */
 export const layoutDocument = defineSettings({
   id: "layout",
@@ -42,7 +58,7 @@ export const DENSITIES = ["compact", "comfortable", "spacious"] as const;
 export const INDENTS = ["narrow", "normal", "wide"] as const;
 export const GROUP_SPACINGS = ["none", "small", "medium", "large", "xlarge"] as const;
 export const LANGUAGES = ["auto", "en", "es", "ko", "zh-CN"] as const;
-export const WORKSPACE_SORTS = ["name", "created", "lastPrompt"] as const;
+export const WORKSPACE_SORTS = ["name", "created", "lastPrompt", "manual"] as const;
 export const WORKSPACE_TITLES = ["title", "branch"] as const;
 export const ROW_TRAILINGS = ["diff", "timestamp", "none"] as const;
 export const RELATION_WIDTHS = [1, 2, 3] as const;

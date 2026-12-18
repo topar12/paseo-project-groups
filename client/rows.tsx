@@ -9,14 +9,14 @@ import {
   type WorkspaceRef,
 } from "@getpaseo/plugin/client";
 import { Icon, TextInput } from "@getpaseo/plugin/client/ui";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
-import { useDrag, useDragHandle, useDragSlot } from "./drag";
+import { useDrag, useDragHandle, useDragSlot, useOptionalDragHandle } from "./drag";
 import { DecorIcon, useDecorations } from "./decor";
 import { useT } from "./i18n";
 import { useLook, type Look } from "./look";
 import { isDark, LabelChip, labelKey, useLabelCatalog } from "./labels";
-import { compactTimeAgo, compareWorkspaceTimes, mostUrgent } from "./model";
+import { compactTimeAgo, compareManual, compareWorkspaceTimes, mostUrgent } from "./model";
 import { usePullRequest, type CheckSummary, type PullRequest } from "./pull-requests";
 import { ProjectIcon } from "./project-icon";
 import { isPet, RunningSpinner } from "./running-spinner";
@@ -24,6 +24,33 @@ import { sidebarNavProps } from "./web";
 import type { ProjectGroup } from "../shared/settings";
 
 type Theme = PluginSidebarViewProps["theme"];
+
+/** What the Manual workspace sort reads. */
+export interface WorkspaceOrderState {
+  /** Saved order: project ref key -> workspace ref keys, top first. */
+  projects: Readonly<Record<string, readonly string[]>>;
+  /** Workspace ref key -> project ref key for every workspace not being archived, hidden ones included. */
+  projectOf: ReadonlyMap<string, string>;
+}
+
+export const WorkspaceOrders = createContext<WorkspaceOrderState>({ projects: {}, projectOf: new Map() });
+
+/** What a workspace row needs to be dragged within its project. See `WorkspaceDragSubject`. */
+export interface WorkspaceDrag {
+  projectKey: string;
+  shown: readonly string[];
+}
+
+/** The order a project lists its workspaces in, from the Sort setting. */
+export function useWorkspaceOrderBy(projectKey: string) {
+  const look = useLook();
+  const saved = useContext(WorkspaceOrders).projects[projectKey];
+  return look.workspaceSort === "name"
+    ? ("name" as const)
+    : look.workspaceSort === "manual"
+      ? compareManual(saved)
+      : compareWorkspaceTimes(look.workspaceSort);
+}
 
 export function rowStyles(theme: Theme, look: Look) {
   return {
@@ -781,6 +808,7 @@ export function WorkspaceRow({
   relation,
   tabs,
   showProject = false,
+  drag,
 }: {
   reference: WorkspaceRef;
   indent: number;
@@ -798,6 +826,8 @@ export function WorkspaceRow({
     trailing: ReactNode;
   };
   showProject?: boolean;
+  /** Set where the row can be dragged within its project. Pinned rows have none. */
+  drag?: WorkspaceDrag;
 }) {
   const look = useLook();
   const styles = useRowStyles(view.theme);
@@ -808,6 +838,13 @@ export function WorkspaceRow({
   const open = useCallback(() => view.navigation.openWorkspace(reference), [view.navigation, reference]);
   const meta = useWorkspaceMeta(reference, workspace);
   const openDefault = relation?.open ?? open;
+  const press = onOpen ? () => onOpen(openDefault) : openDefault;
+  const handle = useOptionalDragHandle(
+    drag
+      ? { kind: "workspace", key: reference.key, label: workspace?.title ?? reference.id, ...drag }
+      : null,
+    press,
+  );
   if (!workspace) return null;
   const active = view.active.workspace?.key === reference.key && !(tabs?.expanded && tabs.selected);
   const color = indicatorColor(workspace.indicator, view.theme);
@@ -822,7 +859,7 @@ export function WorkspaceRow({
     ) : null;
   const { flex: _fill, ...titleStyle } = styles.workspaceName;
   const archive = hover.canHover ? onArchive : undefined;
-  return (
+  const row = (
     <Pressable
       {...sidebarNavProps({ pgNav: "", ...(relation ? { pgAgent: relation.key } : {}) })}
       accessibilityRole="button"
@@ -832,7 +869,11 @@ export function WorkspaceRow({
           ? t("workspace.openWithStatus", { name: workspace.title, status: workspace.indicatorLabel })
           : t("workspace.open", { name: workspace.title })
       }
-      onPress={onOpen ? () => onOpen(openDefault) : openDefault}
+      accessibilityHint={handle ? t("workspace.dragHint") : undefined}
+      // The click that ends a drag must not open the workspace.
+      onPress={() => (handle?.recentlyDropped() ? undefined : press())}
+      onLongPress={handle?.onLongPress}
+      onPressOut={handle?.onPressOut}
       onHoverIn={() => { hover.onHoverIn(); relation?.onHover(true); }}
       onHoverOut={() => { hover.onHoverOut(); relation?.onHover(false); }}
       style={[
@@ -889,6 +930,7 @@ export function WorkspaceRow({
       </RowActions>
     </Pressable>
   );
+  return handle ? <View {...handle.pressCapture}>{row}</View> : row;
 }
 
 function MetaLabelChips({
@@ -1162,7 +1204,7 @@ export function ProjectBlock({
   /** Called with the typed name. Submit and blur both call it. */
   onRename?: (reference: ProjectRef, typed: string) => void;
   onCancelRename?: () => void;
-  renderWorkspace: (workspace: WorkspaceRef, indent: number, rowIndex?: number) => ReactNode;
+  renderWorkspace: (workspace: WorkspaceRef, indent: number, rowIndex?: number, drag?: WorkspaceDrag) => ReactNode;
   /** Host name shown after the project name when several hosts are connected; null hides it. */
   hostLabel?: string | null;
   /** Sub-project blocks, hidden while folded. */
@@ -1174,10 +1216,8 @@ export function ProjectBlock({
   const project = useProject(reference, (item) => ({ name: item.displayName }));
   const listed = (item: PluginWorkspaceSnapshot) =>
     item.project.key === reference.key && isListed(item, look);
-  const workspaces = useWorkspaces({
-    where: listed,
-    orderBy: look.workspaceSort === "name" ? "name" : compareWorkspaceTimes(look.workspaceSort),
-  });
+  const workspaces = useWorkspaces({ where: listed, orderBy: useWorkspaceOrderBy(reference.key) });
+  const drag: WorkspaceDrag = { projectKey: reference.key, shown: workspaces.map((item) => item.key) };
   const expandable = hasListedRows(workspaces.length, subProjects.length);
   const rolledUp = (item: PluginWorkspaceSnapshot) =>
     (item.project.key === reference.key || subProjects.includes(item.project.key)) && isListed(item, look);
@@ -1318,7 +1358,7 @@ export function ProjectBlock({
       )}
       {collapsed
         ? null
-        : workspaces.map((workspace, index) => renderWorkspace(workspace, look.workspaceIndent + shift, index))}
+        : workspaces.map((workspace, index) => renderWorkspace(workspace, look.workspaceIndent + shift, index, drag))}
       {collapsed ? null : children}
     </View>
   );
