@@ -3075,3 +3075,81 @@ test("when showRelations is off, pinned and narrow rows keep full -11px pet over
     assert.equal(slotMarginLeft(renderer, StatusDot, "打开MOM 权限工作台，运行中"), -11, "narrow running row keeps -11px pull");
   }
 });
+
+// --- Several subagents that another workspace started in one workspace (#91) ---
+
+test("project view lists running subagents that another workspace started when several share a workspace", () => {
+  const load = createLoader();
+  const model = load("client/relationship-model.ts");
+  const agent = (id) => ref("agent", "h1", id);
+  const [parent, k1, k2, k3, own, tab, solo] = ["parent", "k1", "k2", "k3", "own", "tab", "solo"].map(agent);
+  const groups = [
+    { key: "w:h1:w-main", items: [parent] },
+    // k1 to k3 were started by the parent. `own` was opened in the copy by hand. `tab` is k1's own subagent.
+    { key: "w:h1:w-copy", items: [k1, k2, k3, own, tab] },
+    { key: "w:h1:w-solo", items: [solo] },
+    { key: `a:${parent.key}`, items: [k1, k2, k3, solo] },
+    { key: `a:${k1.key}`, items: [tab] },
+    { key: "live", items: [parent, k1, k2, tab, solo] },
+    { key: "idle", items: [k3, own] },
+  ];
+
+  const rel = model.agentRelationships(groups, "project");
+  const rows = plain(rel.tabRows.get("h1:w-copy") ?? []);
+  assert.deepEqual(rows.map((row) => [row.agent.id, row.depth]), [["k1", 1], ["tab", 2], ["k2", 1]]);
+  assert.equal(rel.tabRows.get("h1:w-solo"), undefined, "a workspace with one agent keeps its single row");
+  assert.deepEqual([...rel.listedRoots].sort(), [k1.key, k2.key].sort());
+  // The rail still links the parent to every subagent through its workspace row.
+  assert.deepEqual(plain(rel.children.get(parent.key)).map((item) => item.id), ["k1", "k2", "k3", "solo"]);
+
+  const relation = model.agentRelationships(groups, "relation");
+  assert.equal(relation.tabRows.size, 0, "By relation already nests them under the parent");
+  assert.equal(relation.listedRoots.size, 0);
+});
+
+test("By project shows the running subagents of a shared workspace under its row and opens each one", async (t) => {
+  const pMain = ref("project", "host-a", "main");
+  const pCopy = ref("project", "host-a", "copy");
+  const wMain = ref("workspace", "host-a", "w-main");
+  const wCopy = ref("workspace", "host-a", "w-copy");
+  const wSolo = ref("workspace", "host-a", "w-solo");
+  const parent = ref("agent", "host-a", "parent");
+  const workspace = (reference, project, title) => ({
+    ref: reference, project, hostId: "host-a", title, name: title, projectDisplayName: "", labels: [],
+    indicator: "running", pinnedAt: null, background: false, archivingAt: null,
+    createdAt: "2026-12-19T00:00:00Z", lastPromptAt: null,
+  });
+  const agentSnap = (reference, inWorkspace, parentAgent, title, status, createdAt) => ({
+    ref: reference, workspace: inWorkspace, parentAgent, id: reference.id, hostId: "host-a", title, status,
+    background: false, provider: "claude", createdAt, requiresAttention: false,
+  });
+  const kids = [1, 2, 3, 4, 5, 6].map((n) =>
+    agentSnap(ref("agent", "host-a", `kid${n}`), wCopy, parent, `Review ${n}`, n <= 3 ? "running" : "idle",
+      `2026-12-19T0${n}:00:00Z`));
+  const harness = makeHarness({
+    locale: "en",
+    projects: [
+      { ref: pMain, hostId: "host-a", displayName: "Main", rootPath: "/main", iconRevision: null },
+      { ref: pCopy, hostId: "host-a", displayName: "Copy", rootPath: "/copy", iconRevision: null },
+    ],
+    workspaces: [workspace(wMain, pMain, "Product"), workspace(wCopy, pCopy, "Review copy"), workspace(wSolo, pCopy, "Solo copy")],
+    agents: [
+      agentSnap(parent, wMain, null, "Main task", "running", "2026-12-18T00:00:00Z"),
+      ...kids,
+      agentSnap(ref("agent", "host-a", "solo"), wSolo, parent, "Solo task", "running", "2026-12-19T07:00:00Z"),
+    ],
+  });
+  const renderer = harness.mount();
+  t.after(() => harness.unmount());
+  const labels = () => renderer.root.findAll((node) => node.type === "Pressable" && node.props.accessibilityLabel)
+    .map((node) => node.props.accessibilityLabel);
+
+  for (const n of [1, 2, 3]) assert.ok(labels().includes(`Open Review ${n}`), `running Review ${n} is listed`);
+  for (const n of [4, 5, 6]) assert.ok(!labels().includes(`Open Review ${n}`), `finished Review ${n} is not listed`);
+  assert.ok(labels().includes("Hide subagents in Review copy (3)"));
+  assert.ok(labels().includes("Open Solo copy"));
+  assert.ok(!labels().includes("Open Solo task"), "the only agent of a workspace is its row, not a second line");
+
+  act(() => renderer.root.findByProps({ accessibilityLabel: "Open Review 2", accessibilityRole: "button" }).props.onPress());
+  assert.deepEqual(harness.openedAgents.map((item) => item.id), ["kid2"]);
+});

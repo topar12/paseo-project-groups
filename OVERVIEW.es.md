@@ -2,7 +2,7 @@ Grupos de proyectos añade una vista a la barra lateral de Paseo para organizar 
 
 ## Seguir una tarea
 
-En **Por proyecto**, el número junto a la flecha de un espacio de trabajo indica cuántos subagentes siguen activos en él. Despliega la lista y selecciona un nombre para abrir su tarea. Al terminar el último subagente, desaparecen la flecha y el número. Las conversaciones se conservan.
+En **Por proyecto**, el número junto a la flecha de un espacio de trabajo indica cuántos subagentes siguen activos en él. Si un agente de otro espacio de trabajo inicia varios subagentes en uno, los que siguen activos también aparecen ahí. Despliega la lista y selecciona un nombre para abrir su tarea. Al terminar el último subagente, desaparecen la flecha y el número. Las conversaciones se conservan.
 
 Una **línea de color** une a los agentes que trabajan en espacios distintos. El número junto al icono de bifurcación cuenta los hijos en otros espacios. Selecciona una fila o pasa el puntero sobre ella para resaltar las filas relacionadas.
 

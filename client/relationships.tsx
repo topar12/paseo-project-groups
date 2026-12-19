@@ -747,11 +747,16 @@ function ProviderRow({ row, indent, sidebar, tree = false, stem = false }: {
   );
 }
 
-/** Local agent tabs have their own status. Project metadata belongs to the workspace above. */
-function WorkspaceTabRow({ row, indent, sidebar }: {
+/**
+ * Local agent tabs have their own status. Project metadata belongs to the workspace above.
+ * A listed root keeps its rail anchor on the workspace row, so its line is not lost when the
+ * list folds: see `listedRoots`.
+ */
+function WorkspaceTabRow({ row, indent, sidebar, anchored = true }: {
   row: RelationshipRow;
   indent: number;
   sidebar: RelationshipActions;
+  anchored?: boolean;
 }) {
   const { agent } = row;
   const { theme, active, layout } = sidebar.view;
@@ -762,21 +767,20 @@ function WorkspaceTabRow({ row, indent, sidebar }: {
     indicator: agentIndicator(snapshot),
   }));
   if (!item) return null;
-  return (
-    <RelationAnchor agentKeys={[agent.key]} sidebar={sidebar}>
-      <SubagentLine
-        row={row}
-        indent={indent}
-        compact={layout.compact}
-        theme={theme}
-        title={item.title?.trim() || t("relation.subagent")}
-        indicator={item.indicator}
-        detail={item.detail}
-        selected={active.agent?.key === agent.key}
-        action={{ key: agent.key, open: () => sidebar.open(agent) }}
-      />
-    </RelationAnchor>
+  const line = (
+    <SubagentLine
+      row={row}
+      indent={indent}
+      compact={layout.compact}
+      theme={theme}
+      title={item.title?.trim() || t("relation.subagent")}
+      indicator={item.indicator}
+      detail={item.detail}
+      selected={active.agent?.key === agent.key}
+      action={{ key: agent.key, open: () => sidebar.open(agent) }}
+    />
   );
+  return anchored ? <RelationAnchor agentKeys={[agent.key]} sidebar={sidebar}>{line}</RelationAnchor> : line;
 }
 
 /** The settings preview uses the same layout without registering real agent actions. */
@@ -1005,7 +1009,8 @@ export function RelationshipWorkspace({
   const tabs = rows ? {
     count: rows.length,
     expanded: !folded,
-    selected: !!activeKey && model.tabParents.has(activeKey) && model.workspaces.get(activeKey) === reference.key,
+    selected: !!activeKey && (model.tabParents.has(activeKey) || model.listedRoots.has(activeKey)) &&
+      model.workspaces.get(activeKey) === reference.key,
     toggle: onToggle,
   } : undefined;
   // Register only the workspace row as the endpoint for cross-workspace rails.
@@ -1036,7 +1041,7 @@ export function RelationshipWorkspace({
       )}
       {!folded && rows?.map((row) => model.providers.has(row.agent.key)
         ? <ProviderRow key={row.agent.key} row={row} indent={indent} sidebar={sidebar} />
-        : <WorkspaceTabRow key={row.agent.key} row={row} indent={indent} sidebar={sidebar} />
+        : <WorkspaceTabRow key={row.agent.key} row={row} indent={indent} sidebar={sidebar} anchored={!model.listedRoots.has(row.agent.key)} />
       )}
     </View>
   );

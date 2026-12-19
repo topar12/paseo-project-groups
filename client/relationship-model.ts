@@ -89,7 +89,8 @@ export function agentRelationships(
   // Keep independent workspace roots and cross-workspace rails. Skip inactive
   // local tabs before building either view, moving any live descendants up.
   const hidden = new Set<string>();
-  for (const agent of groups.find((group) => group.key === "idle")?.items ?? []) {
+  const idle = groups.find((group) => group.key === "idle")?.items ?? [];
+  for (const agent of idle) {
     const parent = rawParents.get(agent.key);
     if (parent && sameWorkspaceRef(workspaces.get(agent.key), workspaces.get(parent.key))) {
       hidden.add(agent.key);
@@ -187,14 +188,30 @@ export function agentRelationships(
     else children.set(parent.key, [child]);
   }
 
+  // Several agents that other workspaces started in one workspace would all hide behind its row
+  // in the project view. List the running ones under it, like local tabs. A workspace with one
+  // agent keeps its single row, which already stands for that agent.
+  const listedRoots = new Set<string>();
+  if (mode === "project") {
+    const finished = new Set(idle.map((agent) => agent.key));
+    for (const roots of byWorkspace.values()) {
+      if (roots.length < 2) continue;
+      for (const root of roots) {
+        if (parents.has(root.key) && !finished.has(root.key)) listedRoots.add(root.key);
+      }
+    }
+  }
+
   const tabRows = new Map<string, RelationshipRow[]>();
-  if (tabs.size) {
+  if (tabs.size || listedRoots.size) {
     for (const [key, roots] of byWorkspace) {
-      const first = roots.flatMap((root) => tabChildren.get(root.key) ?? []);
+      const first = roots.flatMap((root) => (listedRoots.has(root.key) ? [root] : tabChildren.get(root.key) ?? []));
       if (first.length) tabRows.set(key, flattenRows(first, tabChildren, 1));
     }
   }
-  return { agents, workspaces, byWorkspace, parents, children, rootOf, tabRows, tabParents, tabChildren, providers };
+  return {
+    agents, workspaces, byWorkspace, parents, children, rootOf, tabRows, tabParents, tabChildren, listedRoots, providers,
+  };
 }
 
 export type AgentRelationships = ReturnType<typeof agentRelationships>;
