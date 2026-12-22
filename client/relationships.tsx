@@ -6,7 +6,6 @@ import {
   type PluginSidebarViewProps,
   type WorkspaceRef,
 } from "@getpaseo/plugin/client";
-import type { WorkspaceIndicator } from "@getpaseo/plugin";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import type { PluginAgentSnapshot } from "@getpaseo/plugin";
 import {
@@ -28,7 +27,7 @@ import { useLook, useViewActions, type Look } from "./look";
 import { compareWorkspaceTimes, placeManually } from "./model";
 import { activeFamily, relationshipRows, type AgentRelationships, type RelationshipRow, type RelationshipFamily } from "./relationship-model";
 import { RelationshipRail, familyColor, withAlpha, type RailSegment } from "./relationship-rail";
-import { agentIndicator } from "./model";
+import { agentIndicator, type Indicator } from "./model";
 import {
   ActionButton,
   MetaLine,
@@ -336,7 +335,7 @@ function treeAnchor(look: Look, { indent, padTop, gap, indicator }: {
   indent: number;
   padTop: number;
   gap: number;
-  indicator: WorkspaceIndicator;
+  indicator: Indicator;
 }): TreeAnchor {
   const slot = look.showStatusDots ? statusSlotWidth(look.runningIndicator) : 0;
   const dotCenter = look.showStatusDots ? slot / 2 : 3;
@@ -504,7 +503,7 @@ function AgentRowContent({
   workspaceRef: WorkspaceRef;
   title: string | null;
   detail?: string;
-  indicator: WorkspaceIndicator;
+  indicator: Indicator;
   indent: number;
   sidebar: RelationshipActions;
   last: boolean;
@@ -793,7 +792,7 @@ export function SubagentLine({
   theme: PluginSidebarViewProps["theme"];
   title: string;
   detail?: string;
-  indicator: WorkspaceIndicator;
+  indicator: Indicator;
   selected?: boolean;
   /** By relation: lines run through the dots, as on agent rows. */
   tree?: boolean;

@@ -13,6 +13,8 @@ test("mostUrgent follows Paseo's order and ignores unknown values", () => {
   assert.equal(model.mostUrgent(["attention", "running"]), "running");
   assert.equal(model.mostUrgent(["running", "failed", "attention"]), "failed");
   assert.equal(model.mostUrgent(["done", "needs_input", "failed"]), "needs_input");
+  assert.equal(model.mostUrgent(["attention", "waiting"]), "waiting");
+  assert.equal(model.mostUrgent(["waiting", "running"]), "running");
   assert.equal(model.mostUrgent(["something-new", "attention"]), "attention");
 });
 

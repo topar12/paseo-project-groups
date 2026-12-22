@@ -14,6 +14,7 @@ import { Pressable, Text, View } from "react-native";
 import { useT } from "./i18n";
 import { labelColors, labelKey, useLabelCatalog } from "./labels";
 import { groupOfProject, type Parents } from "./model";
+import { isBusyIndicator } from "./rows";
 import { isFullPath, markWorkspaceRpc, type addFolderRpc, type folderSuggestionsRpc } from "../shared/rpc";
 import type { RpcOutput } from "@getpaseo/plugin";
 import type { ProjectGroup } from "../shared/settings";
@@ -772,7 +773,7 @@ export function WorkspaceMenuDialog({
     worktree: item.kind === "worktree",
     labels: item.labels,
     status: item.status,
-    busy: item.indicator === "running" || item.indicator === "needs_input",
+    busy: isBusyIndicator(item.indicator),
   }));
   const [step, setStep] = useState<"menu" | "rename" | "archive" | "labels">(initialStep);
   const mark = useRpc(markWorkspaceRpc);

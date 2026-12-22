@@ -1,8 +1,11 @@
 import type { WorkspaceIndicator } from "@getpaseo/plugin";
 import type { ProjectGroup } from "../shared/settings";
 
+/** "waiting" comes from Paseo 0.21 on: the turn ended and background work or other agents are still going. */
+export type Indicator = WorkspaceIndicator | "waiting";
+
 /** Paseo's order for a folded project's status: the first one present wins. */
-const URGENCY: readonly WorkspaceIndicator[] = ["needs_input", "failed", "running", "attention", "done"];
+const URGENCY: readonly Indicator[] = ["needs_input", "failed", "running", "waiting", "attention", "done"];
 
 /** An agent's status in the workspace terms, as Paseo derives it (`deriveAgentStateBucket`). */
 export function agentIndicator(agent: {
@@ -18,10 +21,10 @@ export function agentIndicator(agent: {
 }
 
 /** The most urgent of the given workspace statuses. Unknown values are ignored. */
-export function mostUrgent(statuses: Iterable<string>): WorkspaceIndicator {
+export function mostUrgent(statuses: Iterable<string>): Indicator {
   let best = URGENCY.length - 1;
   for (const status of statuses) {
-    const rank = URGENCY.indexOf(status as WorkspaceIndicator);
+    const rank = URGENCY.indexOf(status as Indicator);
     if (rank !== -1 && rank < best) best = rank;
   }
   return URGENCY[best];

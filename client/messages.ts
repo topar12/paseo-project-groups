@@ -5,6 +5,7 @@ const en = {
     needs_input: "Needs input",
     failed: "Failed",
     running: "Working",
+    waiting: "Waiting",
     attention: "Ready to review",
   },
   plugin: {
@@ -319,6 +320,7 @@ const ko = {
     needs_input: "입력 필요",
     failed: "실패",
     running: "실행 중",
+    waiting: "대기 중",
     attention: "검토 대기",
   },
   plugin: {
@@ -618,6 +620,7 @@ const zhCN = {
     needs_input: "需要输入",
     failed: "失败",
     running: "运行中",
+    waiting: "等待中",
     attention: "待查看",
   },
   plugin: {
@@ -921,6 +924,7 @@ const es = {
     needs_input: "Requiere respuesta",
     failed: "Falló",
     running: "En curso",
+    waiting: "En espera",
     attention: "Listo para revisar",
   },
   plugin: {

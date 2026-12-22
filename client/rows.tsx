@@ -1,4 +1,4 @@
-import type { PluginWorkspaceSnapshot, WorkspaceIndicator } from "@getpaseo/plugin";
+import type { PluginWorkspaceSnapshot } from "@getpaseo/plugin";
 import {
   openExternalUrl,
   useWorkspace,
@@ -16,7 +16,7 @@ import { DecorIcon, useDecorations } from "./decor";
 import { useT } from "./i18n";
 import { useLook, type Look } from "./look";
 import { isDark, LabelChip, labelKey, useLabelCatalog } from "./labels";
-import { compactTimeAgo, compareManual, compareWorkspaceTimes, mostUrgent } from "./model";
+import { compactTimeAgo, compareManual, compareWorkspaceTimes, mostUrgent, type Indicator } from "./model";
 import { usePullRequest, type CheckSummary, type PullRequest } from "./pull-requests";
 import { ProjectIcon } from "./project-icon";
 import { RAIL_CONTENT_INSET } from "./relationship-rail";
@@ -260,7 +260,7 @@ export function canHover(layout: PluginSidebarViewProps["layout"]): boolean {
 
 /** Archiving stops a run in progress, so these states ask first, as Paseo does. */
 export function isBusyIndicator(indicator: string | null | undefined): boolean {
-  return indicator === "running" || indicator === "needs_input";
+  return indicator === "running" || indicator === "waiting" || indicator === "needs_input";
 }
 
 /**
@@ -570,13 +570,14 @@ export function EmptyGroupRow({ groupId, view }: { groupId: string; view: Plugin
 
 const INDICATOR_COLOR = {
   running: "accent",
+  waiting: "accent",
   needs_input: "statusWarning",
   failed: "statusDanger",
   attention: "statusSuccess",
 } as const;
 
 /** The status dot color for an indicator; transparent when done. */
-export function indicatorColor(indicator: WorkspaceIndicator, theme: Theme): string {
+export function indicatorColor(indicator: Indicator, theme: Theme): string {
   return indicator === "done" ? "transparent" : theme.colors[INDICATOR_COLOR[indicator]];
 }
 
@@ -638,7 +639,7 @@ const NOOP = () => {};
  * Most urgent workspace status for a folded row, or "done" when `where` is null.
  * Grouping by indicator returns only the statuses present, not every workspace.
  */
-function useFoldedStatus(where: ((item: PluginWorkspaceSnapshot) => boolean) | null): WorkspaceIndicator {
+function useFoldedStatus(where: ((item: PluginWorkspaceSnapshot) => boolean) | null): Indicator {
   const groups = useWorkspaces({ where: where ?? (() => false), groupBy: (item) => item.indicator });
   return mostUrgent(groups.map((group) => group.key));
 }
@@ -684,7 +685,7 @@ function StatusBadge({
   theme,
   backdrop,
 }: {
-  status: WorkspaceIndicator;
+  status: Indicator;
   theme: Theme;
   backdrop: boolean;
 }) {
@@ -728,7 +729,7 @@ export function Badged({
   reserve,
   children,
 }: {
-  status: WorkspaceIndicator;
+  status: Indicator;
   theme: Theme;
   reserve: boolean;
   children: ReactNode;
