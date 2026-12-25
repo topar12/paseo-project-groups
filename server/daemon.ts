@@ -26,9 +26,10 @@ export interface LocalDaemon {
   getConnectionState?(): { status: string };
   getLastServerInfoMessage(): { serverId: string } | null;
   listProviderSubagents?(parentAgentId: string): Promise<{
-    subagents: readonly (Omit<ProviderSubagent, "hostId" | "parentSubagentId" | "model" | "thinkingOptionId" | "subtitle"> & {
+    subagents: readonly (Omit<ProviderSubagent, "hostId" | "parentSubagentId" | "description" | "model" | "thinkingOptionId" | "subtitle"> & {
       parentSubagentId?: string | null;
       provider?: string;
+      description?: string | null;
       model?: string | null;
       thinkingOptionId?: string | null;
       subtitle?: string | null;

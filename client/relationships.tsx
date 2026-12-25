@@ -23,6 +23,7 @@ import { Pressable, Text, View } from "react-native";
 import { useDecorations } from "./decor";
 import { useOptionalDragSlot } from "./drag";
 import { useT } from "./i18n";
+import { LabelChip } from "./labels";
 import { useLook, useViewActions, type Look } from "./look";
 import { compareWorkspaceTimes, placeManually } from "./model";
 import { activeFamily, relationshipRows, type AgentRelationships, type RelationshipRow, type RelationshipFamily } from "./relationship-model";
@@ -712,7 +713,10 @@ function ProviderRow({ row, indent, sidebar, tree = false, stem = false }: {
   const t = useT();
   const { openSubagent } = useViewActions();
   const item = sidebar.model.providers.get(agent.key)!;
-  const title = item.title?.trim() || t("relation.subagent");
+  const kind = item.title?.trim();
+  const task = item.description?.trim();
+  // Some providers start the subtitle with the title. Do not show it twice.
+  const detail = modelLabel(item)?.split(" · ").filter((part, index) => index > 0 || part !== kind).join(" · ");
   return (
     <RelationAnchor agentKeys={[agent.key]} sidebar={sidebar}>
       <SubagentLine
@@ -720,8 +724,9 @@ function ProviderRow({ row, indent, sidebar, tree = false, stem = false }: {
         indent={indent}
         compact={layout.compact}
         theme={theme}
-        title={title}
-        detail={modelLabel(item)}
+        title={task || kind || t("relation.subagent")}
+        kind={task && task !== kind ? kind : undefined}
+        detail={detail || undefined}
         tree={tree}
         stem={stem}
         indicator="running"
@@ -769,13 +774,15 @@ function WorkspaceTabRow({ row, indent, sidebar, anchored = true }: {
 
 /** The settings preview uses the same layout without registering real agent actions. */
 export function SubagentLine({
-  row, indent, compact, theme, title, detail, indicator, selected = false, action, tree = false, stem = false,
+  row, indent, compact, theme, title, kind, detail, indicator, selected = false, action, tree = false, stem = false,
 }: {
   row: Omit<RelationshipRow, "agent">;
   indent: number;
   compact: boolean;
   theme: PluginSidebarViewProps["theme"];
   title: string;
+  /** The kind of worker, as a pill before a title that says what it does. */
+  kind?: string;
   detail?: string;
   indicator: Indicator;
   selected?: boolean;
@@ -821,6 +828,17 @@ export function SubagentLine({
           <StatusDot inTree theme={theme} color={indicatorColor(indicator, theme)} running={indicator === "running"} />
         </View>
       )}
+      {kind ? (
+        <View style={{ height: look.line, justifyContent: "center", flexShrink: 0, maxWidth: "40%" }}>
+          <LabelChip
+            name={kind}
+            color={undefined}
+            theme={theme}
+            fontSize={Math.max(10, look.small - 2)}
+            lineHeight={look.smallLine}
+          />
+        </View>
+      ) : null}
       <AgentName title={title} detail={detail} theme={theme} selected={selected} hovered={hovered} small />
     </>
   );
@@ -830,7 +848,7 @@ export function SubagentLine({
       {...sidebarNavProps({ pgNav: "", pgAgent: action.key })}
       accessibilityRole="button"
       accessibilityLabel={t(action.parent ? "relation.openParent" : "workspace.open", { name: title })}
-      accessibilityHint={[indicator === "done" ? null : t(`status.${indicator}`), detail].filter(Boolean).join(", ") || undefined}
+      accessibilityHint={[indicator === "done" ? null : t(`status.${indicator}`), kind, detail].filter(Boolean).join(", ") || undefined}
       accessibilityState={{ selected }}
       onPress={action.open}
       onHoverIn={() => setHovered(true)}
