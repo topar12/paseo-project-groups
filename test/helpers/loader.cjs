@@ -269,6 +269,7 @@ function makeHarness({
   collapsed = [],
   mode = "project",
   layoutReadable = true,
+  layoutSaves = true,
   appearance = {},
   workspaceOrder = {},
   activeAgent = null,
@@ -355,6 +356,12 @@ function makeHarness({
       if (doc.id === "layout") {
         if (!layoutReadable) return { ...readySettings("l0"), status: "invalid" };
         return readySettings(`l${layoutRevision}`, currentLayout, async (next) => {
+          if (!layoutSaves) {
+            // Another client saved first. Without a newer revision the plugin would wait 1.5 s for one.
+            layoutRevision += 1;
+            listener?.();
+            return false;
+          }
           if (next.collapsed !== currentLayout.collapsed) savedLayouts.push(next.collapsed);
           currentLayout = next;
           layoutRevision += 1;

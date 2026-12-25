@@ -740,14 +740,20 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
     [decorationValues],
   );
 
+  const saveFolds = useCallback(
+    async (transform: Parameters<typeof saveLayout>[0]) => {
+      if (!(await saveLayout(transform))) toast.error(t("toast.foldsSaveFailed"));
+    },
+    [saveLayout, t, toast],
+  );
   const toggle = useCallback(
     (key: string) => {
-      void saveLayout(({ collapsed, ...rest }) => ({
+      void saveFolds(({ collapsed, ...rest }) => ({
         ...rest,
         collapsed: collapsed.includes(key) ? collapsed.filter((item) => item !== key) : [...collapsed, key],
       }));
     },
-    [saveLayout],
+    [saveFolds],
   );
   const tabFoldKeys = useMemo(
     () => [...relationships.tabRows.keys()].map((key) => `w:${key}`),
@@ -784,15 +790,18 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
   const toggleGroup = useCallback((id: string) => toggle(`g:${id}`), [toggle]);
   const toggleProject = useCallback((key: string) => toggle(`p:${key}`), [toggle]);
 
+  const foldsKnown = layoutValues !== null;
   /** Unfolds sections so a project the user just moved is visible where it landed. */
   const reveal = useCallback(
     (keys: readonly string[]) => {
-      void saveLayout(({ collapsed, ...rest }) => {
+      // While the folds cannot be read, every row is open and there is nothing to save.
+      if (!foldsKnown) return;
+      void saveFolds(({ collapsed, ...rest }) => {
         const next = collapsed.filter((item) => !keys.includes(item));
         return next.length < collapsed.length ? { ...rest, collapsed: next } : null;
       });
     },
-    [saveLayout],
+    [foldsKnown, saveFolds],
   );
   /** The fold around a project in a group, or in Ungrouped. By status shows neither. */
   const groupFoldsOf = useCallback(
@@ -803,12 +812,12 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
   const foldAll = useCallback(() => {
     // By status also opens the sections that are empty right now, but no project it does not show.
     if (allFolded) reveal(byStatus ? [...STATUS_FOLD_KEYS, ...foldableKeys] : foldKeys);
-    else void saveLayout(({ collapsed, ...rest }) =>
+    else void saveFolds(({ collapsed, ...rest }) =>
       foldableKeys.every((key) => collapsed.includes(key))
         ? null
         : { ...rest, collapsed: foldAllKeys(collapsed, foldableKeys) },
     );
-  }, [allFolded, byStatus, foldKeys, foldableKeys, reveal, saveLayout]);
+  }, [allFolded, byStatus, foldKeys, foldableKeys, reveal, saveFolds]);
 
   const onDrop = useCallback(
     (subject: DragSubject, target: DropTarget) => {
