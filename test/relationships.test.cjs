@@ -714,7 +714,7 @@ test("always-visible rail uses deterministic family color, promotes active/hover
   assert.equal(harness.scrollCalls.length, 0);
   assert.equal(harness.savedLayouts.length, 0);
 
-  // When parent project is collapsed, no rail is drawn and nothing auto-expands.
+  // When parent project is collapsed, the rail stays, from its folded row, and nothing auto-expands.
   const collapsedHarness = makeHarness({
     projects: data.projects,
     workspaces: data.workspaces,
@@ -730,11 +730,119 @@ test("always-visible rail uses deterministic family color, promotes active/hover
     await new Promise((r) => setTimeout(r, 15));
   });
   assert.equal(
-    collapsedRenderer.root.findAllByProps({ accessibilityElementsHidden: true, pointerEvents: "none" }).length,
-    0,
-    "collapsed parent hides rail without auto-expanding",
+    collapsedRenderer.root.findAllByProps({ testID: "rail-child-node" }).length,
+    2,
+    "collapsed parent keeps its rail without auto-expanding",
   );
   assert.equal(collapsedHarness.savedLayouts.length, 0);
+});
+
+/** Mounts By project with every row at a known height, to read which rows the lines connect. */
+async function mountLines(t, options, syncRect = false) {
+  const { refs, ...data } = sampleCrossProjectData();
+  const rows = ["g:lead", "g:team", "ungrouped", ...Object.values(refs).map((item) => item.key)];
+  const harness = makeHarness({
+    ...data,
+    ...options(refs),
+    syncRect,
+    rowTop(element) {
+      const row = [].concat(element.props.children)[0]?.props ?? {};
+      const index = rows.indexOf(row.group ? `g:${row.group.id}` : row.projects ? "ungrouped" : row.reference?.key);
+      return Math.max(0, index) * 100;
+    },
+  });
+  const renderer = harness.mount();
+  t.after(() => harness.unmount());
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 15)); });
+  // A browser measures before the first paint; elsewhere the rows answer later.
+  if (!syncRect) await settle();
+  const rowsAt = (testID) => renderer.root
+    .findAll((node) => node.type === "View" && node.props.testID === testID)
+    .map(({ props: { style } }) => rows[Math.floor((style.top + style.height / 2) / 100)]);
+  return {
+    refs,
+    renderer,
+    lines: () => ({ from: rowsAt("rail-parent-node"), to: rowsAt("rail-child-node") }),
+    async press(accessibilityLabel) {
+      act(() => renderer.root.findByProps({ accessibilityLabel, accessibilityRole: "button" }).props.onPress());
+      await settle();
+    },
+  };
+}
+
+test("a connection line ends at the folded row that hides the agent", async (t) => {
+  const team = ({ pCli, pRep, pPerm }) => [
+    { id: "lead", name: "Lead", projects: [pCli.key] },
+    { id: "team", name: "Team", projects: [pRep.key, pPerm.key] },
+  ];
+  const cases = {
+    "nothing folded": [
+      (refs) => ({ groups: team(refs) }),
+      ({ wCli, wRep, wPerm }) => ({ from: [wCli.key], to: [wRep.key, wPerm.key] }),
+    ],
+    "a child's project": [
+      (refs) => ({ groups: team(refs), collapsed: [`p:${refs.pRep.key}`] }),
+      ({ wCli, pRep, wPerm }) => ({ from: [wCli.key], to: [pRep.key, wPerm.key] }),
+    ],
+    "the parent's project": [
+      (refs) => ({ groups: team(refs), collapsed: [`p:${refs.pCli.key}`] }),
+      ({ pCli, wRep, wPerm }) => ({ from: [pCli.key], to: [wRep.key, wPerm.key] }),
+    ],
+    "the project a sub-project is under, with a child in each": [
+      (refs) => ({ groups: team(refs), parents: { [refs.pRep.key]: refs.pPerm.key }, collapsed: [`p:${refs.pPerm.key}`] }),
+      ({ wCli, pPerm }) => ({ from: [wCli.key], to: [pPerm.key] }),
+    ],
+    "a group with two children, one also behind its folded project": [
+      (refs) => ({ groups: team(refs), collapsed: ["g:team", `p:${refs.pRep.key}`] }),
+      ({ wCli }) => ({ from: [wCli.key], to: ["g:team"] }),
+    ],
+    "Ungrouped": [
+      (refs) => ({ groups: team(refs).slice(0, 1), collapsed: ["u"] }),
+      ({ wCli }) => ({ from: [wCli.key], to: ["ungrouped"] }),
+    ],
+    "both ends, behind one row": [
+      ({ pCli, pRep, pPerm }) => ({
+        groups: [{ id: "team", name: "Team", projects: [pCli.key, pRep.key, pPerm.key] }], collapsed: ["g:team"],
+      }),
+      () => ({ from: [], to: [] }),
+    ],
+  };
+  for (const [folded, [options, expected]] of Object.entries(cases)) {
+    for (const syncRect of [false, true]) {
+      const { refs, lines } = await mountLines(t, options, syncRect);
+      assert.deepEqual(lines(), expected(refs), `${folded}, ${syncRect ? "sync" : "async"}`);
+    }
+  }
+});
+
+test("a line to a folded row stops left of the row's arrow, and a line to an open row keeps its length", async (t) => {
+  const { renderer } = await mountLines(t, ({ pCli, pRep, pPerm }) => ({
+    groups: [
+      { id: "lead", name: "Lead", projects: [pCli.key, pPerm.key] },
+      { id: "team", name: "Team", projects: [pRep.key] },
+    ],
+    collapsed: ["g:team"],
+  }));
+  const load = createLoader();
+  const { LANE_STEP, RAIL_ELBOW_INSET } = load("client/relationship-rail.tsx");
+  const { lookFrom, DEFAULT_APPEARANCE } = load("client/look.tsx");
+  const heading = LANE_STEP + load("client/rows.tsx").rowStyles(theme, lookFrom(DEFAULT_APPEARANCE)).header.paddingLeft;
+  const [folded, open] = renderer.root
+    .findAll((node) => node.type === "View" && node.props.testID === "rail-child-node")
+    .map(({ props: { style } }) => style.left + style.width / 2)
+    .sort((left, right) => left - right);
+  assert.ok(folded < heading, `the dot (${folded}) sits before the heading's arrow (${heading})`);
+  assert.equal(open, LANE_STEP + RAIL_ELBOW_INSET - 1);
+});
+
+test("a connection line follows its agent when a project folds and unfolds", async (t) => {
+  const { refs: { wCli, wRep, wPerm, pRep }, lines, press } = await mountLines(t, () => ({ locale: "en" }));
+  const open = { from: [wCli.key], to: [wRep.key, wPerm.key] };
+  assert.deepEqual(lines(), open);
+  await press("Collapse mom-reports");
+  assert.deepEqual(lines(), { from: [wCli.key], to: [pRep.key, wPerm.key] });
+  await press("Expand mom-reports");
+  assert.deepEqual(lines(), open);
 });
 
 test("rail geometry keeps lanes/bridges in pure surface0 gutter outside row capsules, clears pinned/narrow rows, uses non-surface0 parent halo, and protects 3-level relay corners", async (t) => {
@@ -1468,19 +1576,33 @@ test("GroupsView applies accurate first-frame paddingLeft for unfolded, collapse
   });
   assert.equal(contentPaddingLeft(collapsedGroupRenderer), 0);
 
-  // 4) Collapsed parent project hides the family -> paddingLeft stays 0 on frame 1 and after settle.
-  const collapsedProject = makeHarness({
-    platform: "web",
-    syncRect: true,
-    projects: data.projects,
+  // 4) Collapsed parent project keeps the family's rail at its folded row -> paddingLeft=8 on frame 1.
+  for (const platform of ["web", "ios"]) {
+    const collapsedProject = makeHarness({
+      platform,
+      syncRect: platform === "web",
+      projects: data.projects,
+      workspaces: data.workspaces,
+      agents: data.agents,
+      groups: data.groups,
+      collapsed: [`p:${data.refs.pCli.key}`],
+    });
+    const collapsedProjectRenderer = collapsedProject.mount();
+    t.after(() => collapsedProject.unmount());
+    assert.equal(contentPaddingLeft(collapsedProjectRenderer), 8, `${platform} reserves 8px for a collapsed parent project`);
+  }
+
+  // 4b) A parent whose project is still loading has no row, so nothing is reserved.
+  const loadingParent = makeHarness({
+    platform: "ios",
+    projects: data.projects.filter((project) => project.ref.key !== data.refs.pCli.key),
     workspaces: data.workspaces,
     agents: data.agents,
     groups: data.groups,
-    collapsed: [`p:${data.refs.pCli.key}`],
   });
-  const collapsedProjectRenderer = collapsedProject.mount();
-  t.after(() => collapsedProject.unmount());
-  assert.equal(contentPaddingLeft(collapsedProjectRenderer), 0, "collapsed parent project keeps 0 paddingLeft");
+  const loadingParentRenderer = loadingParent.mount();
+  t.after(() => loadingParent.unmount());
+  assert.equal(contentPaddingLeft(loadingParentRenderer), 0, "a loading parent project keeps 0 paddingLeft on frame 1");
 
   // 5) Pinned parent & child workspaces stay visible even when their group & projects are collapsed -> paddingLeft=8!
   const pinnedWorkspaces = data.workspaces.map((ws) =>
@@ -1511,7 +1633,7 @@ test("GroupsView applies accurate first-frame paddingLeft for unfolded, collapse
     "pinned family still renders rail while its group/projects stay collapsed",
   );
 
-  // 6) Only parent pinned while all children are inside collapsed group -> no visible child -> paddingLeft stays 0.
+  // 6) Only parent pinned while all children are inside collapsed group -> one line to the group -> paddingLeft=8.
   const parentOnlyPinned = data.workspaces.map((ws) =>
     ws.id === "ws-cli" ? { ...ws, pinnedAt: "2026-01-01T00:00:00Z" } : ws,
   );
@@ -1527,13 +1649,13 @@ test("GroupsView applies accurate first-frame paddingLeft for unfolded, collapse
   t.after(() => halfPinned.unmount());
   assert.equal(
     contentPaddingLeft(halfPinnedRenderer),
-    0,
-    "pinned parent with all children folded keeps 0 paddingLeft on frame 1",
+    8,
+    "pinned parent with all children folded reserves 8px paddingLeft on frame 1",
   );
   await act(async () => {
     await new Promise((r) => setTimeout(r, 20));
   });
-  assert.equal(contentPaddingLeft(halfPinnedRenderer), 0);
+  assert.equal(contentPaddingLeft(halfPinnedRenderer), 8);
 });
 
 test("web RetainedPanel display:none hide and restore preserves rail, gutterExtra, and cache without 0->8 jitter", async (t) => {

@@ -132,6 +132,7 @@ export function LiveRelationshipRail({
   model,
   activeAgentKey,
   hoverStore,
+  foldedEnds,
   theme,
 }: {
   rails: readonly RailSegment[];
@@ -139,6 +140,7 @@ export function LiveRelationshipRail({
   model: AgentRelationships;
   activeAgentKey: string | null;
   hoverStore: RelationshipHoverStore;
+  foldedEnds: ReadonlySet<string>;
   theme: PluginSidebarViewProps["theme"];
 }) {
   const hoveredKey = useSyncExternalStore(hoverStore.subscribe, hoverStore.getSnapshot, hoverStore.getSnapshot);
@@ -151,6 +153,7 @@ export function LiveRelationshipRail({
       rails={rails}
       laneCount={laneCount}
       activeParentKey={family?.parent.key ?? null}
+      foldedEnds={foldedEnds}
       theme={theme}
     />
   );
@@ -223,7 +226,8 @@ function ChildBadge({
   );
 }
 
-function RelationAnchor({
+/** The row where connection lines to `agentKeys` end: a workspace's own, or a folded one that hides them. */
+export function RelationAnchor({
   agentKeys,
   rowIndex,
   sidebar,
@@ -235,34 +239,15 @@ function RelationAnchor({
   children: ReactNode;
 }) {
   const { register, refresh, refreshSync } = sidebar;
-  const nodeRef = useRef<View | null>(null);
-  const latestKeysRef = useRef<readonly string[]>(agentKeys);
-  latestKeysRef.current = agentKeys;
-  const activeKeysRef = useRef<readonly string[]>(agentKeys);
-  const keysSig = agentKeys.join("\0");
-
+  // New keys make a new ref. React clears every old ref before it sets any new one, so an agent that
+  // moves between rows, as when its project unfolds, always ends up registered to the row it is on.
   const ref = useCallback(
     (node: View | null) => {
-      nodeRef.current = node;
-      for (const key of activeKeysRef.current) register(key, node);
+      for (const key of agentKeys) register(key, node);
     },
-    [register],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [agentKeys.join("\0"), register],
   );
-
-  // Keep multi-root registrations in sync when a workspace's related root set changes.
-  useLayoutEffect(() => {
-    const prev = activeKeysRef.current;
-    const next = latestKeysRef.current;
-    const nextSet = new Set(next);
-    for (const key of prev) {
-      if (!nextSet.has(key)) register(key, null);
-    }
-    activeKeysRef.current = next;
-    const node = nodeRef.current;
-    if (node) {
-      for (const key of next) register(key, node);
-    }
-  }, [keysSig, register]);
 
   // Reordering workspaces inside a project preserves container height (so ResizeObserver does not
   // fire); trigger a synchronous re-measure when this row's index changes.
@@ -277,11 +262,11 @@ function RelationAnchor({
     <View
       ref={ref}
       collapsable={false}
-      onLayout={(event) => {
+      onLayout={agentKeys.length ? (event) => {
         const rect = event?.nativeEvent?.layout;
         if (rect && (rect.width <= 0 || rect.height <= 0)) return;
         refresh();
-      }}
+      } : undefined}
     >
       {children}
     </View>

@@ -52,6 +52,8 @@ export const LANE_STEP = 8;
 export const MAX_LANES = 3;
 export const RAIL_RADIUS = 4;
 export const RAIL_ELBOW_INSET = 17;
+/** A folded heading's arrow starts further left than a workspace, so lines to folded rows stop before it. */
+export const FOLDED_ELBOW_INSET = 8;
 const ACTIVE_PARENT_HALO_SIZE = 9.5;
 export const RAIL_CONTENT_INSET = Math.ceil(RAIL_ELBOW_INSET - 1 + ACTIVE_PARENT_HALO_SIZE / 2) + 1;
 
@@ -733,7 +735,8 @@ function RailItem({
   tone,
   horizontalCrossings,
   verticalCrossings,
-  elbowEndX,
+  gutter,
+  foldedEnds,
   theme,
 }: {
   rail: RailSegment;
@@ -741,11 +744,14 @@ function RailItem({
   tone: RailTone;
   horizontalCrossings: readonly CrossingBox[];
   verticalCrossings: readonly CrossingBox[];
-  elbowEndX: number;
+  gutter: number;
+  foldedEnds?: ReadonlySet<string>;
   theme: PluginSidebarViewProps["theme"];
 }) {
   const x = RAIL_BASE_X + rail.lane * LANE_STEP;
-  const armEnd = elbowEndX - 1;
+  const armEndOf = (agentKey: string) =>
+    gutter + (foldedEnds?.has(agentKey) ? FOLDED_ELBOW_INSET : RAIL_ELBOW_INSET) - 1;
+  const parentEnd = armEndOf(rail.parentKey);
   const baseHex = useLook().relationColor ?? familyColor(rail.parentKey);
   const {
     lineColor,
@@ -762,9 +768,11 @@ function RailItem({
   const radius = Math.min(RAIL_RADIUS, Math.max(0, span / 2));
 
   // All arms (parent guide arm + child branch arms) share identical seam-free geometry.
-  const arms: { key: string; y: number; kind: "parent" | "child" }[] = [
-    { key: `parent:${rail.parentKey}`, y: parent, kind: "parent" },
-    ...children.map((child) => ({ key: `child:${child.key}`, y: child.y, kind: "child" as const })),
+  const arms = [
+    { key: `parent:${rail.parentKey}`, y: parent, stopX: parentEnd - parentDotSize / 2 },
+    ...children.map((child) => ({
+      key: `child:${child.key}`, y: child.y, stopX: armEndOf(child.key) - childDotSize / 2,
+    })),
   ];
 
   // Vertical trunk strictly spans between the top and bottom corner curves with 0px overlap.
@@ -820,7 +828,7 @@ function RailItem({
       {arms.map((arm) => {
         // Both parent and child arms stop flush at the left rim of their solid dots so translucent
         // colors never double-stack and soft halos stay clean on selected/highlighted rows.
-        const stopX = arm.kind === "child" ? armEnd - childDotSize / 2 : armEnd - parentDotSize / 2;
+        const { stopX } = arm;
         const isTop = span > EPSILON && Math.abs(arm.y - top) < EPSILON;
         const isBottom = span > EPSILON && Math.abs(arm.y - bottom) < EPSILON;
 
@@ -887,7 +895,7 @@ function RailItem({
         testID="rail-parent-halo"
         style={{
           position: "absolute",
-          left: armEnd - parentHaloSize / 2,
+          left: parentEnd - parentHaloSize / 2,
           top: parent - parentHaloSize / 2,
           width: parentHaloSize,
           height: parentHaloSize,
@@ -899,7 +907,7 @@ function RailItem({
         testID="rail-parent-node"
         style={{
           position: "absolute",
-          left: armEnd - parentDotSize / 2,
+          left: parentEnd - parentDotSize / 2,
           top: parent - parentDotSize / 2,
           width: parentDotSize,
           height: parentDotSize,
@@ -915,7 +923,7 @@ function RailItem({
           testID="rail-child-node"
           style={{
             position: "absolute",
-            left: armEnd - childDotSize / 2,
+            left: armEndOf(child.key) - childDotSize / 2,
             top: child.y - childDotSize / 2,
             width: childDotSize,
             height: childDotSize,
@@ -932,11 +940,14 @@ export function RelationshipRail({
   rails,
   laneCount = 1,
   activeParentKey = null,
+  foldedEnds,
   theme,
 }: {
   rails: readonly RailSegment[];
   laneCount?: number;
   activeParentKey?: string | null;
+  /** Agents whose line ends at a folded row. */
+  foldedEnds?: ReadonlySet<string>;
   theme: PluginSidebarViewProps["theme"];
 }) {
   const { relationWidth } = useLook();
@@ -1029,7 +1040,8 @@ export function RelationshipRail({
           stroke={stroke}
           horizontalCrossings={horizontalCrossings}
           verticalCrossings={verticalCrossings}
-          elbowEndX={elbowEndX}
+          gutter={extra}
+          foldedEnds={foldedEnds}
           theme={theme}
         />
       ))}

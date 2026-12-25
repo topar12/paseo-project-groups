@@ -4,7 +4,7 @@ Grupos de proyectos añade una vista a la barra lateral de Paseo para organizar 
 
 En **Por proyecto**, el número junto a la flecha de un espacio de trabajo indica cuántos subagentes siguen activos en él. Si un agente de otro espacio de trabajo inicia varios subagentes en uno, los que siguen activos también aparecen ahí. Despliega la lista y selecciona un nombre para abrir su tarea. Al terminar el último subagente, desaparecen la flecha y el número. Las conversaciones se conservan.
 
-Una **línea de color** une a los agentes que trabajan en espacios distintos. El número junto al icono de bifurcación cuenta los hijos en otros espacios. Selecciona una fila o pasa el puntero sobre ella para resaltar las filas relacionadas.
+Una **línea de color** une a los agentes que trabajan en espacios distintos. Si una fila contraída oculta un agente, la línea termina en esa fila. El número junto al icono de bifurcación cuenta los hijos en otros espacios. Selecciona una fila o pasa el puntero sobre ella para resaltar las filas relacionadas.
 
 Cambia a **Por relación** para ver quién inició cada tarea. Por ejemplo, el agente que prepara la pantalla de pago puede encargar la revisión del diseño móvil y las pruebas de pago a dos subagentes. Ambos aparecen debajo del agente que los inició, incluso si trabajan en proyectos distintos. Vuelve a **Por proyecto** para ver los grupos.
 

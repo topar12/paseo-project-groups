@@ -95,10 +95,11 @@ import {
   type WorkspaceOrderState,
 } from "./rows";
 import { useOptimisticSettings, useSettingsSaver, type SettingsTransform } from "./save";
-import { agentRelationships, relationshipFamilies } from "./relationship-model";
+import { agentRelationships, foldFamilies, relationshipFamilies } from "./relationship-model";
 import { useRelationshipRail } from "./relationship-rail";
 import {
   LiveRelationshipRail,
+  RelationAnchor,
   RelationshipWorkspace,
   RelationshipsList,
   createRelationshipHoverStore,
@@ -784,33 +785,39 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
   const contentRef = useRef<View>(null);
   const scrollRef = useRef<NativeScrollView>(null);
   const drag = useDragController(viewportRef, scrollRef, onDrop);
-  const railFamilies = useMemo(
-    () => (byRelation || !look.showRelations ? [] : families),
-    [byRelation, families, look.showRelations],
-  );
   const pinnedKeys = useMemo(() => new Set(pinned.map((workspace) => workspace.key)), [pinned]);
-  const hasVisibleFamily = useMemo(() => {
-    if (!railFamilies.length) return false;
-    const isAgentVisible = (agentKey: string): boolean => {
-      const workspace = relationships.workspaces.get(agentKey);
-      if (!workspace) return false;
-      if (pinnedKeys.has(workspace)) return true;
+  /** The fold keys around a workspace's row in the project view, outermost first. */
+  const foldsAround = useCallback(
+    (workspace: string): string[] => {
       const project = workspaceProjects.get(workspace);
-      if (project === NO_PROJECT_KEY) return true;
-      if (!project || collapsed.has(`p:${project}`)) return false;
-      const containingProject = parents[project];
-      const nestedUnder =
-        containingProject && layout.children.get(containingProject)?.includes(project) ? containingProject : undefined;
-      if (nestedUnder && collapsed.has(`p:${nestedUnder}`)) return false;
+      if (!project || project === NO_PROJECT_KEY || pinnedKeys.has(workspace)) return [];
       const section = sectionOf(layout, project);
-      if (section === undefined) return false;
-      const sectionFoldKey = section === null ? ungroupedKeyOf(nestedUnder ?? project) : `g:${section}`;
-      return !collapsed.has(sectionFoldKey);
-    };
-    return railFamilies.some(
-      (item) => isAgentVisible(item.parent.key) && item.children.some((child) => isAgentVisible(child.key)),
-    );
-  }, [collapsed, layout, parents, pinnedKeys, railFamilies, relationships.workspaces, ungroupedKeyOf, workspaceProjects]);
+      const parent = parents[project];
+      const nestedUnder = parent && layout.children.get(parent)?.includes(project) ? parent : undefined;
+      return [
+        ...(section === undefined ? [] : [section === null ? ungroupedKeyOf(nestedUnder ?? project) : `g:${section}`]),
+        ...(nestedUnder ? [`p:${nestedUnder}`] : []),
+        `p:${project}`,
+      ];
+    },
+    [layout, parents, pinnedKeys, ungroupedKeyOf, workspaceProjects],
+  );
+  const { families: railFamilies, foldedAgents } = useMemo(
+    () =>
+      foldFamilies(byRelation || !look.showRelations ? [] : families, (agentKey) => {
+        const workspace = relationships.workspaces.get(agentKey);
+        const project = workspace && workspaceProjects.get(workspace);
+        if (!project) return undefined;
+        // A project that is still loading has no row yet for a line to end at.
+        if (project !== NO_PROJECT_KEY && !byKey.has(project) && !pinnedKeys.has(workspace)) return undefined;
+        return foldsAround(workspace).find((key) => collapsed.has(key)) ?? agentKey;
+      }),
+    [
+      byKey, byRelation, collapsed, families, foldsAround, look.showRelations, pinnedKeys, relationships.workspaces,
+      workspaceProjects,
+    ],
+  );
+  const foldedEnds = useMemo(() => new Set([...foldedAgents.values()].flat()), [foldedAgents]);
   const railLayoutKey = useMemo(() => {
     const ready = groupsState.status === "ready" && layoutState.status === "ready" ? 1 : 0;
     const collapsedPart = [...collapsedList].sort().join(",");
@@ -865,7 +872,7 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
     gutterExtra,
   } = useRelationshipRail(railFamilies, contentRef, scrollRef, {
     layoutKey: railLayoutKey,
-    hasVisibleFamily,
+    hasVisibleFamily: railFamilies.length > 0,
   });
 
   const { openSubagent } = useViewActions();
@@ -894,19 +901,8 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
 
   /** Explicit keyboard jump unfolds collapsed sections and minimally scrolls only when off-screen. */
   const jumpToAgent = useCallback((agent: AgentRef) => {
-    const folds: string[] = [];
     const workspace = relationships.workspaces.get(agent.key);
-    const project = workspace ? workspaceProjects.get(workspace) : undefined;
-    const isPinnedVisible = !!workspace && look.showPinned && pinnedKeys.has(workspace);
-    if (!byRelation && project && !isPinnedVisible) {
-      const section = sectionOf(layout, project);
-      const containingProject = parents[project];
-      const nestedUnder =
-        containingProject && layout.children.get(containingProject)?.includes(project) ? containingProject : undefined;
-      folds.push(`p:${project}`);
-      if (nestedUnder) folds.push(`p:${nestedUnder}`);
-      if (section !== undefined) folds.push(section === null ? ungroupedKeyOf(nestedUnder ?? project) : `g:${section}`);
-    }
+    const folds = byRelation || !workspace ? [] : foldsAround(workspace);
     if (workspace && relationships.tabParents.has(agent.key)) folds.push(`w:${workspace}`);
     const wasCollapsed = folds.some((foldKey) => collapsed.has(foldKey));
     if (wasCollapsed) reveal(folds);
@@ -916,16 +912,10 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
     byRelation,
     openAgent,
     collapsed,
-    layout,
-    look.showPinned,
-    parents,
-    pinnedKeys,
+    foldsAround,
     relationships,
     reveal,
     revealAgent,
-    ungroupedKeyOf,
-    view.navigation,
-    workspaceProjects,
   ]);
 
   useEffect(() => bindSidebarKeys(viewportRef.current, (key, direction) => {
@@ -1382,27 +1372,28 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
       ? []
       : refsOf(layout.children.get(reference.key) ?? []);
     return (
-      <ProjectBlock
-        key={reference.key}
-        reference={reference}
-        groupId={groupId}
-        nested={nested}
-        subProjects={children.map((child) => child.key)}
-        collapsed={collapsed.has(`p:${reference.key}`)}
-        dragging={draggingKey === reference.key}
-        pinnedCount={pinnedCountByProject.get(reference.key) ?? 0}
-        view={view}
-        onToggle={toggleProject}
-        onMenu={openProjectMenu}
-        renameFrom={renamingProject?.key === reference.key ? renamingProject.name : null}
-        onRename={renameProject}
-        onCancelRename={cancelProjectRename}
-        renderWorkspace={renderWorkspace}
-        // Inside a host's own Ungrouped section the header already names the host.
-        hostLabel={multiHost && look.showHostTags && groupId !== null ? hostLabel(reference.hostId) : null}
-      >
-        {children.map((child) => projectBlock(child, groupId, true))}
-      </ProjectBlock>
+      <RelationAnchor key={reference.key} agentKeys={foldedAgents.get(`p:${reference.key}`) ?? EMPTY_KEYS} sidebar={sidebar}>
+        <ProjectBlock
+          reference={reference}
+          groupId={groupId}
+          nested={nested}
+          subProjects={children.map((child) => child.key)}
+          collapsed={collapsed.has(`p:${reference.key}`)}
+          dragging={draggingKey === reference.key}
+          pinnedCount={pinnedCountByProject.get(reference.key) ?? 0}
+          view={view}
+          onToggle={toggleProject}
+          onMenu={openProjectMenu}
+          renameFrom={renamingProject?.key === reference.key ? renamingProject.name : null}
+          onRename={renameProject}
+          onCancelRename={cancelProjectRename}
+          renderWorkspace={renderWorkspace}
+          // Inside a host's own Ungrouped section the header already names the host.
+          hostLabel={multiHost && look.showHostTags && groupId !== null ? hostLabel(reference.hostId) : null}
+        >
+          {children.map((child) => projectBlock(child, groupId, true))}
+        </ProjectBlock>
+      </RelationAnchor>
     );
   };
 
@@ -1474,22 +1465,24 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
                     return (
                       <Fragment key={group.id}>
                         {index > 0 || pinned.length ? <View style={{ height: look.groupGap }} /> : null}
-                        <GroupHeader
-                          group={group}
-                          statusKeys={withSubProjects(members.map((reference) => reference.key))}
-                          count={members.length}
-                          collapsed={folded}
-                          renaming={renamingId === group.id}
-                          dragging={draggingKey === group.id}
-                          view={view}
-                          onToggle={toggleGroup}
-                          onStartRename={setRenamingId}
-                          onRename={rename}
-                          onCancelRename={cancelRename}
-                          onDelete={requestDelete}
-                          onNewWorkspace={newWorkspaceInGroup}
-                          onMenu={openGroupMenu}
-                        />
+                        <RelationAnchor agentKeys={foldedAgents.get(`g:${group.id}`) ?? EMPTY_KEYS} sidebar={sidebar}>
+                          <GroupHeader
+                            group={group}
+                            statusKeys={withSubProjects(members.map((reference) => reference.key))}
+                            count={members.length}
+                            collapsed={folded}
+                            renaming={renamingId === group.id}
+                            dragging={draggingKey === group.id}
+                            view={view}
+                            onToggle={toggleGroup}
+                            onStartRename={setRenamingId}
+                            onRename={rename}
+                            onCancelRename={cancelRename}
+                            onDelete={requestDelete}
+                            onNewWorkspace={newWorkspaceInGroup}
+                            onMenu={openGroupMenu}
+                          />
+                        </RelationAnchor>
                         {folded ? null : members.length ? (
                           members.map((reference) => projectBlock(reference, group.id))
                         ) : (
@@ -1504,15 +1497,17 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
                       {index > 0 || groups.length || pinned.length ? (
                         <View style={{ height: look.groupGap }} />
                       ) : null}
-                      <UngroupedHeader
-                        projects={withSubProjects(section.keys)}
-                        count={section.keys.length}
-                        collapsed={collapsed.has(section.foldKey)}
-                        view={view}
-                        onToggle={() => toggle(section.foldKey)}
-                        hostId={section.hostId}
-                        hostLabel={section.hostId ? hostLabel(section.hostId) : null}
-                      />
+                      <RelationAnchor agentKeys={foldedAgents.get(section.foldKey) ?? EMPTY_KEYS} sidebar={sidebar}>
+                        <UngroupedHeader
+                          projects={withSubProjects(section.keys)}
+                          count={section.keys.length}
+                          collapsed={collapsed.has(section.foldKey)}
+                          view={view}
+                          onToggle={() => toggle(section.foldKey)}
+                          hostId={section.hostId}
+                          hostLabel={section.hostId ? hostLabel(section.hostId) : null}
+                        />
+                      </RelationAnchor>
                       {collapsed.has(section.foldKey)
                         ? null
                         : refsOf(section.keys).map((reference) => projectBlock(reference, null))}
@@ -1532,6 +1527,7 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
                   model={relationships}
                   activeAgentKey={activeAgentKey}
                   hoverStore={hoverStore}
+                  foldedEnds={foldedEnds}
                   theme={view.theme}
                 />
               </View>

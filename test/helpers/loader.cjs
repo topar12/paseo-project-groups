@@ -464,9 +464,10 @@ function makeHarness({
     if (element.type === "View") {
       const y = viewCounter++ * 32;
       const mock = {
-        measureLayout: (_relative, onSuccess) => onSuccess(0, y, 280, 28),
-        // `rowTop(element)` lets a test that plays a drag place the rows it drops on. The renderer
-        // makes a new mock each time it reads a View, so the y above is not stable across reads.
+        // `rowTop(element)` lets a test place the rows a drag drops on or a connection line ends at.
+        // The renderer makes a new mock each time it reads a View, so the y above is not stable
+        // across reads.
+        measureLayout: (_relative, onSuccess) => onSuccess(0, rowTop?.(element) ?? y, 280, 28),
         measureInWindow: (cb) => cb(0, rowTop?.(element) ?? y, 280, 28),
         addEventListener: (_type, fn) => keyListeners.push(fn),
         removeEventListener: (_type, fn) => {
@@ -476,7 +477,7 @@ function makeHarness({
         querySelectorAll: () => [],
       };
       // Web layout: rows can be measured synchronously, before paint.
-      if (syncRect) mock.getBoundingClientRect = () => ({ top: 100 + y, height: 28 });
+      if (syncRect) mock.getBoundingClientRect = () => ({ top: 100 + (rowTop?.(element) ?? y), height: 28 });
       return mock;
     }
     return {};

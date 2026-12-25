@@ -37,7 +37,7 @@ The screenshots use sample projects and conversations. In **Launch checkout v2**
 | --- | --- |
 | **By project** | Drag projects into groups, nest a project one level deep, and fold groups you’re not using. Folded rows still show the most urgent status. Drag a workspace to reorder it within its project. **+** on a group starts a workspace in one of its projects or adds a folder as a new project. |
 | **Count and arrow** | Expand the running subagents in that workspace. Click a name to open its work. When the last one finishes, the list disappears automatically. |
-| **Colored line and fork count** | Trace work in other workspaces. Hover over a connected row to highlight the family. |
+| **Colored line and fork count** | Trace work in other workspaces, also into folded rows. Hover over a connected row to highlight the family. |
 | **By relation** | Follow the parent and child agents in a tree, even when their projects belong to different groups. |
 
 Both views show running subagents within a workspace, with their own model and reasoning effort when available. Finished tasks leave the sidebar without being archived. On the plugin’s host, this includes provider-managed workers such as Codex subagents. Opening their native panel requires Paseo 0.19 or later. Older clients open the parent conversation.
