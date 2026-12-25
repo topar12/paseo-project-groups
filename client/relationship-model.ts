@@ -236,15 +236,18 @@ export function relationshipFamilies(relationships: AgentRelationships): Relatio
  * The families whose lines show while some rows are folded. `rowOf` names the row that shows an
  * agent: its own key, the key of the folded row that hides it, or undefined when it is not listed.
  * Children on one folded row share one line, and a child on its parent's row gets none.
- * `foldedAgents` lists the agents that each folded row stands in for.
+ * `foldedAgents` lists the agents that each folded row stands in for, and `foldedFamilies` the
+ * families whose lines end there. An agent can be in two families, so neither follows from the other.
  */
 export function foldFamilies(
   families: readonly RelationshipFamily[],
   rowOf: (agentKey: string) => string | undefined,
 ) {
   const foldedAgents = new Map<string, string[]>();
+  const foldedFamilies = new Map<string, RelationshipFamily[]>();
   const shown: RelationshipFamily[] = [];
-  for (const { parent, children } of families) {
+  for (const family of families) {
+    const { parent, children } = family;
     const parentRow = rowOf(parent.key);
     if (parentRow === undefined) continue;
     const ends = new Map([[parentRow, parent]]);
@@ -256,12 +259,13 @@ export function foldFamilies(
     shown.push({ parent, children: [...ends.values()].slice(1) });
     for (const [row, { key }] of ends) {
       if (row === key) continue;
+      foldedFamilies.set(row, [...(foldedFamilies.get(row) ?? []), family]);
       const agents = foldedAgents.get(row);
       if (!agents) foldedAgents.set(row, [key]);
       else if (!agents.includes(key)) agents.push(key);
     }
   }
-  return { families: shown, foldedAgents };
+  return { families: shown, foldedAgents, foldedFamilies };
 }
 
 /** Show the selected agent's parent and siblings, or its own children if it is a root. */

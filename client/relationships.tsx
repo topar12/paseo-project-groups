@@ -45,6 +45,7 @@ import {
   useRowWorkspace,
   useWorkspaceMeta,
   workspaceRowHeight,
+  type FoldRelation,
   type WorkspaceDrag,
   type WorkspaceTabs,
 } from "./rows";
@@ -82,89 +83,84 @@ export function createRelationshipHoverStore(): RelationshipHoverStore {
   };
 }
 
-function isKeyInFamily(family: RelationshipFamily | null, key: string): boolean {
-  if (!family) return false;
-  if (family.parent.key === key) return true;
-  return family.children.some((child) => child.key === key);
+/**
+ * The highlighted families: every one the hovered folded row hides part of, the hovered agent's, or
+ * else the open agent's.
+ */
+function highlightedFamilies(sidebar: HighlightSource): readonly RelationshipFamily[] {
+  const { model, activeAgentKey, foldedFamilies } = sidebar;
+  const hovered = sidebar.hoverStore.getSnapshot();
+  const folded = hovered === null ? undefined : foldedFamilies.get(hovered);
+  if (folded) return folded;
+  const family = activeFamily(model, hovered) ?? activeFamily(model, activeAgentKey);
+  return family ? [family] : [];
 }
 
-function useIsAgentHighlighted(
-  model: AgentRelationships,
-  activeAgentKey: string | null,
-  hoverStore: RelationshipHoverStore,
-  key: string,
-): boolean {
-  const getSnapshot = useCallback(() => {
-    const hovered = hoverStore.getSnapshot();
-    const family = activeFamily(model, hovered) ?? activeFamily(model, activeAgentKey);
-    return isKeyInFamily(family, key);
-  }, [activeAgentKey, hoverStore, key, model]);
-  return useSyncExternalStore(hoverStore.subscribe, getSnapshot, getSnapshot);
+/** Reads a value from the highlighted families. Rows re-render only when their own value changes. */
+function useHighlight<T extends string | boolean | null>(
+  sidebar: HighlightSource,
+  read: (families: readonly RelationshipFamily[]) => T,
+): T {
+  const getSnapshot = () => read(highlightedFamilies(sidebar));
+  return useSyncExternalStore(sidebar.hoverStore.subscribe, getSnapshot, getSnapshot);
+}
+
+function isInFamilies(families: readonly RelationshipFamily[], key: string): boolean {
+  return families.some(({ parent, children }) => parent.key === key || children.some((child) => child.key === key));
 }
 
 function useHighlightedRelatedKey(
-  model: AgentRelationships,
-  activeAgentKey: string | null,
-  hoverStore: RelationshipHoverStore,
+  sidebar: HighlightSource,
   related: readonly AgentRef[],
   activeRootKey: string | undefined,
 ): string | null {
-  const getSnapshot = useCallback(() => {
-    const hovered = hoverStore.getSnapshot();
-    const family = activeFamily(model, hovered) ?? activeFamily(model, activeAgentKey);
-    if (!family) return null;
-    if (
-      activeRootKey !== undefined &&
-      related.some((item) => item.key === activeRootKey) &&
-      isKeyInFamily(family, activeRootKey)
-    ) {
-      return activeRootKey;
-    }
-    const matched = related.find((item) => isKeyInFamily(family, item.key));
-    return matched ? matched.key : null;
-  }, [activeAgentKey, activeRootKey, hoverStore, model, related]);
-  return useSyncExternalStore(hoverStore.subscribe, getSnapshot, getSnapshot);
+  return useHighlight(sidebar, (families) => {
+    const matched = related.filter((item) => isInFamilies(families, item.key));
+    return (matched.find((item) => item.key === activeRootKey) ?? matched[0])?.key ?? null;
+  });
 }
 
 /** Subscribes solely to hover changes to drive RelationshipRail highlight without re-rendering GroupsList. */
 export function LiveRelationshipRail({
   rails,
   laneCount,
-  model,
-  activeAgentKey,
-  hoverStore,
+  sidebar,
   foldedEnds,
   theme,
 }: {
   rails: readonly RailSegment[];
   laneCount: number;
-  model: AgentRelationships;
-  activeAgentKey: string | null;
-  hoverStore: RelationshipHoverStore;
+  sidebar: HighlightSource;
   foldedEnds: ReadonlySet<string>;
   theme: PluginSidebarViewProps["theme"];
 }) {
-  const hoveredKey = useSyncExternalStore(hoverStore.subscribe, hoverStore.getSnapshot, hoverStore.getSnapshot);
-  const family = useMemo(
-    () => activeFamily(model, hoveredKey) ?? activeFamily(model, activeAgentKey),
-    [activeAgentKey, hoveredKey, model],
-  );
+  const parents = useHighlight(sidebar, (families) => families.map(({ parent }) => parent.key).join("\0"));
+  const activeParentKeys = useMemo(() => new Set(parents ? parents.split("\0") : []), [parents]);
   return (
     <RelationshipRail
       rails={rails}
       laneCount={laneCount}
-      activeParentKey={family?.parent.key ?? null}
+      activeParentKeys={activeParentKeys}
       foldedEnds={foldedEnds}
       theme={theme}
     />
   );
 }
 
-export interface RelationshipActions {
-  view: PluginSidebarViewProps;
+/** What decides which rows and lines are highlighted. */
+interface HighlightSource {
   model: AgentRelationships;
   activeAgentKey: string | null;
+  /** Holds an agent's key, or the fold key of a row that can fold. */
   hoverStore: RelationshipHoverStore;
+  /** The families whose lines end at a folded row, by its fold key. */
+  foldedFamilies: ReadonlyMap<string, readonly RelationshipFamily[]>;
+}
+
+export interface RelationshipActions extends HighlightSource {
+  view: PluginSidebarViewProps;
+  /** The agents whose lines end at a folded row, by its fold key. */
+  foldedAgents: ReadonlyMap<string, readonly string[]>;
   open(agent: AgentRef): void;
   /** `running` asks before archiving, because archiving stops the run. */
   archive(agent: AgentRef, options: { name: string; running: boolean }): void;
@@ -228,7 +224,7 @@ function ChildBadge({
 }
 
 /** The row where connection lines to `agentKeys` end: a workspace's own, or a folded one that hides them. */
-export function RelationAnchor({
+function RelationAnchor({
   agentKeys,
   rowIndex,
   sidebar,
@@ -527,7 +523,7 @@ function AgentRowContent({
   const meta = useWorkspaceMeta(workspaceRef, workspace, { project: null, title });
   const showDiff = look.trailing === "diff" && ((workspace?.additions ?? 0) > 0 || (workspace?.deletions ?? 0) > 0);
   const showTimestamp = look.trailing === "timestamp" && !!workspace?.enteredAt;
-  const highlighted = useIsAgentHighlighted(model, sidebar.activeAgentKey, sidebar.hoverStore, agent.key);
+  const highlighted = useHighlight(sidebar, (families) => isInFamilies(families, agent.key));
   useEffect(() => () => sidebar.hoverStore.unhover(agent.key), [agent.key, sidebar.hoverStore]);
   const agentKeys = useMemo(() => [agent.key], [agent.key]);
   const openLabel = statusLabel
@@ -860,6 +856,38 @@ export function SubagentLine({
   );
 }
 
+const NO_AGENTS: readonly string[] = [];
+
+/**
+ * A heading that can fold. While it is folded, the lines to the agents it hides end here, and it is
+ * highlighted with their families. It reports hovers when open too, so that folding it under the
+ * pointer highlights them at once.
+ */
+export function FoldAnchor({
+  foldKey,
+  sidebar,
+  children,
+}: {
+  foldKey: string;
+  sidebar: RelationshipActions;
+  children: (relation: FoldRelation) => ReactNode;
+}) {
+  const { foldedAgents, foldedFamilies, hoverStore } = sidebar;
+  const own = foldedFamilies.get(foldKey);
+  const highlighted = useHighlight(sidebar, (families) =>
+    !!own?.some((family) => families.some((item) => item.parent.key === family.parent.key)));
+  const onHover = useCallback(
+    (hovering: boolean) => (hovering ? hoverStore.hover(foldKey) : hoverStore.unhover(foldKey)),
+    [foldKey, hoverStore],
+  );
+  useEffect(() => () => hoverStore.unhover(foldKey), [foldKey, hoverStore]);
+  return (
+    <RelationAnchor agentKeys={foldedAgents.get(foldKey) ?? NO_AGENTS} sidebar={sidebar}>
+      {children({ highlighted, onHover })}
+    </RelationAnchor>
+  );
+}
+
 function RelatedWorkspaceRow({
   tabs,
   reference,
@@ -890,13 +918,7 @@ function RelatedWorkspaceRow({
   showProject?: boolean;
 }) {
   const { model, view } = sidebar;
-  const highlightedKey = useHighlightedRelatedKey(
-    model,
-    sidebar.activeAgentKey,
-    sidebar.hoverStore,
-    related,
-    activeRootKey,
-  );
+  const highlightedKey = useHighlightedRelatedKey(sidebar, related, activeRootKey);
   const relatedKeys = useMemo(() => related.map((item) => item.key), [related]);
   const relatedKeysRef = useRef<readonly string[]>(relatedKeys);
   useEffect(() => {

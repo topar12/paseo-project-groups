@@ -113,6 +113,6 @@ test("a family of workspaces without a project reserves room for its relationshi
     agents: [parent, agent("a2", "Child", newer, parent.ref)],
     appearance: { showRelations: true },
   });
-  const rail = renderer.root.findAll((node) => node.props.laneCount !== undefined && node.props.hoverStore)[0];
+  const rail = renderer.root.findAll((node) => node.props.laneCount !== undefined && node.props.sidebar)[0];
   assert.equal(rail.props.laneCount, 1);
 });

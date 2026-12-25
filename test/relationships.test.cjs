@@ -915,7 +915,7 @@ test("rail geometry keeps lanes/bridges in pure surface0 gutter outside row caps
     chainRenderer = create(React.createElement(RelationshipRail, {
       rails: chainLayout.rails,
       laneCount: chainLayout.laneCount,
-      activeParentKey: "chain-b",
+      activeParentKeys: new Set(["chain-b"]),
       theme,
     }));
   });
@@ -939,7 +939,6 @@ test("rail geometry keeps lanes/bridges in pure surface0 gutter outside row caps
     renderer = create(React.createElement(RelationshipRail, {
       rails: crossingLayout.rails,
       laneCount: crossingLayout.laneCount,
-      activeParentKey: null,
       theme,
     }));
   });
@@ -962,7 +961,7 @@ test("rail geometry keeps lanes/bridges in pure surface0 gutter outside row caps
     renderer.update(React.createElement(RelationshipRail, {
       rails: crossingLayout.rails,
       laneCount: crossingLayout.laneCount,
-      activeParentKey: "fam-b",
+      activeParentKeys: new Set(["fam-b"]),
       theme,
     }));
   });
@@ -1022,20 +1021,20 @@ test("useRelationshipRail batches multiple families, assigns separate lanes for 
     },
   };
 
-  function Harness({ activeFamilies, activeParentKey = null }) {
+  function Harness({ activeFamilies, activeParentKeys }) {
     renders += 1;
     hookApi = useRelationshipRail(activeFamilies, contentRef, scrollRef);
     return React.createElement(RelationshipRail, {
       rails: hookApi.rails,
       laneCount: hookApi.laneCount,
-      activeParentKey,
+      activeParentKeys,
       theme,
     });
   }
 
   let renderer;
   await act(async () => {
-    renderer = create(React.createElement(Harness, { activeFamilies: families, activeParentKey: p2.key }));
+    renderer = create(React.createElement(Harness, { activeFamilies: families, activeParentKeys: new Set([p2.key]) }));
   });
   t.after(() => act(() => renderer.unmount()));
 

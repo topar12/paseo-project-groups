@@ -323,6 +323,8 @@ test("hovering a related workspace isolates re-renders from unrelated rows, avoi
     model,
     activeAgentKey: null,
     hoverStore,
+    foldedAgents: new Map(),
+    foldedFamilies: new Map(),
     open: () => {},
     register: () => {},
     refresh: () => {},
@@ -560,5 +562,28 @@ test("multi-root workspace switches highlight and ChildBadge on child hover with
     familyColor(rootB.ref.key),
   );
 
+  harness.unmount();
+});
+
+test("hovering a folded project highlights its family without re-rendering unrelated rows", () => {
+  const [open, folded] = [makeProject("host-a", "p1", "Main"), makeProject("host-a", "p2", "Folded")];
+  const workspaces = Array.from({ length: 40 }, (_, i) =>
+    makeWorkspace("host-a", `w${i}`, i === 1 ? folded.ref : open.ref, { title: `Workspace ${i}` }));
+  const parent = makeAgent("host-a", "a0", workspaces[0].ref, null);
+  const harness = createPerfHarness({
+    projects: [open, folded],
+    workspaces,
+    agents: [parent, makeAgent("host-a", "a1", workspaces[1].ref, parent.ref)],
+    collapsed: [`p:${folded.ref.key}`],
+    appearance: { showRelations: true },
+  });
+  const renderer = harness.mount();
+  const findRow = (label) => renderer.root.find(
+    (node) => node.type === "Pressable" && node.props.accessibilityLabel === label,
+  );
+  harness.resetCounts();
+  act(() => findRow("Expand Folded").props.onHoverIn());
+  assert.equal(flattenStyle(findRow("Open Workspace 0").props.style).backgroundColor, theme.colors.surface1);
+  for (const { ref: { key } } of workspaces.slice(2)) assert.equal(harness.workspaceHookCounts.get(key) ?? 0, 0, key);
   harness.unmount();
 });
