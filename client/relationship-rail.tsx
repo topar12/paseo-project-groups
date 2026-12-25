@@ -936,16 +936,19 @@ function RailItem({
   );
 }
 
+const NO_PARENTS: ReadonlySet<string> = new Set();
+
 export function RelationshipRail({
   rails,
   laneCount = 1,
-  activeParentKey = null,
+  activeParentKeys = NO_PARENTS,
   foldedEnds,
   theme,
 }: {
   rails: readonly RailSegment[];
   laneCount?: number;
-  activeParentKey?: string | null;
+  /** Parents of the highlighted families. */
+  activeParentKeys?: ReadonlySet<string>;
   /** Agents whose line ends at a folded row. */
   foldedEnds?: ReadonlySet<string>;
   theme: PluginSidebarViewProps["theme"];
@@ -956,17 +959,19 @@ export function RelationshipRail({
   // Memoize ordering and crossing bridge topology so theme/parent re-renders avoid O(R^2) scans.
   const plan = useMemo<readonly RailRenderPlan[]>(() => {
     if (!rails.length) return [];
-    // Draw inner (larger lane) non-active rails first so outer arms bridge cleanly over inner
-    // trunks, and always draw the active/hovered family last on top.
-    const inactive = rails
-      .filter((item) => item.parentKey !== activeParentKey)
-      .sort((a, b) => b.lane - a.lane || a.parentKey.localeCompare(b.parentKey));
-    const active = activeParentKey ? rails.filter((item) => item.parentKey === activeParentKey) : [];
-    const ordered = [...inactive, ...active];
+    // Draw inner (larger lane) rails first so outer arms bridge cleanly over inner trunks, and
+    // always draw the active/hovered families last on top.
+    const isActive = (item: RailSegment) => activeParentKeys.has(item.parentKey);
+    const ordered = [...rails].sort(
+      (a, b) =>
+        Number(isActive(a)) - Number(isActive(b)) || b.lane - a.lane || a.parentKey.localeCompare(b.parentKey),
+    );
+    // A highlighted family can be without a line, when one folded row hides all of it. Then no line dims.
+    const anyActive = rails.some(isActive);
 
     return ordered.map((rail) => {
       const tone: RailTone =
-        activeParentKey === null ? "default" : rail.parentKey === activeParentKey ? "active" : "dimmed";
+        !anyActive ? "default" : isActive(rail) ? "active" : "dimmed";
       const stroke = tone === "dimmed" ? dimmedWidth : relationWidth;
       const x = RAIL_BASE_X + rail.lane * LANE_STEP;
       const arms = [
@@ -980,11 +985,11 @@ export function RelationshipRail({
       for (const arm of arms) {
         for (const other of rails) {
           if (other.parentKey === rail.parentKey || other.lane <= rail.lane) continue;
-          // If the crossed inner rail is the active highlighted rail, let the active rail ride on top.
-          if (activeParentKey && other.parentKey === activeParentKey) continue;
+          // A highlighted inner rail rides on top of an arm that is not highlighted.
+          if (tone === "dimmed" && isActive(other)) continue;
           if (arm.y > other.top + EPSILON && arm.y < other.bottom - EPSILON) {
             const otherX = RAIL_BASE_X + other.lane * LANE_STEP;
-            const otherStroke = activeParentKey ? dimmedWidth : relationWidth;
+            const otherStroke = anyActive && !isActive(other) ? dimmedWidth : relationWidth;
             horizontalCrossings.push({
               key: `hbridge:${arm.key}:${other.parentKey}`,
               x: otherX - CROSSING_HALO_PAD,
@@ -1001,7 +1006,7 @@ export function RelationshipRail({
       const verticalCrossings: CrossingBox[] = [];
       if (tone === "active") {
         for (const other of rails) {
-          if (other.parentKey === rail.parentKey || other.lane >= rail.lane) continue;
+          if (isActive(other) || other.lane >= rail.lane) continue;
           const otherArmYs = [other.parent, ...other.children.map((child) => child.y)];
           for (const armY of otherArmYs) {
             if (armY > rail.top + EPSILON && armY < rail.bottom - EPSILON) {
@@ -1019,7 +1024,7 @@ export function RelationshipRail({
 
       return { rail, tone, stroke, horizontalCrossings, verticalCrossings };
     });
-  }, [rails, activeParentKey, relationWidth, dimmedWidth]);
+  }, [rails, activeParentKeys, relationWidth, dimmedWidth]);
 
   if (!plan.length) return null;
   const extra = laneCount * LANE_STEP;

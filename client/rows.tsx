@@ -251,11 +251,11 @@ const CANNOT_HOVER = (() => {
  * touch-only browsers such as a tablet) the actions always show, because they stay pressable
  * while faded and would otherwise be invisible buttons.
  */
-function useHover(layout: PluginSidebarViewProps["layout"]) {
+function useHover(layout: PluginSidebarViewProps["layout"], onHover?: (hovering: boolean) => void) {
   const alwaysShow = !canHover(layout);
   const [hovered, setHovered] = useState(false);
-  const onHoverIn = useCallback(() => setHovered(true), []);
-  const onHoverOut = useCallback(() => setHovered(false), []);
+  const onHoverIn = useCallback(() => { setHovered(true); onHover?.(true); }, [onHover]);
+  const onHoverOut = useCallback(() => { setHovered(false); onHover?.(false); }, [onHover]);
   return { show: alwaysShow || hovered, hovered, canHover: !alwaysShow, onHoverIn, onHoverOut };
 }
 
@@ -333,6 +333,7 @@ export function GroupHeader({
   onDelete,
   onNewWorkspace,
   onMenu,
+  relation,
 }: {
   group: ProjectGroup;
   /** Ref keys of the group's projects and their sub-projects. */
@@ -351,12 +352,13 @@ export function GroupHeader({
   onNewWorkspace: (id: string) => void;
   /** Touch layouts keep icon and color, rename and delete in this menu. */
   onMenu: (id: string) => void;
+  relation?: FoldRelation;
 }) {
   const look = useLook();
   const styles = useRowStyles(view.theme);
   const controller = useDrag();
   const slotRef = useDragSlot(`g:${group.id}`, { kind: "group", groupId: group.id });
-  const hover = useHover(view.layout);
+  const hover = useHover(view.layout, relation?.onHover);
   const muted = view.theme.colors.foregroundMuted;
   const t = useT();
   const decorations = useDecorations();
@@ -415,7 +417,7 @@ export function GroupHeader({
         onHoverOut={hover.onHoverOut}
         style={styles.header}
       >
-        {holdsActive ? <ActiveFill theme={view.theme} inset={4} /> : null}
+        <FoldedFill theme={view.theme} inset={4} holdsActive={holdsActive} relation={relation} />
         <Icon name={collapsed ? "ChevronRight" : "ChevronDown"} size={look.icon - 1} color={muted} />
         <Badged status={status} theme={view.theme} reserve={look.showFoldedStatus}>
           {decoration.icon ? (
@@ -511,6 +513,7 @@ export function UngroupedHeader({
   onToggle,
   hostId = null,
   hostLabel = null,
+  relation,
 }: {
   /** Ref keys of the projects in no group and their sub-projects. */
   projects: readonly string[];
@@ -521,6 +524,7 @@ export function UngroupedHeader({
   /** Set when Ungrouped is split by host: this section holds that host's projects. */
   hostId?: string | null;
   hostLabel?: string | null;
+  relation?: FoldRelation;
 }) {
   const look = useLook();
   const styles = useRowStyles(view.theme);
@@ -545,9 +549,11 @@ export function UngroupedHeader({
         accessibilityState={{ expanded: !collapsed }}
         {...sidebarNavProps({ pgNav: "" })}
         onPress={toggle}
+        onHoverIn={() => relation?.onHover(true)}
+        onHoverOut={() => relation?.onHover(false)}
         style={styles.header}
       >
-        {holdsActive ? <ActiveFill theme={view.theme} inset={4} /> : null}
+        <FoldedFill theme={view.theme} inset={4} holdsActive={holdsActive} relation={relation} />
         <Icon name={collapsed ? "ChevronRight" : "ChevronDown"} size={look.icon - 1} color={muted} />
         <Badged status={status} theme={view.theme} reserve={look.showFoldedStatus}>
           {null}
@@ -571,6 +577,7 @@ export function StatusHeader({
   collapsed,
   view,
   onToggle,
+  relation,
 }: {
   status: Indicator;
   /** Ref keys of the section's projects, their sub-projects and its workspaces without a project. */
@@ -579,6 +586,7 @@ export function StatusHeader({
   collapsed: boolean;
   view: PluginSidebarViewProps;
   onToggle: () => void;
+  relation?: FoldRelation;
 }) {
   const look = useLook();
   const styles = useRowStyles(view.theme);
@@ -594,9 +602,11 @@ export function StatusHeader({
       accessibilityState={{ expanded: !collapsed }}
       {...sidebarNavProps({ pgNav: "" })}
       onPress={onToggle}
+      onHoverIn={() => relation?.onHover(true)}
+      onHoverOut={() => relation?.onHover(false)}
       style={styles.header}
     >
-      {holdsActive ? <ActiveFill theme={view.theme} inset={4} /> : null}
+      <FoldedFill theme={view.theme} inset={4} holdsActive={holdsActive} relation={relation} />
       <Icon
         name={collapsed ? "ChevronRight" : "ChevronDown"}
         size={look.icon - 1}
@@ -716,11 +726,25 @@ function useHoldsActive(
   return hits.length > 0;
 }
 
+/** How a heading that can fold takes part in the highlight of related rows. */
+export interface FoldRelation {
+  /** It is folded and hides part of a highlighted family. */
+  highlighted: boolean;
+  onHover(hovering: boolean): void;
+}
+
 /**
- * A half-strength selected fill behind a folded row that hides the open workspace. `inset` matches
- * the selected workspace row's side margin on rows that have none of their own.
+ * The fill behind a folded row: half the selected fill when it hides the open workspace, or else the
+ * highlight of related rows. `inset` matches the selected workspace row's side margin on rows that
+ * have none of their own.
  */
-function ActiveFill({ theme, inset }: { theme: Theme; inset: number }) {
+function FoldedFill({ theme, inset, holdsActive, relation }: {
+  theme: Theme;
+  inset: number;
+  holdsActive: boolean;
+  relation?: FoldRelation;
+}) {
+  if (!holdsActive && !relation?.highlighted) return null;
   return (
     <View
       pointerEvents="none"
@@ -731,8 +755,7 @@ function ActiveFill({ theme, inset }: { theme: Theme; inset: number }) {
         left: inset,
         right: inset,
         borderRadius: 6,
-        backgroundColor: theme.colors.border,
-        opacity: 0.5,
+        ...(holdsActive ? { backgroundColor: theme.colors.border, opacity: 0.5 } : { backgroundColor: theme.colors.surface1 }),
       }}
     />
   );
@@ -1265,6 +1288,7 @@ export function ProjectBlock({
   onCancelRename = NOOP,
   renderWorkspace,
   hostLabel = null,
+  relation,
   children,
 }: {
   reference: ProjectRef;
@@ -1295,6 +1319,7 @@ export function ProjectBlock({
   renderWorkspace: (workspace: WorkspaceRef, indent: number, rowIndex?: number, drag?: WorkspaceDrag) => ReactNode;
   /** Host name shown after the project name when several hosts are connected; null hides it. */
   hostLabel?: string | null;
+  relation?: FoldRelation;
   /** Sub-project blocks, hidden while folded. */
   children?: ReactNode;
 }) {
@@ -1322,7 +1347,7 @@ export function ProjectBlock({
     `p:${reference.key}`,
     byStatus ? null : { kind: "project", projectKey: reference.key, groupId },
   );
-  const hover = useHover(view.layout);
+  const hover = useHover(view.layout, relation?.onHover);
   const muted = view.theme.colors.foregroundMuted;
   const t = useT();
   const decorations = useDecorations();
@@ -1380,7 +1405,7 @@ export function ProjectBlock({
             onHoverOut={hover.onHoverOut}
             style={[styles.row, styles.rounded, { paddingLeft: look.projectIndent + shift }]}
           >
-            {holdsActive ? <ActiveFill theme={view.theme} inset={0} /> : null}
+            <FoldedFill theme={view.theme} inset={0} holdsActive={holdsActive} relation={relation} />
             {expandable ? (
               <Icon name={collapsed ? "ChevronRight" : "ChevronDown"} size={look.icon - 1} color={muted} />
             ) : pinnedCount > 0 ? (
