@@ -8,6 +8,8 @@ A colored line means the parent and child agents work in **different workspaces*
 
 Switch to **By relation** to see the chain of agents that started each task. For example, a checkout agent can send a layout check to one agent and payment tests to another. The tree shows both under the checkout agent, even across projects. Switch back to **By project** to see your groups.
 
+Switch to **By status** to see what needs you first. Each project shows once, with all its workspaces, under its most urgent one: Needs input, Failed, Ready to review, Working, Waiting or Done. The latest change comes first. Projects without a workspace to show are left out, and projects cannot be dragged here. The sidebar reopens in the view you used last on that device.
+
 ## Turn on the view
 
 Use Paseo 0.16 or later on both the app and the daemon. Enable plugins on the host. The plugin needs no extra account, token or external tool.
@@ -38,7 +40,7 @@ Use the palette on a group or project to pick one of 11 colors, search Lucide ic
 Open **Display → Settings…** in the sidebar toolbar to preview changes.
 
 - **Activity** — Choose a spinning circle, running cat or dog, hopping rabbit or launching rocket. Pick its color and where status appears.
-- **Lines** — Choose 1, 2 or 3 pixels and a color for both views. The default is 2 pixels with automatic colors. **Lines between workspaces** controls the colored links and counts in By project. Local branches stay visible.
+- **Lines** — Choose 1, 2 or 3 pixels and a color for all views. The default is 2 pixels with automatic colors. **Lines between workspaces** controls the colored links and counts in By project and By status. Local branches stay visible.
 - **Appearance** — Adjust text size, row height, spacing and indentation. Choose whether to show project icons, bold group names and host tags.
 - **Workspaces** — Sort by name, creation time, last prompt or **Manual**. **Manual** keeps the order you set by dragging and puts new workspaces at the top. Show a title or branch name, with optional labels below. **Pull requests** shows the branch's GitHub pull request and its check status under the name. Select the number to open it in GitHub. Use the right side for changed lines or last activity. Choose whether to show background workspaces and a separate Pinned section.
 

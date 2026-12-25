@@ -7,6 +7,9 @@ export type Indicator = WorkspaceIndicator | "waiting";
 /** Paseo's order for a folded project's status: the first one present wins. */
 const URGENCY: readonly Indicator[] = ["needs_input", "failed", "running", "waiting", "attention", "done"];
 
+/** By status puts unread work before running work, because the user has to act on it. */
+export const STATUS_SECTIONS: readonly Indicator[] = ["needs_input", "failed", "attention", "running", "waiting", "done"];
+
 /** Stands in for the project key of a workspace without a project. Real keys are JSON arrays. */
 export const NO_PROJECT_KEY = "no-project";
 
@@ -32,13 +35,42 @@ export function agentIndicator(agent: {
 }
 
 /** The most urgent of the given workspace statuses. Unknown values are ignored. */
-export function mostUrgent(statuses: Iterable<string>): Indicator {
-  let best = URGENCY.length - 1;
+export function mostUrgent(statuses: Iterable<string>, order: readonly Indicator[] = URGENCY): Indicator {
+  let best = order.length - 1;
   for (const status of statuses) {
-    const rank = URGENCY.indexOf(status as Indicator);
+    const rank = order.indexOf(status as Indicator);
     if (rank !== -1 && rank < best) best = rank;
   }
-  return URGENCY[best];
+  return order[best];
+}
+
+/** A row of By status: a whole project, or a workspace without one (`project` is null). */
+export interface StatusRow<Workspace> {
+  readonly project: string | null;
+  readonly workspace: Workspace;
+}
+
+/**
+ * The sections of By status. A project shows once, where its most urgent workspace puts it.
+ * `workspacesIn` lists the workspaces with a status, latest change first, and the rows keep that
+ * order. `projectOf` names the project a workspace shows under, null when it has none, or undefined
+ * when that project is not in the list.
+ */
+export function statusSections<Workspace>(
+  workspacesIn: (status: Indicator) => readonly Workspace[],
+  projectOf: (workspace: Workspace) => string | null | undefined,
+) {
+  const placed = new Set<string>();
+  return STATUS_SECTIONS.flatMap((status) => {
+    const rows: StatusRow<Workspace>[] = [];
+    for (const workspace of workspacesIn(status)) {
+      const project = projectOf(workspace);
+      if (project === undefined || (project !== null && placed.has(project))) continue;
+      if (project !== null) placed.add(project);
+      rows.push({ project, workspace });
+    }
+    return rows.length ? [{ status, foldKey: `s:${status}`, rows }] : [];
+  });
 }
 
 /** Newest first by the chosen time, like the app; "last prompt" falls back to creation. */

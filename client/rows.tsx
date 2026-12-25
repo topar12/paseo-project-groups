@@ -9,9 +9,9 @@ import {
   type WorkspaceRef,
 } from "@getpaseo/plugin/client";
 import { Icon, TextInput } from "@getpaseo/plugin/client/ui";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { Pressable, Text, View } from "react-native";
-import { useDrag, useDragHandle, useDragSlot, useOptionalDragHandle } from "./drag";
+import { useDrag, useDragHandle, useDragSlot, useOptionalDragHandle, useOptionalDragSlot } from "./drag";
 import { DecorIcon, useDecorations } from "./decor";
 import { useT } from "./i18n";
 import { useLook, type Look } from "./look";
@@ -23,6 +23,7 @@ import {
   mostUrgent,
   NO_PROJECT_KEY,
   projectKeyOf,
+  STATUS_SECTIONS,
   type Indicator,
 } from "./model";
 import { usePullRequest, type CheckSummary, type PullRequest } from "./pull-requests";
@@ -562,6 +563,56 @@ export function UngroupedHeader({
   );
 }
 
+/** The heading of a section in By status, with the dot its workspaces have. */
+export function StatusHeader({
+  status,
+  members,
+  count,
+  collapsed,
+  view,
+  onToggle,
+}: {
+  status: Indicator;
+  /** Ref keys of the section's projects, their sub-projects and its workspaces without a project. */
+  members: readonly string[];
+  count: number;
+  collapsed: boolean;
+  view: PluginSidebarViewProps;
+  onToggle: () => void;
+}) {
+  const look = useLook();
+  const styles = useRowStyles(view.theme);
+  const t = useT();
+  const title = t(`status.${status}`);
+  const inside = (item: PluginWorkspaceSnapshot) =>
+    (members.includes(projectKeyOf(item)) || members.includes(item.ref.key)) && isListed(item, look);
+  const holdsActive = useHoldsActive(view, collapsed ? inside : null);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t(collapsed ? "common.expand" : "common.collapse", { name: title })}
+      accessibilityState={{ expanded: !collapsed }}
+      {...sidebarNavProps({ pgNav: "" })}
+      onPress={onToggle}
+      style={styles.header}
+    >
+      {holdsActive ? <ActiveFill theme={view.theme} inset={4} /> : null}
+      <Icon
+        name={collapsed ? "ChevronRight" : "ChevronDown"}
+        size={look.icon - 1}
+        color={view.theme.colors.foregroundMuted}
+      />
+      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: indicatorColor(status, view.theme) }} />
+      <Text selectable={false} numberOfLines={1} style={styles.mutedHeading}>
+        {title}
+      </Text>
+      <Text selectable={false} style={styles.detail}>
+        {count}
+      </Text>
+    </Pressable>
+  );
+}
+
 export function EmptyGroupRow({ groupId, view }: { groupId: string; view: PluginSidebarViewProps }) {
   const look = useLook();
   const styles = useRowStyles(view.theme);
@@ -647,9 +698,12 @@ const NOOP = () => {};
  * Most urgent workspace status for a folded row, or "done" when `where` is null.
  * Grouping by indicator returns only the statuses present, not every workspace.
  */
-function useFoldedStatus(where: ((item: PluginWorkspaceSnapshot) => boolean) | null): Indicator {
+function useFoldedStatus(
+  where: ((item: PluginWorkspaceSnapshot) => boolean) | null,
+  order?: readonly Indicator[],
+): Indicator {
   const groups = useWorkspaces({ where: where ?? (() => false), groupBy: (item) => item.indicator });
-  return mostUrgent(groups.map((group) => group.key));
+  return mostUrgent(groups.map((group) => group.key), order);
 }
 
 /** True when the open workspace matches `where`, so a folded row can show it is inside. */
@@ -1196,6 +1250,7 @@ export function TimeAgo({ iso, style }: { iso: string; style: object }) {
 export function ProjectBlock({
   reference,
   groupId,
+  byStatus = false,
   nested,
   subProjects,
   collapsed,
@@ -1205,6 +1260,7 @@ export function ProjectBlock({
   onToggle,
   onMenu,
   renameFrom = null,
+  renameRow,
   onRename = NOOP,
   onCancelRename = NOOP,
   renderWorkspace,
@@ -1213,6 +1269,8 @@ export function ProjectBlock({
 }: {
   reference: ProjectRef;
   groupId: string | null;
+  /** In By status the project's place follows its status: it cannot be dragged, and its folded badge matches the section. */
+  byStatus?: boolean;
   /** Shown under its parent project, one indent step in. */
   nested: boolean;
   /** Ref keys of the projects shown under this one; folding rolls their status up. */
@@ -1229,6 +1287,8 @@ export function ProjectBlock({
    * field starting from it. Null otherwise.
    */
   renameFrom?: string | null;
+  /** The row with the name field, while there is one. */
+  renameRow?: Ref<View>;
   /** Called with the typed name. Submit and blur both call it. */
   onRename?: (reference: ProjectRef, typed: string) => void;
   onCancelRename?: () => void;
@@ -1249,7 +1309,7 @@ export function ProjectBlock({
   const expandable = hasListedRows(workspaces.length, subProjects.length);
   const rolledUp = (item: PluginWorkspaceSnapshot) =>
     (projectKeyOf(item) === reference.key || subProjects.includes(projectKeyOf(item))) && isListed(item, look);
-  const status = useFoldedStatus(collapsed && look.showFoldedStatus ? rolledUp : null);
+  const status = useFoldedStatus(collapsed && look.showFoldedStatus ? rolledUp : null, byStatus ? STATUS_SECTIONS : undefined);
   const holdsActive = useHoldsActive(view, collapsed ? rolledUp : null);
   // A sub-project sits where its parent's workspaces start.
   const shift = nested ? look.workspaceIndent - look.projectIndent : 0;
@@ -1258,11 +1318,10 @@ export function ProjectBlock({
   // tag to the far edge. `flex: 0` would collapse it on web, so drop `flex` altogether.
   const { flex: _fill, ...nameBase } = styles.projectName;
   const nameText = { ...nameBase, flexShrink: 1 };
-  const slotRef = useDragSlot(`p:${reference.key}`, {
-    kind: "project",
-    projectKey: reference.key,
-    groupId,
-  });
+  const slotRef = useOptionalDragSlot(
+    `p:${reference.key}`,
+    byStatus ? null : { kind: "project", projectKey: reference.key, groupId },
+  );
   const hover = useHover(view.layout);
   const muted = view.theme.colors.foregroundMuted;
   const t = useT();
@@ -1276,7 +1335,10 @@ export function ProjectBlock({
     if (!expandable || controller.recentlyDropped()) return;
     onToggle(reference.key);
   }, [controller, expandable, onToggle, reference.key]);
-  const handle = useDragHandle({ kind: "project", key: reference.key, label: name }, expandable ? toggle : NOOP);
+  const handle = useOptionalDragHandle(
+    byStatus ? null : { kind: "project", key: reference.key, label: name },
+    expandable ? toggle : NOOP,
+  );
   const create = useCallback(() => view.navigation.openProject(reference), [view.navigation, reference]);
   const button = {
     color: view.theme.colors.foregroundMuted,
@@ -1292,7 +1354,7 @@ export function ProjectBlock({
     // lands next to the parent.
     <View ref={nested ? undefined : slotRef} style={dragging ? { opacity: 0.4 } : undefined}>
       {renameFrom !== null ? (
-        <View style={[styles.row, styles.rounded, { paddingLeft: look.projectIndent + shift }]}>
+        <View ref={renameRow} style={[styles.row, styles.rounded, { paddingLeft: look.projectIndent + shift }]}>
           <View style={{ width: look.icon - 1 }} />
           <Icon name="FolderPen" size={look.icon} color={muted} />
           <NameField
@@ -1304,16 +1366,16 @@ export function ProjectBlock({
           />
         </View>
       ) : (
-        <View {...handle.pressCapture}>
+        <View {...handle?.pressCapture}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={expandable ? t(collapsed ? "common.expand" : "common.collapse", { name }) : name}
             accessibilityState={expandable ? { expanded: !collapsed } : undefined}
             {...sidebarNavProps({ pgNav: "" })}
-            accessibilityHint={t("project.dragHint")}
+            accessibilityHint={byStatus ? undefined : t("project.dragHint")}
             onPress={expandable ? toggle : undefined}
-            onLongPress={handle.onLongPress}
-            onPressOut={handle.onPressOut}
+            onLongPress={handle?.onLongPress}
+            onPressOut={handle?.onPressOut}
             onHoverIn={hover.onHoverIn}
             onHoverOut={hover.onHoverOut}
             style={[styles.row, styles.rounded, { paddingLeft: look.projectIndent + shift }]}

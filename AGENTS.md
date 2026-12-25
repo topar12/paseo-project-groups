@@ -9,7 +9,7 @@ contributor's own setup and is never committed.
 - Open an issue before a PR. One issue per PR, small diffs, no new settings unless the issue asks.
 - Every bug fix comes with a test that fails without the fix.
 - New UI strings: add them to en, es, ko and zh-CN in `client/messages.ts`.
-- A new display option must work in both By project and By relation (`test/view-parity.test.cjs`).
+- A new display option must work in By project, By relation and By status (`test/view-parity.test.cjs`).
 
 ## Commands
 
@@ -20,9 +20,9 @@ contributor's own setup and is never committed.
 
 ## Code map
 
-- `client/view.tsx`: sidebar view, sections, folding, By project / By relation modes.
+- `client/view.tsx`: sidebar view, sections, folding, By project / By relation / By status modes.
 - `client/rows.tsx`: group, project and workspace rows, folded status badge, active-workspace fill.
-- `client/model.ts`: pure helpers (groups, moves, sub-projects, sorting).
+- `client/model.ts`: pure helpers (groups, moves, sub-projects, sorting, By status sections).
 - `client/drag.tsx` + `client/hit.ts`: drag and drop and drop targets.
 - `client/relationship-model.ts`, `client/relationships.tsx`, `client/relationship-rail.tsx`:
   parent and child agents, By relation rows and lines.

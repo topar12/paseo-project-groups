@@ -43,13 +43,17 @@ export const workspaceOrderDocument = defineSettings({
 
 export type WorkspaceOrderValues = z.infer<typeof workspaceOrderDocument.schema>;
 
-/** Folded groups and projects. Device scope because folding is a per-screen preference. */
+export const VIEW_MODES = ["project", "relation", "status"] as const;
+export type ViewMode = (typeof VIEW_MODES)[number];
+
+/** The chosen view and what is folded in it. Device scope because both are per-screen preferences. */
 export const layoutDocument = defineSettings({
   id: "layout",
   scope: "device",
   version: 1,
   schema: z.object({
     collapsed: z.array(z.string()).default([]),
+    mode: z.enum(VIEW_MODES).default("project"),
   }),
 });
 
@@ -96,7 +100,7 @@ export const appearanceDocument = defineSettings({
     showLabels: z.boolean().default(true),
     showPinned: z.boolean().default(true),
     /**
-     * In the project view, lines between parent and child agents in other workspaces, the child
+     * In By project and By status, lines between parent and child agents in other workspaces, the child
      * count and the family highlight. The "By relation" view does not depend on it.
      */
     showRelations: z.boolean().default(true),

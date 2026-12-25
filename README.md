@@ -39,8 +39,9 @@ The screenshots use sample projects and conversations. In **Launch checkout v2**
 | **Count and arrow** | Expand the running subagents in that workspace. Click a name to open its work. When the last one finishes, the list disappears automatically. |
 | **Colored line and fork count** | Trace work in other workspaces, also into folded rows. Hover over a connected row to highlight the family. |
 | **By relation** | Follow the parent and child agents in a tree, even when their projects belong to different groups. |
+| **By status** | See what needs you first. Whole projects sit under Needs input, Failed, Ready to review, Working, Waiting or Done, by their most urgent workspace. |
 
-Both views show running subagents within a workspace, with their own model and reasoning effort when available. Finished tasks leave the sidebar without being archived. On the plugin’s host, this includes provider-managed workers such as Codex subagents. Opening their native panel requires Paseo 0.19 or later. Older clients open the parent conversation.
+All views show running subagents within a workspace, with their own model and reasoning effort when available. Finished tasks leave the sidebar without being archived. On the plugin’s host, this includes provider-managed workers such as Codex subagents. Opening their native panel requires Paseo 0.19 or later. Older clients open the parent conversation.
 
 ## Make the sidebar yours
 

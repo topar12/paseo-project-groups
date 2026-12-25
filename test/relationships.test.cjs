@@ -737,17 +737,19 @@ test("always-visible rail uses deterministic family color, promotes active/hover
   assert.equal(collapsedHarness.savedLayouts.length, 0);
 });
 
-/** Mounts By project with every row at a known height, to read which rows the lines connect. */
+/** Mounts the sidebar with every row at a known height, to read which rows the lines connect. */
 async function mountLines(t, options, syncRect = false) {
   const { refs, ...data } = sampleCrossProjectData();
-  const rows = ["g:lead", "g:team", "ungrouped", ...Object.values(refs).map((item) => item.key)];
+  const rows = ["g:lead", "g:team", "ungrouped", "s:done", "s:running", ...Object.values(refs).map((item) => item.key)];
   const harness = makeHarness({
     ...data,
     ...options(refs),
     syncRect,
     rowTop(element) {
       const row = [].concat(element.props.children)[0]?.props ?? {};
-      const index = rows.indexOf(row.group ? `g:${row.group.id}` : row.projects ? "ungrouped" : row.reference?.key);
+      const index = rows.indexOf(
+        row.group ? `g:${row.group.id}` : row.projects ? "ungrouped" : row.members ? `s:${row.status}` : row.reference?.key,
+      );
       return Math.max(0, index) * 100;
     },
   });
@@ -799,6 +801,14 @@ test("a connection line ends at the folded row that hides the agent", async (t) 
     "Ungrouped": [
       (refs) => ({ groups: team(refs).slice(0, 1), collapsed: ["u"] }),
       ({ wCli }) => ({ from: [wCli.key], to: ["ungrouped"] }),
+    ],
+    "a By status section, with the parent and the other child in another": [
+      () => ({ mode: "status", collapsed: ["s:running"] }),
+      ({ wCli, wRep }) => ({ from: [wCli.key], to: [wRep.key, "s:running"] }),
+    ],
+    "the By status section that holds the parent and a child": [
+      () => ({ mode: "status", collapsed: ["s:done"] }),
+      ({ wPerm }) => ({ from: ["s:done"], to: [wPerm.key] }),
     ],
     "both ends, behind one row": [
       ({ pCli, pRep, pPerm }) => ({

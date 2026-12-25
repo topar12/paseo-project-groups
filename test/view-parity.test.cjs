@@ -535,13 +535,13 @@ test("By relation matches By project for custom workspace text color, openWithSt
 
 // --- Toolbar ---
 
-/** The toolbar's children after the By project / By relation switch, as [kind, outer width]. */
-function toolbarTail(renderer, iconSize) {
+/** The toolbar's buttons beside the view switch, as [kind, outer width]. */
+function toolbarButtons(renderer, iconSize) {
   const relationButton = renderer.root.findByProps({ accessibilityLabel: "By relation", accessibilityRole: "button" });
   const modeSwitch = relationButton.parent;
   const toolbar = modeSwitch.parent;
-  const children = toolbar.children.filter((child) => typeof child === "object");
-  return children.slice(children.indexOf(modeSwitch) + 1).map((child) => {
+  const buttons = toolbar.children.at(-1).children.filter((child) => typeof child === "object");
+  return buttons.map((child) => {
     const style = flattenStyle(child.props.style);
     if (child.type === "Pressable" && child.props.accessibilityRole === "button" && style.padding !== undefined) {
       return [child.props.accessibilityLabel, iconSize + 2 * style.padding];
@@ -555,18 +555,18 @@ test("the By project / By relation switch stays put: By relation keeps an empty 
   const { DEFAULT_APPEARANCE, lookFrom } = harness.load("client/look.tsx");
   const iconSize = lookFrom(DEFAULT_APPEARANCE).icon;
 
-  const [fold] = toolbarTail(renderer, iconSize);
+  const [, fold] = toolbarButtons(renderer, iconSize);
   assert.equal(fold[0], "Collapse all");
 
   act(() =>
     renderer.root.findByProps({ accessibilityLabel: "By relation", accessibilityRole: "button" }).props.onPress(),
   );
-  const [slot] = toolbarTail(renderer, iconSize);
+  const [, slot] = toolbarButtons(renderer, iconSize);
   assert.equal(slot[0], "View", "By relation shows an empty slot where Collapse all was");
   assert.equal(slot[1], fold[1], "the empty slot is as wide as the Collapse all button");
   const slotNode = renderer.root
     .findByProps({ accessibilityLabel: "By relation", accessibilityRole: "button" })
-    .parent.parent.children.filter((child) => typeof child === "object")
+    .parent.parent.children.at(-1).children.filter((child) => typeof child === "object")
     .find((child) => child.type === "View" && flattenStyle(child.props.style).width === slot[1]);
   assert.equal(slotNode.props.pointerEvents, "none", "the empty slot takes no presses");
   assert.equal(slotNode.children.length, 0, "the empty slot has nothing to read or press");
@@ -795,5 +795,38 @@ test("French check summaries use status colors in both themes and stay outside t
       }
       assert.equal(flattenStyle(summary.findByType("Text").props.style).color, color);
     }
+  }
+});
+
+// --- By status shows the same rows as By project, under other headings ---
+
+test("By status honours every display option like By project", (t) => {
+  const data = parityFixture();
+  const [first] = data.workspaces;
+  const extra = (id, name, rest) => ({ ...first, ref: ref("workspace", "host-a", id), id, name, title: name, ...rest });
+  data.workspaces.push(
+    extra("w-pinned", "Pinned task", { pinnedAt: "2026-01-06T10:00:00Z", diffStat: { additions: 3, deletions: 1 } }),
+    extra("w-helper", "Helper task", { background: true }),
+  );
+  const rows = (mode, appearance) => {
+    const harness = makeHarness({ locale: "en", ...data, mode, appearance, workspaceOrder: manualOrder });
+    const { root } = harness.mount();
+    t.after(() => harness.unmount());
+    const { StatusDot } = harness.load("client/rows.tsx");
+    const text = (node) => (typeof node === "string" ? node : node.children.map(text).join(" "));
+    return root
+      .findAll((node) => node.type === "Pressable" && String(node.props.accessibilityLabel ?? "").startsWith("Open "))
+      .map((node) => [text(node), node.findAllByType(StatusDot).map(({ props }) => [props.color, props.running])]);
+  };
+  const defaults = rows("project", {});
+  for (const appearance of [
+    {}, { workspaceSort: "created" }, { workspaceSort: "lastPrompt" }, { workspaceSort: "manual" },
+    { workspaceTitle: "branch" }, { showBranch: true }, { showLabels: false }, { showStatusDots: false },
+    { showPinned: false }, { showBackground: true }, { rowTrailing: "none" }, { showRelations: false },
+  ]) {
+    const name = JSON.stringify(appearance);
+    const byProject = rows("project", appearance);
+    assert.deepEqual(rows("status", appearance), byProject, name);
+    if (name !== "{}") assert.notDeepEqual(byProject, defaults, `${name} changes the fixture's rows`);
   }
 });

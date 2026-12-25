@@ -8,6 +8,8 @@ Una **línea de color** une a los agentes que trabajan en espacios distintos. Si
 
 Cambia a **Por relación** para ver quién inició cada tarea. Por ejemplo, el agente que prepara la pantalla de pago puede encargar la revisión del diseño móvil y las pruebas de pago a dos subagentes. Ambos aparecen debajo del agente que los inició, incluso si trabajan en proyectos distintos. Vuelve a **Por proyecto** para ver los grupos.
 
+Cambia a **Por estado** para ver primero lo que te necesita. Cada proyecto aparece una vez, con todos sus espacios, bajo el estado del más urgente. El cambio más reciente va primero. Los proyectos sin espacios que mostrar no aparecen, y aquí no se pueden arrastrar proyectos. La barra lateral se abre en la última vista que usaste en ese dispositivo.
+
 ## Activar la vista
 
 Tanto la aplicación como el servicio de Paseo necesitan la versión 0.16 o posterior. Activa los plugins en el host. No necesitas cuentas, credenciales ni herramientas adicionales.
@@ -38,7 +40,7 @@ Usa la paleta de un grupo o proyecto para elegir entre 11 colores, buscar iconos
 Abre **Opciones de vista → Ajustes…** para ver cómo quedarán los cambios.
 
 - **Actividad** permite elegir un círculo giratorio, un gato o un perro corriendo, un conejo saltando o un cohete despegando. También puedes cambiar el color y dónde aparece el estado.
-- **Líneas** cambia el color y el grosor en ambas vistas. Puedes elegir 1, 2 o 3 píxeles. El valor inicial es de 2 píxeles con colores automáticos. Si desactivas **Líneas entre espacios**, las ramas internas siguen visibles.
+- **Líneas** cambia el color y el grosor en todas las vistas. Puedes elegir 1, 2 o 3 píxeles. El valor inicial es de 2 píxeles con colores automáticos. Si desactivas **Líneas entre espacios**, las ramas internas siguen visibles.
 - **Apariencia** ajusta el tamaño del texto, la altura de las filas, la distancia entre grupos y la sangría. Puedes mostrar los iconos de proyecto, los grupos en negrita y las etiquetas de host.
 - **Espacios de trabajo** permite ordenar por nombre, creación, último mensaje o **Manual**. **Manual** mantiene el orden que fijas al arrastrar y pone arriba los espacios de trabajo nuevos. Puedes usar el nombre de la rama como título, mostrar etiquetas debajo y ver las líneas modificadas o la última actividad a la derecha. **Solicitudes de extracción** muestra bajo el nombre la solicitud de extracción de GitHub de la rama y el estado de sus comprobaciones. Selecciona el número para abrirla en GitHub.
 

@@ -267,6 +267,8 @@ function makeHarness({
   groups = [],
   parents = {},
   collapsed = [],
+  mode = "project",
+  layoutReadable = true,
   appearance = {},
   workspaceOrder = {},
   activeAgent = null,
@@ -295,7 +297,7 @@ function makeHarness({
   let currentGroups = [...groups];
   let currentParents = { ...parents };
   let groupsRevision = 1;
-  let currentCollapsed = [...collapsed];
+  let currentLayout = { collapsed: [...collapsed], mode };
   let layoutRevision = 1;
   let currentWorkspaceOrder = { ...workspaceOrder };
   let workspaceOrderRevision = 1;
@@ -351,9 +353,10 @@ function makeHarness({
         });
       }
       if (doc.id === "layout") {
-        return readySettings(`l${layoutRevision}`, { collapsed: currentCollapsed }, async (next) => {
-          savedLayouts.push(next.collapsed);
-          currentCollapsed = [...next.collapsed];
+        if (!layoutReadable) return { ...readySettings("l0"), status: "invalid" };
+        return readySettings(`l${layoutRevision}`, currentLayout, async (next) => {
+          if (next.collapsed !== currentLayout.collapsed) savedLayouts.push(next.collapsed);
+          currentLayout = next;
           layoutRevision += 1;
           listener?.();
           return true;
@@ -490,6 +493,8 @@ function makeHarness({
 
   return {
     load,
+    /** Shows a change a test made to `workspaces`, `projects` or `agents`. */
+    rerender: () => listener(),
     mount() {
       act(() => {
         renderer = create(renderTree(), { createNodeMock });
@@ -530,6 +535,7 @@ function makeHarness({
     toasts,
     toastErrors,
     savedLayouts,
+    layout: () => currentLayout,
     savedGroups,
     savedWorkspaceOrders,
     savedAppearances,
