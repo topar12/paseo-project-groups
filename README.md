@@ -59,7 +59,7 @@ Open **Display → Settings…** at the top of the sidebar. The preview responds
 
 The host running the plugin saves group membership, order, nesting, colors, icons and the workspace order you set by dragging. Each device saves its own appearance and fold state. The plugin uses Paseo’s local daemon for project images, labels, read state, project actions, folder search and provider subagent status. When you type a path in **Add folder…**, it reads the folder names there. When Paseo omits a Codex worker’s model or effort, the plugin checks those two fields in the local Codex state database for that running worker. It contacts no external service. [Data access and limits](OVERVIEW.md#data-and-limits)
 
-**Update in place.** Removing the plugin deletes its saved groups and decorations.
+**Update in place.** Removing the plugin deletes its saved groups and decorations, so back up `~/.paseo/plugin-settings/project-groups/` first.
 
 ```sh
 paseo plugin update project-groups
