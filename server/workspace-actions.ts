@@ -3,6 +3,11 @@ import type { labelCatalogRpc, markWorkspaceRpc, providerSubagentsRpc, ProviderS
 import { readCodexModels } from "./codex-models";
 import type { DaemonConnection } from "./daemon";
 
+/** The first line of a task, which can be a whole prompt. The sidebar has no room for more. */
+function firstLine(task: string | null | undefined): string | undefined {
+  return task?.split("\n").map((line) => line.trim()).find(Boolean)?.slice(0, 200);
+}
+
 export function createWorkspaceActions(connection: DaemonConnection, lookup = readCodexModels) {
   return {
     subagents({ parents }: RpcInput<typeof providerSubagentsRpc>): Promise<RpcOutput<typeof providerSubagentsRpc>> {
@@ -27,6 +32,14 @@ export function createWorkspaceActions(connection: DaemonConnection, lookup = re
               if (child.model) item.model = child.model;
               if (child.thinkingOptionId) item.thinkingOptionId = child.thinkingOptionId;
               if (child.subtitle) item.subtitle = child.subtitle;
+              const task = firstLine(child.description);
+              if (task) item.description = task;
+              // omp has no subtitle and writes "scout · model (provider)" in the title.
+              const split = child.provider === "omp" && !item.subtitle ? child.title?.lastIndexOf(" · ") ?? -1 : -1;
+              if (split > 0) {
+                item.title = child.title!.slice(0, split);
+                item.subtitle = child.title!.slice(split + 3);
+              }
               subagents.push(item);
               if (child.provider === "codex" && (!item.model || !item.thinkingOptionId)) codex.push(item);
             }

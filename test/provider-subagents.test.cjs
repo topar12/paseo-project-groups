@@ -94,7 +94,7 @@ test("provider children are visible without separate Paseo agents, including nes
   assert.ok(!textOf(renderer.toJSON()).includes("Marks"));
 });
 
-test("only local parents are queried and only sidebar fields are returned", async () => {
+test("only local parents are queried, and only sidebar fields and the first line of the task are returned", async () => {
   const load = createLoader();
   const calls = [];
   const connection = load("server/daemon.ts").createDaemonConnection(() => ({
@@ -103,14 +103,15 @@ test("only local parents are queried and only sidebar fields are returned", asyn
     listProviderSubagents: async (id) => {
       calls.push(id);
       if (id === "gone") throw new Error("gone");
-      return { subagents: rows.map((item) => ({ ...item, description: "private task", cwd: "/path" })) };
+      return { subagents: rows.map((item) => ({ ...item, description: "\n  Check the layout \nprivate details", cwd: "/path" })) };
     },
   }));
   try {
     const read = load("server/workspace-actions.ts").createWorkspaceActions(connection).subagents;
     const result = await read({ parents: [parent, { id: "other", hostId: "host-b" }, { id: "gone", hostId: "host-a" }] });
     assert.deepEqual(calls.sort(), ["gone", "main"]);
-    assert.deepEqual(plain(result.subagents), rows.filter((row) => row.status === "running"));
+    assert.deepEqual(plain(result.subagents),
+      rows.filter((row) => row.status === "running").map((row) => ({ ...row, description: "Check the layout" })));
   } finally {
     await connection.close();
   }
@@ -171,6 +172,57 @@ test("provider model and effort come from the worker, including partial and prov
       assert.ok(textOf(row).includes(detail), `${mode}: ${textOf(row)}`);
       assert.ok(row.props.accessibilityHint.includes(detail));
     }
+  }
+});
+
+test("a subagent's row says what it does, with its kind as a pill and the model after it", (t) => {
+  const workers = [
+    { ...rows[0], id: "a", title: "scout", description: "Find where retry delays are computed", subtitle: "gpt-5 (openai)" },
+    { ...rows[0], id: "b", title: "scout", description: "List the callers", subtitle: "scout · Sonnet · High" },
+    { ...rows[0], id: "c", title: "Reader", subtitle: "Reader" },
+    { ...rows[0], id: "d", title: null, description: "Untitled work" },
+    { ...rows[0], id: "e", title: "Same", description: "Same" },
+  ];
+  const harness = providerHarness(() => ({ open() {} }), () => workers);
+  const renderer = harness.mount();
+  t.after(() => harness.unmount());
+  for (const mode of ["By project", "By relation", "By status"]) {
+    act(() => renderer.root.findByProps({ accessibilityLabel: mode }).props.onPress());
+    for (const [name, pill, detail] of [
+      ["Find where retry delays are computed", "scout", "gpt-5 (openai)"],
+      ["List the callers", "scout", "Sonnet · High"],
+      ["Reader", null, null],
+      ["Untitled work", null, null],
+      ["Same", null, null],
+    ]) {
+      const row = renderer.root.findByProps({ accessibilityLabel: "Open " + name, accessibilityRole: "button" });
+      const texts = row.findAllByType("Text").map(textOf);
+      assert.deepEqual(texts, [pill, name, detail].filter(Boolean), `${mode}: ${name}`);
+      assert.equal(row.props.accessibilityHint, ["Working", pill, detail].filter(Boolean).join(", "));
+    }
+  }
+});
+
+test("omp's title is split into the kind of worker and its model", async () => {
+  const load = createLoader();
+  const connection = load("server/daemon.ts").createDaemonConnection(() => ({
+    connect: async () => {}, close: async () => {},
+    getLastServerInfoMessage: () => ({ serverId: "host-a" }),
+    listProviderSubagents: async () => ({ subagents: [
+      { ...rows[0], provider: "omp", title: "scout · gpt-5 (openai)", description: "x".repeat(5000) },
+      { ...rows[0], provider: "omp", title: "scout", description: null },
+      { ...rows[0], provider: "claude", title: "Fix a · b" },
+    ] }),
+  }));
+  try {
+    const { subagents } = await load("server/workspace-actions.ts").createWorkspaceActions(connection).subagents({ parents: [parent] });
+    assert.deepEqual(plain(subagents), [
+      { ...rows[0], title: "scout", subtitle: "gpt-5 (openai)", description: "x".repeat(200) },
+      { ...rows[0], title: "scout" },
+      { ...rows[0], title: "Fix a · b" },
+    ]);
+  } finally {
+    await connection.close();
   }
 });
 
