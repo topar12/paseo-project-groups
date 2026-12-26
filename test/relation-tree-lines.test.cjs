@@ -5,13 +5,14 @@ const { flattenStyle, makeHarness, ref } = require("./helpers/loader.cjs");
 
 // Each agent has its own workspace and project, so every By relation row carries a project line
 // and stands taller than one line of text: the case from #77.
-function treeFixture() {
-  const entries = [
-    { id: "lead", title: "Lead", parent: null, indicator: "done", status: "idle" },
-    { id: "docs", title: "Docs", parent: "lead", indicator: "done", status: "idle" },
-    { id: "check", title: "Check", parent: "docs", indicator: "done", status: "idle" },
-    { id: "build", title: "Build", parent: "lead", indicator: "running", status: "running" },
-  ];
+const ENTRIES = [
+  { id: "lead", title: "Lead", parent: null, indicator: "done", status: "idle" },
+  { id: "docs", title: "Docs", parent: "lead", indicator: "done", status: "idle" },
+  { id: "check", title: "Check", parent: "docs", indicator: "done", status: "idle" },
+  { id: "build", title: "Build", parent: "lead", indicator: "running", status: "running" },
+];
+
+function treeFixture(entries) {
   const agentRef = (id) => ref("agent", "host-a", `ag-${id}`);
   const projects = [];
   const workspaces = [];
@@ -38,8 +39,8 @@ function treeFixture() {
   return { locale: "en", projects, workspaces, agents };
 }
 
-function mountTree(t) {
-  const harness = makeHarness(treeFixture());
+function mountTree(t, entries = ENTRIES, appearance = {}) {
+  const harness = makeHarness({ ...treeFixture(entries), appearance });
   const renderer = harness.mount();
   t.after(() => harness.unmount());
   act(() => renderer.root.findByProps({ accessibilityLabel: "By relation" }).props.onPress());
@@ -59,10 +60,11 @@ function treeRow(renderer, title) {
   const row = press.parent;
   const pressStyle = flattenStyle(press.props.style);
   const name = press.find((node) => node.type === "Text" && node.props.children === title);
-  const slot = press.find((node) => node.type === "View" && flattenStyle(node.props.style).flexShrink === 0 &&
+  // No slot when status dots are turned off.
+  const [slot] = press.findAll((node) => node.type === "View" && flattenStyle(node.props.style).flexShrink === 0 &&
     flattenStyle(node.props.style).height === 12);
   const indent = flattenStyle(row.props.style).paddingLeft;
-  const slotWidth = flattenStyle(slot.props.style).width;
+  const slotWidth = slot ? flattenStyle(slot.props.style).width : 0;
   // Tree lines are the row's absolutely placed views outside its button.
   const inButton = (node) => {
     for (let up = node; up && up !== row; up = up.parent) if (up === press) return true;
@@ -73,9 +75,10 @@ function treeRow(renderer, title) {
     .filter((style) => style.position === "absolute");
   return {
     lines,
+    indent,
     titleCenter: pressStyle.paddingTop + flattenStyle(name.props.style).lineHeight / 2,
     rowHeight: pressStyle.minHeight,
-    dotLine: flattenStyle(hostParent(slot).props.style).height,
+    dotLine: slot && flattenStyle(hostParent(slot).props.style).height,
     lineHeight: flattenStyle(name.props.style).lineHeight,
     dotCenter: indent + slotWidth / 2,
     slotEnd: indent + slotWidth,
@@ -125,7 +128,42 @@ test("By relation parents draw their line from the title down to their first chi
   assert.equal(stem(build), undefined);
 });
 
-test("By relation lines run through the parent's dot and reach the child's dot or name (#77)", (t) => {
+/** The default tree with other statuses, such as a running parent. */
+const withStatus = (statuses) => ENTRIES.map((entry) => ({ ...entry, indicator: statuses[entry.id] ?? "done" }));
+
+test("By relation: the line to the children starts below the parent's mark, not across it", (t) => {
+  const renderer = mountTree(t, withStatus({ lead: "running", docs: "needs_input" }));
+  const lead = treeRow(renderer, "Lead");
+  const docs = treeRow(renderer, "Docs");
+  // A running mark is 12 points high and a dot 6.
+  assert.equal(stem(lead).top, lead.titleCenter + 7);
+  assert.equal(stem(docs).top, docs.titleCenter + 4);
+  assert.equal(stem(lead).left + stem(lead).width / 2, lead.dotCenter);
+});
+
+test("By relation: a row at the deepest indent continues the line its own corner is on", (t) => {
+  const chain = ["a", "b", "c", "d", "e", "f"].map((id, index, ids) => ({
+    id, title: id.toUpperCase(), parent: ids[index - 1] ?? null, indicator: "running", status: "running",
+  }));
+  const renderer = mountTree(t, chain);
+  const deepest = treeRow(renderer, "E");
+  const line = deepest.lines.filter((style) => style.bottom === 0).at(-1);
+  assert.equal(line.left + line.width / 2, corner(deepest).x);
+  assert.equal(line.top, corner(deepest).y, "no gap between the corner and the line below it");
+});
+
+test("By relation: with status dots off, no line runs over a name", (t) => {
+  for (const relationWidth of [1, 2, 3]) {
+    const renderer = mountTree(t, ENTRIES, { showStatusDots: false, relationWidth });
+    for (const title of ["Lead", "Docs", "Check", "Build"]) {
+      const { lines, indent } = treeRow(renderer, title);
+      assert.ok(lines.length);
+      for (const line of lines) assert.ok(line.left >= 0 && line.left + line.width < indent, `${title}: ${JSON.stringify(line)}`);
+    }
+  }
+});
+
+test("By relation lines line up with the parent's dot and reach the child's dot or name (#77)", (t) => {
   const renderer = mountTree(t);
   const lead = treeRow(renderer, "Lead");
   const docs = treeRow(renderer, "Docs");
