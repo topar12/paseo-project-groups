@@ -4,6 +4,7 @@ const React = require("react");
 const { act, create } = require("react-test-renderer");
 const {
   createLoader,
+  fills,
   flattenStyle,
   ref,
   textOf,
@@ -274,8 +275,8 @@ test("hovering a related workspace isolates re-renders from unrelated rows, avoi
   });
 
   // Family 1 rows are highlighted.
-  assert.equal(flattenStyle(findRow("Workspace 0").props.style).backgroundColor, theme.colors.surface1);
-  assert.equal(flattenStyle(findRow("Workspace 1").props.style).backgroundColor, theme.colors.surface1);
+  assert.equal(flattenStyle(findRow("Workspace 0").props.style).backgroundColor, fills.related);
+  assert.equal(flattenStyle(findRow("Workspace 1").props.style).backgroundColor, fills.related);
   assert.equal(flattenStyle(findRow("Workspace 2").props.style).backgroundColor, undefined);
   assert.equal(flattenStyle(findRow("Workspace 3").props.style).backgroundColor, undefined);
 
@@ -296,8 +297,8 @@ test("hovering a related workspace isolates re-renders from unrelated rows, avoi
   });
 
   // Family 2 stays highlighted (Workspace 0's stale unhover must NOT clear Workspace 2's hover).
-  assert.equal(flattenStyle(findRow("Workspace 2").props.style).backgroundColor, theme.colors.surface1);
-  assert.equal(flattenStyle(findRow("Workspace 3").props.style).backgroundColor, theme.colors.surface1);
+  assert.equal(flattenStyle(findRow("Workspace 2").props.style).backgroundColor, fills.related);
+  assert.equal(flattenStyle(findRow("Workspace 3").props.style).backgroundColor, fills.related);
   assert.equal(flattenStyle(findRow("Workspace 0").props.style).backgroundColor, undefined);
   assert.equal(flattenStyle(findRow("Workspace 1").props.style).backgroundColor, undefined);
 
@@ -506,7 +507,7 @@ test("multi-root workspace switches highlight and ChildBadge on child hover with
 
   // Initially activeAgent=rootB highlights Multi Root with rootB's count (1) and family color.
   const multiRowInitial = findRow("Multi Root");
-  assert.equal(flattenStyle(multiRowInitial.props.style).backgroundColor, theme.colors.surface1);
+  assert.equal(flattenStyle(multiRowInitial.props.style).backgroundColor, fills.related);
   assert.equal(textOf(findBadge(multiRowInitial)), "1");
   assert.equal(
     flattenStyle(findBadge(multiRowInitial).find((n) => n.type === "Text").props.style).color,
@@ -521,9 +522,9 @@ test("multi-root workspace switches highlight and ChildBadge on child hover with
   });
 
   const multiRowAfterHoverA = findRow("Multi Root");
-  assert.equal(flattenStyle(multiRowAfterHoverA.props.style).backgroundColor, theme.colors.surface1);
-  assert.equal(flattenStyle(findRow("Child A1").props.style).backgroundColor, theme.colors.surface1);
-  assert.equal(flattenStyle(findRow("Child A2").props.style).backgroundColor, theme.colors.surface1);
+  assert.equal(flattenStyle(multiRowAfterHoverA.props.style).backgroundColor, fills.related);
+  assert.equal(flattenStyle(findRow("Child A1").props.style).backgroundColor, fills.related);
+  assert.equal(flattenStyle(findRow("Child A2").props.style).backgroundColor, fills.related);
   assert.equal(flattenStyle(findRow("Child B1").props.style).backgroundColor, undefined);
   assert.equal(textOf(findBadge(multiRowAfterHoverA)), "2");
   assert.equal(
@@ -544,8 +545,8 @@ test("multi-root workspace switches highlight and ChildBadge on child hover with
     findRow("Child A1").props.onHoverOut();
   });
 
-  assert.equal(flattenStyle(findRow("Other Root").props.style).backgroundColor, theme.colors.surface1);
-  assert.equal(flattenStyle(findRow("Other Child").props.style).backgroundColor, theme.colors.surface1);
+  assert.equal(flattenStyle(findRow("Other Root").props.style).backgroundColor, fills.related);
+  assert.equal(flattenStyle(findRow("Other Child").props.style).backgroundColor, fills.related);
   assert.equal(flattenStyle(findRow("Multi Root").props.style).backgroundColor, undefined);
   assert.equal(harness.workspaceHookCounts.get(wStandalone.ref.key) ?? 0, 0);
 
@@ -555,7 +556,7 @@ test("multi-root workspace switches highlight and ChildBadge on child hover with
   });
 
   const multiRowRestored = findRow("Multi Root");
-  assert.equal(flattenStyle(multiRowRestored.props.style).backgroundColor, theme.colors.surface1);
+  assert.equal(flattenStyle(multiRowRestored.props.style).backgroundColor, fills.related);
   assert.equal(textOf(findBadge(multiRowRestored)), "1");
   assert.equal(
     flattenStyle(findBadge(multiRowRestored).find((n) => n.type === "Text").props.style).color,
@@ -583,7 +584,7 @@ test("hovering a folded project highlights its family without re-rendering unrel
   );
   harness.resetCounts();
   act(() => findRow("Expand Folded").props.onHoverIn());
-  assert.equal(flattenStyle(findRow("Open Workspace 0").props.style).backgroundColor, theme.colors.surface1);
+  assert.equal(flattenStyle(findRow("Open Workspace 0").props.style).backgroundColor, fills.related);
   for (const { ref: { key } } of workspaces.slice(2)) assert.equal(harness.workspaceHookCounts.get(key) ?? 0, 0, key);
   harness.unmount();
 });

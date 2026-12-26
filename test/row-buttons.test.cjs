@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { act } = require("react-test-renderer");
-const { makeHarness, theme } = require("./helpers/loader.cjs");
+const { fills, makeHarness, theme } = require("./helpers/loader.cjs");
 
 const ref = (kind, hostId, id) => ({ kind, hostId, id, key: JSON.stringify([hostId, id]) });
 const alpha = ref("project", "host-a", "prj-alpha");
@@ -39,7 +39,7 @@ test("with a mouse, only the hovered button gets a background and a stronger ico
   });
   assert.deepEqual(look(), { background: undefined, icon: theme.colors.foregroundMuted });
   await act(async () => button().props.onHoverIn());
-  assert.deepEqual(look(), { background: theme.colors.surface2, icon: theme.colors.foreground });
+  assert.deepEqual(look(), { background: fills.open, icon: theme.colors.foreground });
   assert.equal(pressable("Rename Work").props.style({ pressed: false }).backgroundColor, undefined);
   await act(async () => button().props.onHoverOut());
   assert.deepEqual(look(), { background: undefined, icon: theme.colors.foregroundMuted });
@@ -53,7 +53,7 @@ test("on touch layouts, rows keep only + and ⋯, with larger, pressable buttons
   const style = pressable("Actions for Work").props.style;
   assert.equal(style({ pressed: false }).padding, 5);
   assert.equal(style({ pressed: false }).backgroundColor, undefined);
-  assert.equal(style({ pressed: true }).backgroundColor, theme.colors.surface2);
+  assert.equal(style({ pressed: true }).backgroundColor, fills.open);
 });
 
 test("a group's ⋯ menu offers icon and color, rename and delete", async (t) => {

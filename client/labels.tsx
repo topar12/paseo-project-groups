@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { Text, View } from "react-native";
 import { labelCatalogRpc } from "../shared/rpc";
+import { chipColors, isDark } from "./colors";
 
 type Theme = PluginSidebarViewProps["theme"];
 
@@ -54,18 +55,9 @@ export function labelKey(name: string): string {
   return name.replace(/\s+/g, " ").trim().toLowerCase();
 }
 
-/** The plugin theme has no scheme flag; a light foreground means a dark theme. */
-export function isDark(theme: Theme): boolean {
-  const match = /^#?([0-9a-f]{6})/i.exec(theme.colors.foreground.trim());
-  if (!match) return true;
-  const value = parseInt(match[1], 16);
-  const luminance = 0.299 * (value >> 16) + 0.587 * ((value >> 8) & 255) + 0.114 * (value & 255);
-  return luminance > 128;
-}
-
-/** Text and ground for a label; a name missing from the catalog uses the muted text color. */
+/** Text and ground for a label; a name missing from the catalog gets a plain chip. */
 export function labelColors(color: string | undefined, theme: Theme): { text: string; ground: string } {
-  if (!color || !FILL[color]) return { text: theme.colors.foregroundMuted, ground: theme.colors.surface2 };
+  if (!color || !FILL[color]) return chipColors(theme);
   return { text: (isDark(theme) ? TEXT_DARK : TEXT_LIGHT)[color], ground: `${FILL[color]}1a` };
 }
 

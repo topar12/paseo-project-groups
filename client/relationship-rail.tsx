@@ -1,6 +1,7 @@
 import type { AgentRef, PluginSidebarViewProps } from "@getpaseo/plugin/client";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Platform, View, type ScrollView } from "react-native";
+import { sidebarGround, withAlpha } from "./colors";
 import { useLook } from "./look";
 import type { RelationshipFamily } from "./relationship-model";
 
@@ -41,8 +42,8 @@ interface MeasurableNode {
  * Refined metro-map rail geometry.
  * - `RAIL_BASE_X = 6`, `LANE_STEP = 8`, `RAIL_RADIUS = 4` (2x pitch-to-radius ratio leaves 4px
  *   of straight horizontal run between an outer curve and the adjacent lane).
- * - `gutterExtra = laneCount * LANE_STEP` puts every vertical lane and opaque `surface0` crossing
- *   bridge strictly inside the pure `surface0` left gutter before the row capsule (`gutterExtra + 4`).
+ * - `gutterExtra = laneCount * LANE_STEP` puts every vertical lane and opaque crossing bridge
+ *   strictly inside the empty left gutter before the row capsule (`gutterExtra + 4`).
  * - `elbowEndX = gutterExtra + RAIL_ELBOW_INSET` (`armEnd = gutterExtra + 16`) keeps the parent
  *   halo right edge (`gutterExtra + 20.75`) safely clear of both `pinned` (`gutterExtra + 22`)
  *   and `narrow` (`gutterExtra + 30`) workspace rows.
@@ -118,16 +119,6 @@ export function familyColor(parentKey: string): string {
 }
 
 /** Convert `#RRGGBB` to `rgba(r, g, b, alpha)` so translucent strokes never dilute opaque halos. */
-export function withAlpha(hex: string, alpha: number): string {
-  const clean = hex.startsWith("#") ? hex.slice(1) : hex;
-  if (clean.length !== 6) return hex;
-  const r = Number.parseInt(clean.slice(0, 2), 16);
-  const g = Number.parseInt(clean.slice(2, 4), 16);
-  const b = Number.parseInt(clean.slice(4, 6), 16);
-  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return hex;
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
-
 type FrameHandle = { kind: "raf"; id: number } | { kind: "timer"; id: ReturnType<typeof setTimeout> };
 
 function scheduleFrame(callback: () => void): FrameHandle {
@@ -762,7 +753,7 @@ function RailItem({
     childDotColor,
     childDotSize,
   } = railStyleTokens(baseHex, tone);
-  const surface = theme.colors.surface0;
+  const surface = sidebarGround(theme);
   const { parent, children, top, bottom } = rail;
   const span = bottom - top;
   const radius = Math.min(RAIL_RADIUS, Math.max(0, span / 2));
@@ -1002,7 +993,7 @@ export function RelationshipRail({
       }
 
       // Vertical bridge halos: when THIS rail is active on an inner lane and its vertical trunk
-      // strictly crosses a dimmed outer rail's horizontal arm, paint a crisp `surface0` vertical gap.
+      // strictly crosses a dimmed outer rail's horizontal arm, paint a crisp vertical gap.
       const verticalCrossings: CrossingBox[] = [];
       if (tone === "active") {
         for (const other of rails) {

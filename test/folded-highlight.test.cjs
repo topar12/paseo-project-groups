@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const React = require("react");
 const { act, create } = require("react-test-renderer");
-const { createLoader, flattenStyle, makeHarness, ref, theme } = require("./helpers/loader.cjs");
+const { createLoader, fills, flattenStyle, makeHarness, ref, theme } = require("./helpers/loader.cjs");
 
 // plan → api → tests, and docs → guide. Every agent works in its own workspace and project.
 const names = ["plan", "api", "tests", "docs", "guide", "alone"];
@@ -39,7 +39,7 @@ function mount(t, options) {
   const { root } = harness.mount();
   t.after(() => harness.unmount());
   const row = (label) => root.findByProps({ accessibilityRole: "button", accessibilityLabel: label });
-  const surface = (node) => flattenStyle(node.props.style)?.backgroundColor === theme.colors.surface1;
+  const surface = (node) => flattenStyle(node.props.style)?.backgroundColor === fills.related;
   return {
     harness,
     row,

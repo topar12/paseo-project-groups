@@ -607,7 +607,7 @@ test("line width and color reach both the project rail and the relation tree", a
   for (const width of [1, 3]) {
     const { renderer, harness } = mountFixture(t, { relationWidth: width, relationColor: color });
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
-    const { withAlpha } = harness.load("client/relationship-rail.tsx");
+    const { withAlpha } = harness.load("client/colors.ts");
     const rail = renderer.root.findByProps({ accessibilityElementsHidden: true, pointerEvents: "none" });
     const styles = (root) => root.findAllByType("View").map((node) => flattenStyle(node.props.style));
     assert.ok(styles(rail).some((s) => s.width === width && s.backgroundColor === withAlpha(color, 0.9)));
