@@ -78,8 +78,8 @@ export function rowFocusProps(onChange: (focus: RowFocus) => void): Pick<ViewPro
 }
 
 interface SidebarElement {
-  addEventListener(type: string, listener: (event: SidebarKeyEvent) => void): void;
-  removeEventListener(type: string, listener: (event: SidebarKeyEvent) => void): void;
+  addEventListener(type: string, listener: (event: SidebarKeyEvent) => void, capture?: boolean): void;
+  removeEventListener(type: string, listener: (event: SidebarKeyEvent) => void, capture?: boolean): void;
   closest(selector: string): SidebarElement | null;
   querySelector(selector: string): SidebarElement | null;
   querySelectorAll(selector: string): ArrayLike<SidebarElement>;
@@ -149,4 +149,43 @@ export function bindSidebarKeys(
   };
   root.addEventListener("keydown", onKey);
   return () => root.removeEventListener("keydown", onKey);
+}
+
+interface PageDocument {
+  body: { appendChild(element: unknown): void };
+  createElement(tag: "div"): {
+    style: { display: string };
+    setAttribute(name: string, value: string): void;
+    showPopover?(): void;
+    remove(): void;
+  };
+}
+
+/**
+ * Runs `action` when Escape is pressed, until the returned function is called. Web only.
+ *
+ * In the app Escape also stops the open agent, and its listener runs before this one. It leaves the
+ * key to a plugin that has an element of the Popover API open, so an empty one stays open as long.
+ */
+export function takeEscape(action: () => void): () => void {
+  if (Platform.OS !== "web") return () => {};
+  const { window, document } = globalThis as { window?: SidebarElement; document?: PageDocument };
+  const layer = document?.createElement("div");
+  if (layer?.showPopover) {
+    layer.style.display = "none";
+    layer.setAttribute("popover", "manual");
+    document?.body.appendChild(layer);
+    layer.showPopover();
+  }
+  const onKey = (event: SidebarKeyEvent) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopPropagation();
+    action();
+  };
+  window?.addEventListener("keydown", onKey, true);
+  return () => {
+    window?.removeEventListener("keydown", onKey, true);
+    layer?.remove();
+  };
 }
