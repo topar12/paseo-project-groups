@@ -222,7 +222,7 @@ function settingsScreen(t, initial, compact = false) {
   const { AppearanceSettings } = load("client/settings-screen.tsx");
   let renderer;
   act(() => {
-    renderer = create(React.createElement(AppearanceSettings, { theme, layout: { compact } }));
+    renderer = create(React.createElement(AppearanceSettings, { theme, layout: { compact, platform: "web" } }));
   });
   t.after(() => act(() => renderer.unmount()));
   const preview = () => renderer.root.findByProps({ title: "Preview" });

@@ -525,7 +525,9 @@ const AgentRowContent = memo(function AgentRowContent({
   // the tree lines stay on it.
   const hasDetails = !!(workspace?.project || meta);
   const height = workspace ? workspaceRowHeight(look, hasDetails) : look.row;
-  const padTop = hasDetails ? 3 : (height - look.line) / 2;
+  const padTop = hasDetails
+    ? Math.max(3, Math.floor((height - look.line - 1 - look.smallLine) / 2))
+    : (height - look.line) / 2;
   const at = treeAnchor(look, { indent, padTop, gap: 5, indicator: status });
 
   return (
@@ -791,12 +793,12 @@ export function SubagentLine({
   const base = indent + (!tree && look.showStatusDots ? 6 : 0);
   const left = base + Math.min(depth, 4) * step;
   // Keep the title line where a one-line row has it; a wrapped model name grows the row downward.
-  const padTop = (look.row - look.line) / 2;
+  const padTop = (look.tabRow - look.line) / 2;
   const anchor = treeAnchor(look, { indent: left, padTop, gap: styles.row.gap, indicator });
   const at = tree ? anchor : { anchor: anchor.anchor };
   const style = [
     styles.row, styles.rounded,
-    { paddingLeft: left, alignItems: "flex-start" as const, paddingTop: padTop, paddingBottom: padTop },
+    { paddingLeft: left, minHeight: look.tabRow, alignItems: "flex-start" as const, paddingTop: padTop, paddingBottom: padTop },
     selected ? styles.selected : hovered && { backgroundColor: relatedFill(theme) },
   ];
   const contents = (

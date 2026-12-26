@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import { Platform } from "react-native";
 import {
   appearanceDocument,
   type AppearanceValues,
@@ -15,7 +16,11 @@ export interface Look {
   small: number;
   smallLine: number;
   icon: number;
+  /** Rows are pressed with a finger: they and the buttons on them are larger. */
+  touch: boolean;
   row: number;
+  /** An agent's row under its workspace. */
+  tabRow: number;
   header: number;
   groupGap: number;
   projectIndent: number;
@@ -40,7 +45,24 @@ export interface Look {
   showBackground: boolean;
 }
 
-const ROW = { compact: 24, comfortable: 28, spacious: 34 } as const;
+/**
+ * True where everything is pressed with a finger: the native apps, and browsers whose main pointer
+ * cannot hover, as on phones and tablets. `matchMedia` is called on the global object itself because
+ * a detached one throws in browsers.
+ */
+export const FINGER = Platform.OS !== "web" || (() => {
+  const target = globalThis as { matchMedia?: (query: string) => { matches: boolean } };
+  return typeof target.matchMedia === "function" && target.matchMedia("(hover: none)").matches;
+})();
+
+/** Sizes in the dialogs. They are drawn outside the sidebar and cannot read its look, so these go by the device. */
+export const DIALOG = FINGER ? { row: 44, buttonPadding: 14 } : { row: 36, buttonPadding: 8 };
+
+/** Row heights from the Row spacing setting. Paseo's own rows are 44 high where they are pressed with a finger. */
+const ROW = {
+  pointer: { compact: 24, comfortable: 28, spacious: 34 },
+  touch: { compact: 36, comfortable: 44, spacious: 50 },
+} as const;
 /** Space between groups. "small" matches the spacing before this setting existed. */
 export const GROUP_GAP = { none: 0, small: 6, medium: 14, large: 24, xlarge: 36 } as const;
 const INDENT = {
@@ -51,11 +73,12 @@ const INDENT = {
 
 export const DEFAULT_APPEARANCE: AppearanceValues = appearanceDocument.schema.parse({});
 
-export function lookFrom(values: AppearanceValues): Look {
+export function lookFrom(values: AppearanceValues, touch = false): Look {
   const text = values.textSize;
   const small = Math.max(9, text - 1);
   // Rows grow with large text so two-line Korean glyphs never clip.
-  const row = Math.max(ROW[values.density], Math.round(text * 1.34) + 8);
+  const least = Math.round(text * 1.34) + 8;
+  const row = Math.max(ROW[touch ? "touch" : "pointer"][values.density], least);
   const indent = INDENT[values.indent];
   return {
     text,
@@ -63,8 +86,10 @@ export function lookFrom(values: AppearanceValues): Look {
     small,
     smallLine: Math.round(small * 1.4),
     icon: text + 1,
+    touch,
     row,
-    header: row + 2,
+    tabRow: touch ? Math.max(row - 8, least) : row,
+    header: touch ? row : row + 2,
     groupGap: GROUP_GAP[values.groupSpacing],
     projectIndent: indent.project,
     workspaceIndent: indent.workspace,
@@ -91,6 +116,9 @@ export function lookFrom(values: AppearanceValues): Look {
 
 export const LookContext = createContext<Look>(lookFrom(DEFAULT_APPEARANCE));
 export const useLook = () => useContext(LookContext);
+
+/** Padding around the icons in the toolbar above the list. */
+export const toolPadding = (look: Look) => (look.touch ? 11 : 6);
 
 /** Actions the sidebar needs from the client context, which the view props do not carry. */
 export interface ViewActions {

@@ -53,7 +53,7 @@ import { DragProvider, useDragController } from "./drag";
 import type { Hit } from "./hit";
 import { useT } from "./i18n";
 import { DisplayMenuButton } from "./display-menu";
-import { DEFAULT_APPEARANCE, LookContext, lookFrom, useLook, useViewActions } from "./look";
+import { DEFAULT_APPEARANCE, LookContext, lookFrom, toolPadding, useLook, useViewActions } from "./look";
 import { PullRequests, usePullRequests } from "./pull-requests";
 import { useProviderSubagents } from "./provider-subagents";
 import { ProjectIcon } from "./project-icon";
@@ -95,6 +95,7 @@ import {
   TextButton,
   UngroupedHeader,
   WorkspaceOrders,
+  canHover,
   hasListedRows,
   isListed,
   useRowStyles,
@@ -284,9 +285,6 @@ function StatusMessage({
   );
 }
 
-/** Padding around the toolbar's icons. The fold icon's empty slot in By relation uses the same width. */
-const TOOL_BUTTON_PADDING = 6;
-
 const STATUS_FOLD_KEYS = STATUS_SECTIONS.map((status) => `s:${status}`);
 
 const MODE_LABELS = {
@@ -312,6 +310,7 @@ function ToolbarRow({
 }) {
   const t = useT();
   const look = useLook();
+  const padding = toolPadding(look);
   return (
     <View
       style={{
@@ -352,7 +351,7 @@ function ToolbarRow({
               style={{
                 flexShrink: 1,
                 justifyContent: "center",
-                minHeight: view.layout.compact ? 30 : 22,
+                minHeight: look.touch ? 36 : 22,
                 paddingHorizontal: 5,
                 borderRadius: 4,
                 backgroundColor: selected ? openFill(view.theme) : undefined,
@@ -380,21 +379,21 @@ function ToolbarRow({
           accessibilityLabel={t("sidebar.newGroup")}
           hitSlop={4}
           onPress={onCreateGroup}
-          style={{ padding: TOOL_BUTTON_PADDING, borderRadius: 6 }}
+          style={{ padding, borderRadius: 6 }}
         >
           <Icon name="FolderPlus" size={look.icon} color={view.theme.colors.foregroundMuted} />
         </Pressable>
         {/* The relation tree has no folds. An empty slot of the same width keeps the
             buttons from moving when the view changes. */}
         {mode === "relation" ? (
-          <View pointerEvents="none" style={{ width: look.icon + 2 * TOOL_BUTTON_PADDING }} />
+          <View pointerEvents="none" style={{ width: look.icon + 2 * padding }} />
         ) : (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={allFolded ? t("sidebar.expandAll") : t("sidebar.collapseAll")}
             hitSlop={4}
             onPress={onFoldAll}
-            style={{ padding: TOOL_BUTTON_PADDING, borderRadius: 6 }}
+            style={{ padding, borderRadius: 6 }}
           >
             <Icon
               name={allFolded ? "ChevronsUpDown" : "ChevronsDownUp"}
@@ -429,7 +428,8 @@ function useSteadyView({ theme: given, layout, active, navigation, dismiss }: Pl
 export function GroupsView(props: PluginSidebarViewProps) {
   const view = useSteadyView(props);
   const appearance = useSettingsValues(useSettings(appearanceDocument));
-  const look = useMemo(() => lookFrom(appearance ?? DEFAULT_APPEARANCE), [appearance]);
+  const touch = !canHover(view.layout);
+  const look = useMemo(() => lookFrom(appearance ?? DEFAULT_APPEARANCE, touch), [appearance, touch]);
   const hosts = useHosts();
   const prHosts = appearance?.showPullRequests
     ? hosts.filter((host) => host.status === "online").map((host) => host.serverId)

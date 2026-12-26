@@ -10,7 +10,7 @@ import {
   type RowTrailing,
 } from "../shared/settings";
 import { useT } from "./i18n";
-import { useLook, useViewActions } from "./look";
+import { toolPadding, useLook, useViewActions } from "./look";
 import { useSettingsSaver } from "./save";
 
 type Theme = PluginSidebarViewProps["theme"];
@@ -54,7 +54,7 @@ export function DisplayMenuButton({ view }: { view: PluginSidebarViewProps }) {
         accessibilityLabel={t("display.trigger")}
         hitSlop={4}
         onPress={show}
-        style={{ padding: 6, marginRight: 6, borderRadius: 6 }}
+        style={{ padding: toolPadding(look), marginRight: look.touch ? 2 : 6, borderRadius: 6 }}
       >
         <Icon name="Settings2" size={look.icon} color={view.theme.colors.foregroundMuted} />
       </Pressable>
@@ -328,7 +328,7 @@ function Item({
         flexDirection: "row",
         alignItems: "center",
         gap: 8,
-        minHeight: compact ? 40 : 28,
+        minHeight: compact ? 44 : 28,
         paddingHorizontal: 8,
         borderRadius: 6,
         backgroundColor: hovered ? theme.colors.surface2 : undefined,

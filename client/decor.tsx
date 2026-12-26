@@ -5,6 +5,7 @@ import { Pressable, Text, View } from "react-native";
 import type { Decoration, DecorationKind, DecorationsValues } from "../shared/settings";
 import { ink } from "./colors";
 import { useT } from "./i18n";
+import { DIALOG } from "./look";
 import { searchIcons } from "./lucide-names";
 import { firstGraphemes } from "./text";
 
@@ -376,7 +377,7 @@ export function DecorateDialog({
               clearEmojiField();
               setDraft({ color: null, icon: null });
             }}
-            style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 6, marginRight: "auto" }}
+            style={{ paddingHorizontal: 12, paddingVertical: DIALOG.buttonPadding, borderRadius: 6, marginRight: "auto" }}
           >
             <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13 }}>{t("decorate.reset")}</Text>
           </Pressable>
@@ -386,7 +387,7 @@ export function DecorateDialog({
             onPress={onClose}
             style={{
               paddingHorizontal: 12,
-              paddingVertical: 8,
+              paddingVertical: DIALOG.buttonPadding,
               borderRadius: 6,
               backgroundColor: theme.colors.surface2,
             }}
@@ -399,7 +400,7 @@ export function DecorateDialog({
             onPress={() => onSave(draft)}
             style={{
               paddingHorizontal: 12,
-              paddingVertical: 8,
+              paddingVertical: DIALOG.buttonPadding,
               borderRadius: 6,
               backgroundColor: theme.colors.accent,
             }}
