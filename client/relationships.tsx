@@ -275,14 +275,16 @@ const RELATION_ROW_GAP = 2;
 /**
  * Where tree lines meet a row. `anchor` is the center of the title line, measured from the row's
  * top, so the corner stays on the title when a row wraps or carries a project line. `dotCenter`
- * is the dot's center from a row's indent: lines run through the dots. `armEnd` is where the
- * corner's arm stops, at the row's dot or, when the row shows none, just before its name.
+ * is the dot's center from a row's indent: lines line up with the dots. `armEnd` is where the
+ * corner's arm stops, at the row's dot or, when the row shows none, just before its name. `stemTop`
+ * is where the line down to the row's children starts, below its dot.
  */
 interface TreeAnchor {
   anchor: number;
   /** By relation only. Subagent lines in By project keep their offset under the workspace's dot. */
   dotCenter?: number;
   armEnd?: number;
+  stemTop?: number;
 }
 
 /**
@@ -296,12 +298,16 @@ function treeAnchor(look: Look, { indent, padTop, gap, indicator }: {
   indicator: Indicator;
 }): TreeAnchor {
   const slot = look.showStatusDots ? statusSlotWidth(look.runningIndicator) : 0;
-  const dotCenter = look.showStatusDots ? slot / 2 : 3;
+  // With dots turned off the lines run beside the names, not over them.
+  const dotCenter = look.showStatusDots ? slot / 2 : -5;
   const dotShown = look.showStatusDots && indicator !== "done";
   // A running mark fills the slot, a plain dot is 6 points wide. Leave a point of air before either.
   const radius = indicator === "running" ? slot / 2 : 3;
   const armEnd = dotShown ? indent + dotCenter - radius - 1 : indent + (slot ? slot + gap : 0) - 3;
-  return { anchor: padTop + look.line / 2, dotCenter, armEnd };
+  const anchor = padTop + look.line / 2;
+  // Every running mark is about as high as the spinner. A line through a mark hides its lower half.
+  const stemTop = dotShown ? anchor + (indicator === "running" ? 6 : 3) + 1 : anchor;
+  return { anchor, dotCenter, armEnd, stemTop };
 }
 
 function TreeGuides({
@@ -325,7 +331,7 @@ function TreeGuides({
   emphasized: boolean;
   rowGap?: number;
   at: TreeAnchor;
-  /** The row has children right below it: draw its line from the title down to the row's end. */
+  /** The row has children right below it: draw its line from its dot down to the row's end. */
   stem?: boolean;
 }) {
   const { relationWidth: width, relationColor } = useLook();
@@ -372,11 +378,13 @@ function TreeGuides({
         </>
       )}
       {stem ? (
-        // Children hang from the level after this row's; a depth-4 row's children stay at level 3.
+        // Children hang from the level after this row's. A depth-4 row's children stay at level 3,
+        // which its own corner is on, and not its dot.
         <View
           pointerEvents="none"
           style={{
-            position: "absolute", left: x(Math.min(3, depth)), top: at.anchor, bottom: 0,
+            position: "absolute", left: x(Math.min(3, depth)), bottom: 0,
+            top: depth > 3 ? at.anchor : at.stemTop ?? at.anchor,
             width, backgroundColor: color,
           }}
         />
