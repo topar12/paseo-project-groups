@@ -60,8 +60,8 @@ const element = ({ dialog = false } = {}) => ({
 });
 
 const ROWS = [
-  ["project", "Collapse Work", ["Palette", "Plus", "Pencil", "Trash2"]],
-  ["project", "Collapse Api", ["Palette", "Plus", "Ellipsis"]],
+  ["project", "Collapse Work", ["Plus", "Ellipsis"]],
+  ["project", "Collapse Api", ["Plus", "Ellipsis"]],
   ["project", "Open Plan", ["Archive", "Ellipsis"]],
   ["relation", "Open Plan", ["Archive"]],
 ];
@@ -110,7 +110,8 @@ test("a renamed row does not go on showing its buttons", (t) => {
   const { root, button, buttons, hover, focus } = mount(t)("Collapse Work");
   hover(true);
   focus();
-  act(() => button("Rename Work").props.onPress());
+  act(() => button("Actions for Work").props.onPress());
+  act(() => button("Rename").props.onPress());
   act(() => root.findByProps({ accessibilityLabel: "Group name" }).props.onKeyPress({ nativeEvent: { key: "Escape" } }));
   assert.deepEqual(buttons(), []);
 });

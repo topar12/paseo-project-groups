@@ -41,29 +41,35 @@ test("with a mouse, only the hovered button gets a background and a stronger ico
   assert.deepEqual(look(), { background: undefined, icon: theme.colors.foregroundMuted });
   await act(async () => button().props.onHoverIn());
   assert.deepEqual(look(), { background: fills.open, icon: theme.colors.foreground });
-  assert.equal(pressable("Rename Work").props.style({ pressed: false }).backgroundColor, undefined);
+  assert.equal(pressable("Actions for Work").props.style({ pressed: false }).backgroundColor, undefined);
   await act(async () => button().props.onHoverOut());
   assert.deepEqual(look(), { background: undefined, icon: theme.colors.foregroundMuted });
 });
 
-test("on touch layouts, rows keep only + and ⋯, with larger, pressable buttons", (t) => {
+test("group and project rows have only + and ⋯, larger where they are pressed with a finger", (t) => {
+  const mouse = mountSidebar(t);
+  hoverRows(mouse.renderer.root);
   const { icons, pressable } = mountSidebar(t, { compact: true });
-  assert.deepEqual(icons(" Work"), ["Plus", "Ellipsis"]);
-  assert.deepEqual(icons(" Empty"), ["Plus", "Ellipsis"]);
-  assert.deepEqual(icons(" Alpha"), ["Plus", "Ellipsis"]);
+  for (const name of [" Work", " Empty", " Alpha"]) {
+    assert.deepEqual(icons(name), ["Plus", "Ellipsis"]);
+    assert.deepEqual(mouse.icons(name), ["Plus", "Ellipsis"]);
+  }
   const style = pressable("Actions for Work").props.style;
-  assert.ok(style({ pressed: false }).paddingVertical > 3);
+  const small = mouse.pressable("Actions for Work").props.style({ pressed: false });
+  assert.ok(style({ pressed: false }).paddingVertical > small.paddingVertical);
+  // WCAG 2.2 asks for 24 points between the middles of buttons that are smaller than that. The gap is 2.
+  assert.ok(13 + 2 * small.paddingHorizontal + 2 >= 24);
   assert.equal(style({ pressed: false }).backgroundColor, undefined);
   assert.equal(style({ pressed: true }).backgroundColor, fills.open);
 });
 
-test("a group's ⋯ menu offers icon and color, rename and delete", async (t) => {
+test("a group's ⋯ menu offers rename, icon and color, order and delete", async (t) => {
   const { renderer, press, dialog } = mountSidebar(t, { compact: true });
   await press("Actions for Work");
   assert.equal(dialog().props.title, "Work");
   assert.deepEqual(
     dialog().findAll((node) => node.type === "Pressable").map((node) => node.props.accessibilityLabel),
-    ["Change icon and color", "Rename", "Move up", "Move down", "Delete group"],
+    ["Rename", "Change icon and color", "Move up", "Move down", "Delete group"],
   );
 
   await press("Rename");

@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const React = require("react");
 const { act, create } = require("react-test-renderer");
-const { createLoader, hoverRows, noopDrag, theme } = require("./helpers/loader.cjs");
+const { createLoader, noopDrag, theme } = require("./helpers/loader.cjs");
 
 const view = { theme, layout: { compact: true, platform: "web" }, active: { workspace: null } };
 const noop = () => {};
@@ -191,17 +191,14 @@ test("group rename starts with the current name and Return saves the new draft",
     dragging: false,
     view,
     onToggle: noop,
-    onStartRename: () => {
+    onRename: (id, name) => renamed.push([id, name]),
+    onCancelRename: noop,
+    // Stands in for Rename in the menu.
+    onMenu: () => {
       props = { ...props, renaming: true };
       renderer.update(render(props));
     },
-    onRename: (id, name) => renamed.push([id, name]),
-    onCancelRename: noop,
-    onDelete: noop,
-    onMenu: noop,
   };
-  // The heading's own Rename button exists where hover does; touch layouts use the ⋯ menu.
-  props.view = { ...view, layout: { compact: false, platform: "web" } };
   await act(() => {
     renderer = create(render(props));
   });
@@ -209,8 +206,7 @@ test("group rename starts with the current name and Return saves the new draft",
   // A remote rename before editing must seed both the display and the saved draft.
   props = { ...props, group: { ...props.group, name: "新名称" } };
   await act(() => renderer.update(render(props)));
-  hoverRows(renderer.root);
-  await act(() => button(renderer, "group.rename").props.onPress());
+  await act(() => button(renderer, "project.actions").props.onPress());
   assert.equal(inputOf(renderer).props.defaultValue, "新名称");
   await act(() => inputOf(renderer).props.onChangeText("新的分组"));
   await act(() => inputOf(renderer).props.onSubmitEditing());

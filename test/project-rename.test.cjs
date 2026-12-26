@@ -37,8 +37,8 @@ function mountSidebar(t, { renames = [], renameAnswer = { done: true } } = {}) {
   return { renderer, button, press, nameField, text };
 }
 
-test("project rows have the palette button groups have, before New workspace and the menu", async (t) => {
-  const { renderer, press } = mountSidebar(t);
+test("a project's row has the buttons a group's has, and its menu opens icon and color", async (t) => {
+  const { renderer, press, button } = mountSidebar(t);
   hoverRows(renderer.root);
   const actions = renderer.root.findAll(
     (node) => node.type?.name === "ActionButton" && node.props.label.endsWith(" Alpha"),
@@ -46,15 +46,14 @@ test("project rows have the palette button groups have, before New workspace and
   assert.deepEqual(
     actions.map((node) => [node.props.label, node.props.icon]),
     [
-      ["Change icon and color of Alpha", "Palette"],
       ["New workspace in Alpha", "Plus"],
       ["Actions for Alpha", "Ellipsis"],
     ],
   );
-  await press(actions[0]);
+  await press(button("Actions for Alpha"));
+  await press(button("Change icon and color"));
   assert.ok(
     renderer.root.findAll((node) => node.type === "TextInput" && node.props.accessibilityLabel === "Search icons").length,
-    "the palette button opens the icon and color dialog",
   );
 });
 
