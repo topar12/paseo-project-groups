@@ -38,10 +38,10 @@ import {
   TimeAgo,
   WorkspaceOrders,
   WorkspaceRow,
-  canHover,
   indicatorColor,
   isBusyIndicator,
   statusSlotWidth,
+  useHover,
   useRowStyles,
   useRowWorkspace,
   useWorkspaceMeta,
@@ -499,9 +499,13 @@ function AgentRowContent({
 }) {
   const look = useLook();
   const workspace = useRowWorkspace(workspaceRef, true);
-  const [hovered, setHovered] = useState(false);
-  const { view, model } = sidebar;
+  const { view, model, hoverStore } = sidebar;
   const theme = view.theme;
+  const onHover = useCallback(
+    (hovering: boolean) => (hovering ? hoverStore.hover(agent.key) : hoverStore.unhover(agent.key)),
+    [agent.key, hoverStore],
+  );
+  const hover = useHover(view.layout, onHover);
   const t = useT();
   const styles = useRowStyles(theme);
   const workspaceColor = useDecorations().get("workspaces", workspaceRef.key).color;
@@ -525,7 +529,7 @@ function AgentRowContent({
   const showDiff = look.trailing === "diff" && ((workspace?.additions ?? 0) > 0 || (workspace?.deletions ?? 0) > 0);
   const showTimestamp = look.trailing === "timestamp" && !!workspace?.enteredAt;
   const highlighted = useHighlight(sidebar, (families) => isInFamilies(families, agent.key));
-  useEffect(() => () => sidebar.hoverStore.unhover(agent.key), [agent.key, sidebar.hoverStore]);
+  useEffect(() => () => hoverStore.unhover(agent.key), [agent.key, hoverStore]);
   const agentKeys = useMemo(() => [agent.key], [agent.key]);
   const openLabel = statusLabel
     ? t("workspace.openWithStatus", { name: title, status: statusLabel })
@@ -540,6 +544,7 @@ function AgentRowContent({
   return (
     <RelationAnchor agentKeys={agentKeys} sidebar={sidebar}>
       <View
+        {...hover.focusProps}
         style={[
           styles.rounded,
           active
@@ -563,7 +568,7 @@ function AgentRowContent({
           step={treeStep}
           baseIndent={treeBase}
           theme={theme}
-          emphasized={active || hovered || highlighted}
+          emphasized={active || hover.hovered || highlighted}
           rowGap={RELATION_ROW_GAP}
           at={at}
           stem={stem}
@@ -575,14 +580,8 @@ function AgentRowContent({
           accessibilityLabel={openLabel}
           accessibilityHint={detail}
           onPress={() => sidebar.open(agent)}
-          onHoverIn={() => {
-            setHovered(true);
-            sidebar.hoverStore.hover(agent.key);
-          }}
-          onHoverOut={() => {
-            setHovered(false);
-            sidebar.hoverStore.unhover(agent.key);
-          }}
+          onHoverIn={hover.onHoverIn}
+          onHoverOut={hover.onHoverOut}
           style={{
             flex: 1,
             flexDirection: "row",
@@ -601,7 +600,7 @@ function AgentRowContent({
           ) : null}
           <View style={{ flex: 1, minWidth: 0, gap: hasDetails ? 1 : 0 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 }}>
-              <AgentName title={title} detail={detail} theme={theme} selected={active} hovered={hovered} color={nameColor} />
+              <AgentName title={title} detail={detail} theme={theme} selected={active} hovered={hover.hovered} color={nameColor} />
               {showDiff && workspace ? (
                 <Text selectable={false} numberOfLines={1} style={[styles.detail, { flexShrink: 0 }]}>
                   <Text style={{ color: theme.colors.statusSuccess }}>+{workspace.additions}</Text>{" "}
@@ -622,10 +621,10 @@ function AgentRowContent({
             ) : null}
             {meta && <MetaLine {...meta} theme={theme} />}
           </View>
-          {canHover(view.layout) ? (
+          {hover.canHover ? (
             // Centered on the title line, like the dot, so it stays beside the name on tall rows.
             <View style={{ height: look.line, justifyContent: "center" }}>
-              <RowActions show={hovered} detail={null} slots={1} iconSize={look.icon}>
+              <RowActions {...hover.actions} detail={null} slots={1} iconSize={look.icon}>
                 <ActionButton
                   icon="Archive"
                   label={t("relation.archive", { name: title })}
@@ -633,10 +632,7 @@ function AgentRowContent({
                   size={look.icon}
                   theme={theme}
                   onPress={() => sidebar.archive(agent, { name: title, running: isBusyIndicator(agentStatus) })}
-                  onHoverIn={() => {
-                    setHovered(true);
-                    sidebar.hoverStore.hover(agent.key);
-                  }}
+                  onHoverIn={hover.onHoverIn}
                 />
               </RowActions>
             </View>

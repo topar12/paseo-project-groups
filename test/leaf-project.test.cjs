@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const React = require("react");
 const { act, create } = require("react-test-renderer");
-const { createLoader, flattenStyle, makeHarness, noopDrag, plain, ref, textOf, theme } = require("./helpers/loader.cjs");
+const { createLoader, flattenStyle, hoverRows, makeHarness, noopDrag, plain, ref, textOf, theme } = require("./helpers/loader.cjs");
 
 function makeWorkspace({
   id,
@@ -386,6 +386,7 @@ test("all-pinned project row places Pin icon in chevron slot, keeps title contai
     }
 
     // Pressing + and ⋯ still works.
+    hoverRows(renderer.root);
     const plusBtn = row.findByProps({ accessibilityLabel: "New workspace in pd-openweb" });
     act(() => plusBtn.props.onPress());
     assert.equal(sidebar.openedProjects.length, 1);

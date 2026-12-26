@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { act } = require("react-test-renderer");
-const { makeHarness, ref, textOf } = require("./helpers/loader.cjs");
+const { hoverRows, makeHarness, ref, textOf } = require("./helpers/loader.cjs");
 
 /**
  * The hover Archive button (#75) on workspace rows in By project and agent rows in By relation.
@@ -71,6 +71,7 @@ function mount(t, { compact = false, platform = "web", byRelation = false, fail 
   if (byRelation) {
     act(() => renderer.root.findByProps({ accessibilityLabel: "By relation", accessibilityRole: "button" }).props.onPress());
   }
+  hoverRows(renderer.root);
   const archiveButtons = () =>
     renderer.root.findAll((node) => node.type?.name === "ActionButton" && node.props.icon === "Archive");
   const archiveButton = (name) =>

@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { act } = require("react-test-renderer");
-const { fills, makeHarness, theme } = require("./helpers/loader.cjs");
+const { fills, hoverRows, makeHarness, theme } = require("./helpers/loader.cjs");
 
 const ref = (kind, hostId, id) => ({ kind, hostId, id, key: JSON.stringify([hostId, id]) });
 const alpha = ref("project", "host-a", "prj-alpha");
@@ -31,7 +31,8 @@ function mountSidebar(t, options = {}) {
 }
 
 test("with a mouse, only the hovered button gets a background and a stronger icon", async (t) => {
-  const { pressable } = mountSidebar(t);
+  const { renderer, pressable } = mountSidebar(t);
+  hoverRows(renderer.root);
   const button = () => pressable("New workspace in Work");
   const look = () => ({
     background: button().props.style({ pressed: false }).backgroundColor,

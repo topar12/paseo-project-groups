@@ -31,7 +31,7 @@ import { usePullRequest, type CheckSummary, type PullRequest } from "./pull-requ
 import { ProjectIcon } from "./project-icon";
 import { RAIL_CONTENT_INSET } from "./relationship-rail";
 import { isPet, RunningSpinner } from "./running-spinner";
-import { sidebarNavProps } from "./web";
+import { rowFocusProps, sidebarNavProps, type RowFocus } from "./web";
 import type { ProjectGroup } from "../shared/settings";
 
 type Theme = PluginSidebarViewProps["theme"];
@@ -189,12 +189,13 @@ export function ActionButton({
 }
 
 /**
- * Row buttons stay mounted and only fade, so a click never lands on the row because the
- * button vanished mid-hover. The detail (count or +/−) keeps its place in the layout; the
- * buttons float over it on hover. `slots` reserves room for the buttons when the detail is short.
+ * Row buttons exist only while they show, so Tab never stops on a button nobody can see. `held`
+ * keeps them, unseen, for focus to come back to. The detail (count or +/−) keeps its place in the
+ * layout; the buttons float over it. `slots` reserves room for the buttons when the detail is short.
  */
 export function RowActions({
   show,
+  held,
   detail,
   slots,
   iconSize,
@@ -202,6 +203,7 @@ export function RowActions({
   children,
 }: {
   show: boolean;
+  held: boolean;
   detail: ReactNode;
   slots: number;
   iconSize: number;
@@ -219,20 +221,22 @@ export function RowActions({
       }}
     >
       {detail !== null ? <View style={{ opacity: show ? 0 : 1 }}>{detail}</View> : null}
-      <View
-        style={{
-          position: "absolute",
-          right: 0,
-          top: 0,
-          bottom: 0,
-          flexDirection: "row",
-          alignItems: "center",
-          gap: buttonGap(touch),
-          opacity: show ? 1 : 0,
-        }}
-      >
-        {children}
-      </View>
+      {show || held ? (
+        <View
+          style={{
+            position: "absolute",
+            right: 0,
+            top: 0,
+            bottom: 0,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: buttonGap(touch),
+            opacity: show ? 1 : 0,
+          }}
+        >
+          {children}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -247,16 +251,35 @@ const CANNOT_HOVER = (() => {
 })();
 
 /**
- * Hover state for row actions. Wherever hover cannot happen (narrow layouts, the native apps,
- * touch-only browsers such as a tablet) the actions always show, because they stay pressable
- * while faded and would otherwise be invisible buttons.
+ * When a row shows its buttons: under the pointer, or while keyboard focus is in the row. Wherever
+ * hover cannot happen (narrow layouts, the native apps, touch-only browsers such as a tablet) they
+ * always show. `focusProps` go on the View around the row, `actions` on its RowActions.
  */
-function useHover(layout: PluginSidebarViewProps["layout"], onHover?: (hovering: boolean) => void) {
+export function useHover(
+  layout: PluginSidebarViewProps["layout"],
+  onHover?: (hovering: boolean) => void,
+  renaming = false,
+) {
   const alwaysShow = !canHover(layout);
   const [hovered, setHovered] = useState(false);
+  const [focus, setFocus] = useState<RowFocus>(null);
+  const focusProps = useMemo(() => (alwaysShow ? undefined : rowFocusProps(setFocus)), [alwaysShow]);
   const onHoverIn = useCallback(() => { setHovered(true); onHover?.(true); }, [onHover]);
   const onHoverOut = useCallback(() => { setHovered(false); onHover?.(false); }, [onHover]);
-  return { show: alwaysShow || hovered, hovered, canHover: !alwaysShow, onHoverIn, onHoverOut };
+  // The name field replaces the row, so neither the pointer nor focus is seen to leave it.
+  useEffect(() => {
+    if (!renaming) return;
+    onHoverOut();
+    setFocus(null);
+  }, [renaming, onHoverOut]);
+  return {
+    hovered,
+    canHover: !alwaysShow,
+    onHoverIn,
+    onHoverOut,
+    focusProps,
+    actions: { show: alwaysShow || hovered || focus === "seen", held: focus === "held", touch: alwaysShow },
+  };
 }
 
 /**
@@ -358,7 +381,7 @@ export function GroupHeader({
   const styles = useRowStyles(view.theme);
   const controller = useDrag();
   const slotRef = useDragSlot(`g:${group.id}`, { kind: "group", groupId: group.id });
-  const hover = useHover(view.layout, relation?.onHover);
+  const hover = useHover(view.layout, relation?.onHover, renaming);
   const muted = view.theme.colors.foregroundMuted;
   const t = useT();
   const decorations = useDecorations();
@@ -403,7 +426,7 @@ export function GroupHeader({
   }
 
   return (
-    <View ref={slotRef} {...handle.pressCapture} style={dragging ? { opacity: 0.4 } : undefined}>
+    <View ref={slotRef} {...handle.pressCapture} {...hover.focusProps} style={dragging ? { opacity: 0.4 } : undefined}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t(collapsed ? "common.expand" : "common.collapse", { name: group.name })}
@@ -443,10 +466,9 @@ export function GroupHeader({
           {group.name}
         </Text>
         <RowActions
-          show={hover.show}
+          {...hover.actions}
           slots={touch ? 2 : 4}
           iconSize={look.icon}
-          touch={touch}
           detail={
             <Text selectable={false} style={styles.detail}>
               {count}
@@ -1005,13 +1027,7 @@ export function WorkspaceRow({
       </View>
       {tabs && <TabDisclosure tabs={tabs} name={workspace.title} theme={view.theme} />}
       {relation?.trailing}
-      <RowActions
-        show={hover.show}
-        slots={archive ? 2 : 1}
-        iconSize={look.icon}
-        touch={!hover.canHover}
-        detail={trailing}
-      >
+      <RowActions {...hover.actions} slots={archive ? 2 : 1} iconSize={look.icon} detail={trailing}>
         {archive ? (
           <ActionButton
             icon="Archive"
@@ -1037,7 +1053,7 @@ export function WorkspaceRow({
       </RowActions>
     </Pressable>
   );
-  return handle ? <View {...handle.pressCapture}>{row}</View> : row;
+  return <View {...handle?.pressCapture} {...hover.focusProps}>{row}</View>;
 }
 
 function MetaLabelChips({
@@ -1349,7 +1365,7 @@ export function ProjectBlock({
     `p:${reference.key}`,
     byStatus ? null : { kind: "project", projectKey: reference.key, groupId },
   );
-  const hover = useHover(view.layout, relation?.onHover);
+  const hover = useHover(view.layout, relation?.onHover, renameFrom !== null);
   const muted = view.theme.colors.foregroundMuted;
   const t = useT();
   const decorations = useDecorations();
@@ -1393,7 +1409,7 @@ export function ProjectBlock({
           />
         </View>
       ) : (
-        <View {...handle?.pressCapture}>
+        <View {...handle?.pressCapture} {...hover.focusProps}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={expandable ? t(collapsed ? "common.expand" : "common.collapse", { name }) : name}
@@ -1451,10 +1467,9 @@ export function ProjectBlock({
               {hostLabel ? <HostTag label={hostLabel} theme={view.theme} /> : null}
             </View>
             <RowActions
-              show={hover.show}
+              {...hover.actions}
               slots={hover.canHover ? 3 : 2}
               iconSize={look.icon}
-              touch={!hover.canHover}
               detail={
                 collapsed && workspaces.length + subProjects.length ? (
                   <Text selectable={false} style={styles.detail}>

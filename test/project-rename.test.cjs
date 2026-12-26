@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { act } = require("react-test-renderer");
-const { createLoader, makeHarness, plain, ref, textOf } = require("./helpers/loader.cjs");
+const { createLoader, hoverRows, makeHarness, plain, ref, textOf } = require("./helpers/loader.cjs");
 
 const alpha = ref("project", "host-a", "prj-alpha");
 const remote = ref("project", "host-b", "prj-remote");
@@ -23,7 +23,10 @@ function mountSidebar(t, { renames = [], renameAnswer = { done: true } } = {}) {
   });
   const renderer = harness.mount();
   t.after(() => harness.unmount());
-  const button = (label) => renderer.root.findByProps({ accessibilityLabel: label, accessibilityRole: "button" });
+  const button = (label) => {
+    hoverRows(renderer.root);
+    return renderer.root.findByProps({ accessibilityLabel: label, accessibilityRole: "button" });
+  };
   const press = (node) =>
     act(async () => {
       node.props.onPress();
@@ -36,6 +39,7 @@ function mountSidebar(t, { renames = [], renameAnswer = { done: true } } = {}) {
 
 test("project rows have the palette button groups have, before New workspace and the menu", async (t) => {
   const { renderer, press } = mountSidebar(t);
+  hoverRows(renderer.root);
   const actions = renderer.root.findAll(
     (node) => node.type?.name === "ActionButton" && node.props.label.endsWith(" Alpha"),
   );
