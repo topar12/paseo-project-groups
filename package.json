@@ -1,7 +1,7 @@
 {
   "name": "paseo-project-groups",
   "private": true,
-  "version": "1.11.2",
+  "version": "1.12.0",
   "description": "Group projects in the sidebar, and follow running agents and subagents across them.",
   "license": "MIT",
   "repository": {
