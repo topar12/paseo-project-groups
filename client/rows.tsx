@@ -755,6 +755,8 @@ function FoldedFill({ theme, inset, holdsActive, relation }: {
         left: inset,
         right: inset,
         borderRadius: 6,
+        // On web a positioned view paints over the arrow beside it, which is a plain svg.
+        zIndex: -1,
         backgroundColor: holdsActive ? openFill(theme) : relatedFill(theme),
       }}
     />
