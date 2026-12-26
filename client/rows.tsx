@@ -98,6 +98,9 @@ export function rowStyles(theme: Theme, look: Look) {
       // Space between groups comes from spacers in the list, so the first group stays at the top.
       marginTop: 2,
       gap: 6,
+      // Headings reach the edge of the list, which would cut an outline drawn around them.
+      borderRadius: 5,
+      outlineOffset: -2,
     },
     groupName: {
       flex: 1,

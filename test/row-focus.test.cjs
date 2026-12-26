@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { act } = require("react-test-renderer");
-const { makeHarness, ref } = require("./helpers/loader.cjs");
+const { flattenStyle, makeHarness, ref } = require("./helpers/loader.cjs");
 
 /** Which buttons a row has, so that Tab stops only on buttons that can be seen. */
 const api = ref("project", "host-a", "api");
@@ -120,3 +120,11 @@ test("rows show their buttons all the time where nothing can hover", (t) => {
   const { buttons } = mount(t, { compact: true })("Collapse Work");
   assert.deepEqual(buttons(), ["Plus", "Ellipsis"]);
 });
+
+for (const [mode, groups, label] of [["project", undefined, "Collapse Work"], ["project", [], "Collapse Ungrouped"], ["status", undefined, "Collapse Done"]]) {
+  test(`${label} (${mode}): the outline for keyboard focus is inside the heading, which reaches the edge of the list`, (t) => {
+    const { button } = mount(t, groups ? { mode, groups } : { mode })(label);
+    // The app draws an outline of 2 px. The list cuts what passes its edge.
+    assert.ok(flattenStyle(button(label).props.style).outlineOffset <= -2);
+  });
+}
