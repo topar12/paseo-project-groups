@@ -224,14 +224,24 @@ const NAME_GAP = 6;
 export const nameBox = (look: Look, beside = 0) =>
   ({ flexGrow: 1, flexShrink: 1, flexBasis: look.text * 4 + beside, minWidth: 0 }) as const;
 
+/** Taller than any content of `IfRoom`, which cuts what passes the line. */
+const ROOM_HEIGHT = 60;
+
 /**
  * Something at the end of a wrapping line, drawn whole or not at all: a cut count reads as another
  * one. What the line has no room for goes to a second line, where this has no height.
+ *
+ * Two things are for the native apps. They give text no more height than the box around it, so the
+ * content has a box with a height of its own. They also leave out the `flexBasis` of a line's only
+ * flexible child, and the line would not wrap, so this one can shrink too, though it never has to.
  */
 function IfRoom({ align = "center", style, children }: { align?: "center" | "flex-start"; style?: object; children: ReactNode }) {
+  const row = { flexDirection: "row", alignItems: align } as const;
   return (
-    <View style={[{ alignSelf: "stretch", alignItems: "flex-end", justifyContent: align, overflow: "hidden" }, style]}>
-      <View style={{ height: 0, flexDirection: "row", alignItems: align }}>{children}</View>
+    <View style={[{ flexShrink: 1, alignSelf: "stretch", alignItems: "flex-end", justifyContent: align, overflow: "hidden" }, style]}>
+      <View style={{ height: 0, ...row }}>
+        <View style={{ height: ROOM_HEIGHT, ...row }}>{children}</View>
+      </View>
     </View>
   );
 }
