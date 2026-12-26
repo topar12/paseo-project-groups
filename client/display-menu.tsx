@@ -11,6 +11,7 @@ import {
 } from "../shared/settings";
 import { useT } from "./i18n";
 import { toolPadding, useLook, useViewActions } from "./look";
+import { ActionButton } from "./rows";
 import { useSettingsSaver } from "./save";
 
 type Theme = PluginSidebarViewProps["theme"];
@@ -48,16 +49,16 @@ export function DisplayMenuButton({ view }: { view: PluginSidebarViewProps }) {
 
   return (
     <>
-      <Pressable
-        ref={triggerRef}
-        accessibilityRole="button"
-        accessibilityLabel={t("display.trigger")}
-        hitSlop={4}
+      <ActionButton
+        buttonRef={triggerRef}
+        icon="Settings2"
+        label={t("display.trigger")}
+        color={view.theme.colors.foregroundMuted}
+        size={look.icon}
+        theme={view.theme}
+        padding={toolPadding(look)}
         onPress={show}
-        style={{ padding: toolPadding(look), marginRight: look.touch ? 2 : 6, borderRadius: 6 }}
-      >
-        <Icon name="Settings2" size={look.icon} color={view.theme.colors.foregroundMuted} />
-      </Pressable>
+      />
       {open && compact ? (
         <Modal title={t("display.heading")} open onOpenChange={(next) => (next ? undefined : close())}>
           <Modal.Content contentContainerStyle={{ padding: 8, gap: 0 }}>

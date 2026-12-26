@@ -86,6 +86,7 @@ import {
   type Placement,
 } from "./model";
 import {
+  ActionButton,
   EmptyGroupRow,
   GroupHeader,
   ProjectBlock,
@@ -114,7 +115,7 @@ import {
   type RelationshipActions,
 } from "./relationships";
 import { useStore, type Store } from "./store";
-import { bindSidebarKeys } from "./web";
+import { addTooltips, bindSidebarKeys } from "./web";
 
 const UNGROUPED_KEY = "u";
 const WEB = Platform.OS === "web";
@@ -293,6 +294,49 @@ const MODE_LABELS = {
   status: "relation.statuses",
 } as const satisfies Record<ViewMode, string>;
 
+/** One of the views in the toolbar's switch. */
+function ModeButton({ label, selected, theme, onPress }: {
+  label: string;
+  selected: boolean;
+  theme: PluginSidebarViewProps["theme"];
+  onPress: () => void;
+}) {
+  const look = useLook();
+  const [hovered, setHovered] = useState(false);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected }}
+      hitSlop={4}
+      onPress={onPress}
+      onHoverIn={() => setHovered(true)}
+      onHoverOut={() => setHovered(false)}
+      style={{
+        flexShrink: 1,
+        justifyContent: "center",
+        minHeight: look.touch ? 36 : 22,
+        paddingHorizontal: 5,
+        borderRadius: 4,
+        backgroundColor: selected ? openFill(theme) : undefined,
+      }}
+    >
+      <Text
+        selectable={false}
+        numberOfLines={1}
+        style={{
+          color: selected || hovered ? theme.colors.foreground : theme.colors.foregroundMuted,
+          fontSize: look.small,
+          lineHeight: look.smallLine,
+          fontWeight: selected ? "500" : "400",
+        }}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
 function ToolbarRow({
   view,
   allFolded,
@@ -311,6 +355,7 @@ function ToolbarRow({
   const t = useT();
   const look = useLook();
   const padding = toolPadding(look);
+  const button = { color: view.theme.colors.foregroundMuted, size: look.icon, theme: view.theme, padding };
   return (
     <View
       style={{
@@ -337,70 +382,29 @@ function ToolbarRow({
           backgroundColor: relatedFill(view.theme),
         }}
       >
-        {VIEW_MODES.map((value) => {
-          const selected = mode === value;
-          const label = t(MODE_LABELS[value]);
-          return (
-            <Pressable
-              key={label}
-              accessibilityRole="button"
-              accessibilityLabel={label}
-              accessibilityState={{ selected }}
-              hitSlop={4}
-              onPress={() => setMode(value)}
-              style={{
-                flexShrink: 1,
-                justifyContent: "center",
-                minHeight: look.touch ? 36 : 22,
-                paddingHorizontal: 5,
-                borderRadius: 4,
-                backgroundColor: selected ? openFill(view.theme) : undefined,
-              }}
-            >
-              <Text
-                selectable={false}
-                numberOfLines={1}
-                style={{
-                  color: selected ? view.theme.colors.foreground : view.theme.colors.foregroundMuted,
-                  fontSize: look.small,
-                  lineHeight: look.smallLine,
-                  fontWeight: selected ? "500" : "400",
-                }}
-              >
-                {label}
-              </Text>
-            </Pressable>
-          );
-        })}
+        {VIEW_MODES.map((value) => (
+          <ModeButton
+            key={value}
+            label={t(MODE_LABELS[value])}
+            selected={mode === value}
+            theme={view.theme}
+            onPress={() => setMode(value)}
+          />
+        ))}
       </View>
-      <View style={{ flexDirection: "row", alignItems: "center", marginLeft: "auto" }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("sidebar.newGroup")}
-          hitSlop={4}
-          onPress={onCreateGroup}
-          style={{ padding, borderRadius: 6 }}
-        >
-          <Icon name="FolderPlus" size={look.icon} color={view.theme.colors.foregroundMuted} />
-        </Pressable>
+      <View style={{ flexDirection: "row", alignItems: "center", marginLeft: "auto", marginRight: look.touch ? 2 : 6 }}>
+        <ActionButton {...button} icon="FolderPlus" label={t("sidebar.newGroup")} onPress={onCreateGroup} />
         {/* The relation tree has no folds. An empty slot of the same width keeps the
             buttons from moving when the view changes. */}
         {mode === "relation" ? (
           <View pointerEvents="none" style={{ width: look.icon + 2 * padding }} />
         ) : (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={allFolded ? t("sidebar.expandAll") : t("sidebar.collapseAll")}
-            hitSlop={4}
+          <ActionButton
+            {...button}
+            icon={allFolded ? "ChevronsUpDown" : "ChevronsDownUp"}
+            label={allFolded ? t("sidebar.expandAll") : t("sidebar.collapseAll")}
             onPress={onFoldAll}
-            style={{ padding, borderRadius: 6 }}
-          >
-            <Icon
-              name={allFolded ? "ChevronsUpDown" : "ChevronsDownUp"}
-              size={look.icon}
-              color={view.theme.colors.foregroundMuted}
-            />
-          </Pressable>
+          />
         )}
         <DisplayMenuButton view={view} />
       </View>
@@ -1543,7 +1547,7 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
   return (
     <RowContexts decorations={decorations} orders={workspaceOrders}>
       <DragProvider value={drag.controller}>
-        <View style={{ flex: 1 }}>
+        <View ref={addTooltips} style={{ flex: 1 }}>
           <ToolbarRow
             view={view}
             allFolded={allFolded}
