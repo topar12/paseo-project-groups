@@ -6,12 +6,16 @@ const { createLoader, fills, flattenStyle, hoverRows, makeHarness, theme } = req
 /** What the pointer shows: the browser's tooltip, and that a button or a menu row can be pressed. */
 const ref = (kind, hostId, id) => ({ kind, hostId, id, key: JSON.stringify([hostId, id]) });
 const alpha = ref("project", "host-a", "prj-alpha");
+const beta = ref("project", "host-b", "prj-beta");
 
 function mount(t, options = {}) {
   const harness = makeHarness({
     locale: "en",
-    projects: [{ ref: alpha, hostId: "host-a", displayName: "Alpha", rootPath: "/alpha", iconRevision: null }],
-    groups: [{ id: "g1", name: "Work", projects: [alpha.key] }],
+    projects: [
+      { ref: alpha, hostId: "host-a", displayName: "Alpha", rootPath: "/alpha", iconRevision: null },
+      { ref: beta, hostId: "host-b", displayName: "Beta", rootPath: "/beta", iconRevision: null },
+    ],
+    groups: [{ id: "g1", name: "Work", projects: [alpha.key, beta.key] }],
     ...options,
   });
   const { root } = harness.mount();
@@ -100,11 +104,11 @@ test("the toolbar's buttons and view names react to the pointer", (t) => {
 test("a dialog's menu rows react to the pointer, except the ones that cannot be pressed", async (t) => {
   const { root, button } = mount(t);
   hoverRows(root);
-  await act(async () => button("Actions for Alpha").props.onPress());
+  await act(async () => button("Actions for Beta").props.onPress());
   const background = (label, hovered) => button(label).props.style({ pressed: false, hovered }).backgroundColor;
   assert.equal(background("Copy path", false), undefined);
   assert.equal(background("Copy path", true), theme.colors.surface2);
-  // The harness does not say which host the plugin runs on, so the project cannot be renamed yet.
+  // The plugin runs on the other host, which cannot rename this project.
   assert.ok(button("Rename").props.disabled);
   assert.equal(background("Rename", true), undefined);
 });
