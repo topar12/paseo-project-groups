@@ -9,7 +9,7 @@ import {
   type WorkspaceRef,
 } from "@getpaseo/plugin/client";
 import { Icon, TextInput } from "@getpaseo/plugin/client/ui";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { Pressable, Text, View } from "react-native";
 import { isDark, openFill, relatedFill, sidebarGround } from "./colors";
 import { useDrag, useDragHandle, useDragSlot, useOptionalDragHandle, useOptionalDragSlot } from "./drag";
@@ -50,6 +50,11 @@ export const WorkspaceOrders = createContext<WorkspaceOrderState>({ projects: {}
 export interface WorkspaceDrag {
   projectKey: string;
   shown: readonly string[];
+}
+
+/** The same object until the project's list changes. */
+function useWorkspaceDrag(projectKey: string, workspaces: readonly WorkspaceRef[]): WorkspaceDrag {
+  return useMemo(() => ({ projectKey, shown: workspaces.map((item) => item.key) }), [projectKey, workspaces]);
 }
 
 /** The order a project lists its workspaces in, from the Sort setting. */
@@ -290,6 +295,17 @@ export function canHover(layout: PluginSidebarViewProps["layout"]): boolean {
   return !layout.compact && layout.platform === "web" && !CANNOT_HOVER;
 }
 
+/** Always holds what the latest render passed. Handlers read it when they run, so a new one does not draw a row again. */
+export interface Latest<T> {
+  readonly current: T;
+}
+
+export function useLatest<T>(value: T): Latest<T> {
+  const latest = useRef(value);
+  latest.current = value;
+  return latest;
+}
+
 /** Archiving stops a run in progress, so these states ask first, as Paseo does. */
 export function isBusyIndicator(indicator: string | null | undefined): boolean {
   return indicator === "running" || indicator === "waiting" || indicator === "needs_input";
@@ -440,7 +456,7 @@ export function GroupHeader({
         onHoverOut={hover.onHoverOut}
         style={styles.header}
       >
-        <FoldedFill theme={view.theme} inset={4} holdsActive={holdsActive} relation={relation} />
+        <FoldedFill theme={view.theme} inset={4} holdsActive={holdsActive} highlighted={relation?.highlighted} />
         <Icon name={collapsed ? "ChevronRight" : "ChevronDown"} size={look.icon - 1} color={muted} />
         <Badged status={status} theme={view.theme} reserve={look.showFoldedStatus}>
           {decoration.icon ? (
@@ -575,7 +591,7 @@ export function UngroupedHeader({
         onHoverOut={() => relation?.onHover(false)}
         style={styles.header}
       >
-        <FoldedFill theme={view.theme} inset={4} holdsActive={holdsActive} relation={relation} />
+        <FoldedFill theme={view.theme} inset={4} holdsActive={holdsActive} highlighted={relation?.highlighted} />
         <Icon name={collapsed ? "ChevronRight" : "ChevronDown"} size={look.icon - 1} color={muted} />
         <Badged status={status} theme={view.theme} reserve={look.showFoldedStatus}>
           {null}
@@ -628,7 +644,7 @@ export function StatusHeader({
       onHoverOut={() => relation?.onHover(false)}
       style={styles.header}
     >
-      <FoldedFill theme={view.theme} inset={4} holdsActive={holdsActive} relation={relation} />
+      <FoldedFill theme={view.theme} inset={4} holdsActive={holdsActive} highlighted={relation?.highlighted} />
       <Icon
         name={collapsed ? "ChevronRight" : "ChevronDown"}
         size={look.icon - 1}
@@ -760,13 +776,13 @@ export interface FoldRelation {
  * related rows. `inset` matches the selected workspace row's side margin on rows that
  * have none of their own.
  */
-function FoldedFill({ theme, inset, holdsActive, relation }: {
+function FoldedFill({ theme, inset, holdsActive, highlighted = false }: {
   theme: Theme;
   inset: number;
   holdsActive: boolean;
-  relation?: FoldRelation;
+  highlighted?: boolean;
 }) {
-  if (!holdsActive && !relation?.highlighted) return null;
+  if (!holdsActive && !highlighted) return null;
   return (
     <View
       pointerEvents="none"
@@ -869,7 +885,7 @@ export interface WorkspaceTabs {
 }
 
 export function TabDisclosure({ tabs, name, theme }: {
-  tabs: WorkspaceTabs;
+  tabs: Omit<WorkspaceTabs, "selected">;
   name: string;
   theme: Theme;
 }) {
@@ -920,6 +936,15 @@ export function workspaceRowHeight(look: Look, hasDetails: boolean) {
   return hasDetails ? look.row : look.row + 4;
 }
 
+/** What a row does when it is pressed or hovered. */
+interface WorkspaceRowActions {
+  open(): void;
+  onHover(hovered: boolean): void;
+  toggleTabs(): void;
+  menu(): void;
+  archive(confirm: boolean): void;
+}
+
 export function WorkspaceRow({
   reference,
   indent,
@@ -945,116 +970,184 @@ export function WorkspaceRow({
     highlighted: boolean;
     open(): void;
     onHover(hovered: boolean): void;
+    /** Must be the same element while it looks the same. */
     trailing: ReactNode;
   };
   showProject?: boolean;
   /** Set where the row can be dragged within its project. Pinned rows have none. */
   drag?: WorkspaceDrag;
 }) {
+  const openDefault = relation?.open ?? (() => view.navigation.openWorkspace(reference));
+  const actions = useLatest<WorkspaceRowActions>({
+    open: () => (onOpen ? onOpen(openDefault) : openDefault()),
+    onHover: (hovered) => relation?.onHover(hovered),
+    toggleTabs: () => tabs?.toggle(),
+    menu: () => onMenu(reference),
+    archive: (confirm) => onArchive?.(reference, confirm),
+  });
+  return (
+    <WorkspaceRowContent
+      reference={reference}
+      indent={indent}
+      theme={view.theme}
+      layout={view.layout}
+      active={view.active.workspace?.key === reference.key && !(tabs?.expanded && tabs.selected)}
+      agentKey={relation?.key}
+      highlighted={relation?.highlighted ?? false}
+      trailing={relation?.trailing}
+      tabCount={tabs?.count}
+      tabsExpanded={tabs?.expanded ?? false}
+      archivable={onArchive !== undefined}
+      showProject={showProject}
+      drag={drag}
+      actions={actions}
+    />
+  );
+}
+
+/**
+ * The part of a workspace row that draws. It takes only what it shows, so that opening another
+ * workspace or folding a group draws just the rows that then look different.
+ */
+const WorkspaceRowContent = memo(function WorkspaceRowContent({
+  reference,
+  indent,
+  theme,
+  layout,
+  active,
+  agentKey,
+  highlighted,
+  trailing: relationBadge,
+  tabCount,
+  tabsExpanded,
+  archivable,
+  showProject,
+  drag,
+  actions,
+}: {
+  reference: WorkspaceRef;
+  indent: number;
+  theme: Theme;
+  layout: PluginSidebarViewProps["layout"];
+  active: boolean;
+  agentKey: string | undefined;
+  highlighted: boolean;
+  trailing: ReactNode;
+  tabCount: number | undefined;
+  tabsExpanded: boolean;
+  archivable: boolean;
+  showProject: boolean;
+  drag: WorkspaceDrag | undefined;
+  actions: Latest<WorkspaceRowActions>;
+}) {
   const look = useLook();
-  const styles = useRowStyles(view.theme);
-  const hover = useHover(view.layout);
+  const styles = useRowStyles(theme);
+  const onHover = useCallback((hovered: boolean) => actions.current.onHover(hovered), [actions]);
+  const hover = useHover(layout, onHover);
   const t = useT();
   const nameColor = useDecorations().get("workspaces", reference.key).color;
   const workspace = useRowWorkspace(reference, showProject);
-  const open = useCallback(() => view.navigation.openWorkspace(reference), [view.navigation, reference]);
   const meta = useWorkspaceMeta(reference, workspace);
-  const openDefault = relation?.open ?? open;
-  const press = onOpen ? () => onOpen(openDefault) : openDefault;
+  const open = () => actions.current.open();
   const handle = useOptionalDragHandle(
     drag
       ? { kind: "workspace", key: reference.key, label: workspace?.title ?? reference.id, ...drag }
       : null,
-    press,
+    open,
   );
   if (!workspace) return null;
-  const active = view.active.workspace?.key === reference.key && !(tabs?.expanded && tabs.selected);
-  const color = indicatorColor(workspace.indicator, view.theme);
+  const color = indicatorColor(workspace.indicator, theme);
   const trailing =
     look.trailing === "diff" && (workspace.additions || workspace.deletions) ? (
       <Text selectable={false} numberOfLines={1} style={styles.detail}>
-        <Text style={{ color: view.theme.colors.statusSuccess }}>+{workspace.additions}</Text>{" "}
-        <Text style={{ color: view.theme.colors.statusDanger }}>−{workspace.deletions}</Text>
+        <Text style={{ color: theme.colors.statusSuccess }}>+{workspace.additions}</Text>{" "}
+        <Text style={{ color: theme.colors.statusDanger }}>−{workspace.deletions}</Text>
       </Text>
     ) : look.trailing === "timestamp" && workspace.enteredAt ? (
       <TimeAgo iso={workspace.enteredAt} style={styles.detail} />
     ) : null;
   const { flex: _fill, ...titleStyle } = styles.workspaceName;
-  const archive = hover.canHover ? onArchive : undefined;
-  const row = (
-    <Pressable
-      {...sidebarNavProps({ pgNav: "", ...(relation ? { pgAgent: relation.key } : {}) })}
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-      accessibilityLabel={
-        workspace.indicatorLabel
-          ? t("workspace.openWithStatus", { name: workspace.title, status: workspace.indicatorLabel })
-          : t("workspace.open", { name: workspace.title })
-      }
-      accessibilityHint={handle ? t("workspace.dragHint") : undefined}
-      // The click that ends a drag must not open the workspace.
-      onPress={() => (handle?.recentlyDropped() ? undefined : press())}
-      onLongPress={handle?.onLongPress}
-      onPressOut={handle?.onPressOut}
-      onHoverIn={() => { hover.onHoverIn(); relation?.onHover(true); }}
-      onHoverOut={() => { hover.onHoverOut(); relation?.onHover(false); }}
-      style={[
-        styles.row, styles.rounded, { paddingLeft: indent, minHeight: workspaceRowHeight(look, !!meta) },
-        active ? styles.selected : relation?.highlighted && { backgroundColor: relatedFill(view.theme) },
-      ]}
-    >
-      {look.showStatusDots ? (
-        <StatusDot
-          theme={view.theme}
-          color={color}
-          running={workspace.indicator === "running"}
-          leftRoom={look.showRelations ? ROUNDED_INSET + indent - RAIL_CONTENT_INSET : undefined}
-        />
-      ) : null}
-      <View style={{ flex: 1, minWidth: 0, paddingVertical: meta ? 3 : 0 }}>
-        <Text
-          selectable={false}
-          numberOfLines={1}
-          style={[
-            titleStyle,
-            nameColor ? { color: nameColor } : null,
-            active || hover.hovered ? { opacity: 1 } : null,
-          ]}
-        >
-          {workspace.title}
-        </Text>
-        {meta && <MetaLine {...meta} theme={view.theme} />}
-      </View>
-      {tabs && <TabDisclosure tabs={tabs} name={workspace.title} theme={view.theme} />}
-      {relation?.trailing}
-      <RowActions {...hover.actions} slots={archive ? 2 : 1} iconSize={look.icon} detail={trailing}>
-        {archive ? (
-          <ActionButton
-            icon="Archive"
-            label={t("workspace.archiveNamed", { name: workspace.title })}
-            color={view.theme.colors.foregroundMuted}
-            size={look.icon}
-            theme={view.theme}
-            touch={!hover.canHover}
-            onPress={() => archive(reference, workspace.worktree || isBusyIndicator(workspace.indicator))}
-            onHoverIn={hover.onHoverIn}
+  const canArchive = archivable && hover.canHover;
+  const button = {
+    color: theme.colors.foregroundMuted,
+    size: look.icon,
+    theme,
+    touch: !hover.canHover,
+    onHoverIn: hover.onHoverIn,
+  };
+  return (
+    <View {...handle?.pressCapture} {...hover.focusProps}>
+      <Pressable
+        {...sidebarNavProps({ pgNav: "", ...(agentKey ? { pgAgent: agentKey } : {}) })}
+        accessibilityRole="button"
+        accessibilityState={{ selected: active }}
+        accessibilityLabel={
+          workspace.indicatorLabel
+            ? t("workspace.openWithStatus", { name: workspace.title, status: workspace.indicatorLabel })
+            : t("workspace.open", { name: workspace.title })
+        }
+        accessibilityHint={handle ? t("workspace.dragHint") : undefined}
+        // The click that ends a drag must not open the workspace.
+        onPress={() => (handle?.recentlyDropped() ? undefined : open())}
+        onLongPress={handle?.onLongPress}
+        onPressOut={handle?.onPressOut}
+        onHoverIn={hover.onHoverIn}
+        onHoverOut={hover.onHoverOut}
+        style={[
+          styles.row, styles.rounded, { paddingLeft: indent, minHeight: workspaceRowHeight(look, !!meta) },
+          active ? styles.selected : highlighted && { backgroundColor: relatedFill(theme) },
+        ]}
+      >
+        {look.showStatusDots ? (
+          <StatusDot
+            theme={theme}
+            color={color}
+            running={workspace.indicator === "running"}
+            leftRoom={look.showRelations ? ROUNDED_INSET + indent - RAIL_CONTENT_INSET : undefined}
           />
         ) : null}
-        <ActionButton
-          icon="Ellipsis"
-          label={t("workspace.actions", { name: workspace.title })}
-          color={view.theme.colors.foregroundMuted}
-          size={look.icon}
-          theme={view.theme}
-          touch={!hover.canHover}
-          onPress={() => onMenu(reference)}
-          onHoverIn={hover.onHoverIn}
-        />
-      </RowActions>
-    </Pressable>
+        <View style={{ flex: 1, minWidth: 0, paddingVertical: meta ? 3 : 0 }}>
+          <Text
+            selectable={false}
+            numberOfLines={1}
+            style={[
+              titleStyle,
+              nameColor ? { color: nameColor } : null,
+              active || hover.hovered ? { opacity: 1 } : null,
+            ]}
+          >
+            {workspace.title}
+          </Text>
+          {meta && <MetaLine {...meta} theme={theme} />}
+        </View>
+        {tabCount === undefined ? null : (
+          <TabDisclosure
+            tabs={{ count: tabCount, expanded: tabsExpanded, toggle: () => actions.current.toggleTabs() }}
+            name={workspace.title}
+            theme={theme}
+          />
+        )}
+        {relationBadge}
+        <RowActions {...hover.actions} slots={canArchive ? 2 : 1} iconSize={look.icon} detail={trailing}>
+          {canArchive ? (
+            <ActionButton
+              {...button}
+              icon="Archive"
+              label={t("workspace.archiveNamed", { name: workspace.title })}
+              onPress={() => actions.current.archive(workspace.worktree || isBusyIndicator(workspace.indicator))}
+            />
+          ) : null}
+          <ActionButton
+            {...button}
+            icon="Ellipsis"
+            label={t("workspace.actions", { name: workspace.title })}
+            onPress={() => actions.current.menu()}
+          />
+        </RowActions>
+      </Pressable>
+    </View>
   );
-  return <View {...handle?.pressCapture} {...hover.focusProps}>{row}</View>;
-}
+});
 
 function MetaLabelChips({
   hostId,
@@ -1288,6 +1381,157 @@ export function TimeAgo({ iso, style }: { iso: string; style: object }) {
   );
 }
 
+/** What a project's heading does when it is pressed or hovered. */
+interface ProjectHeadingActions {
+  onHover(hovered: boolean): void;
+  toggle(): void;
+  create(): void;
+  menu(): void;
+}
+
+/** A project's own row. Like `WorkspaceRowContent`, it takes only what it shows. */
+const ProjectHeading = memo(function ProjectHeading({
+  reference,
+  name,
+  indent,
+  draggable,
+  expandable,
+  collapsed,
+  status,
+  holdsActive,
+  highlighted,
+  hiddenRows,
+  pinnedCount,
+  hostLabel,
+  theme,
+  layout,
+  actions,
+}: {
+  reference: ProjectRef;
+  name: string;
+  indent: number;
+  draggable: boolean;
+  expandable: boolean;
+  collapsed: boolean;
+  status: Indicator;
+  holdsActive: boolean;
+  highlighted: boolean;
+  /** Workspaces and sub-projects that folding hides. 0 while the project is open. */
+  hiddenRows: number;
+  pinnedCount: number;
+  hostLabel: string | null;
+  theme: Theme;
+  layout: PluginSidebarViewProps["layout"];
+  actions: Latest<ProjectHeadingActions>;
+}) {
+  const look = useLook();
+  const styles = useRowStyles(theme);
+  const controller = useDrag();
+  // The name shrinks to fit next to the host tag instead of filling the row, which would push the
+  // tag to the far edge. `flex: 0` would collapse it on web, so drop `flex` altogether.
+  const { flex: _fill, ...nameBase } = styles.projectName;
+  const nameText = { ...nameBase, flexShrink: 1 };
+  const onHover = useCallback((hovered: boolean) => actions.current.onHover(hovered), [actions]);
+  const hover = useHover(layout, onHover);
+  const muted = theme.colors.foregroundMuted;
+  const t = useT();
+  const decorations = useDecorations();
+  const decoration = decorations.get("projects", reference.key);
+  const decorate = useCallback(() => {
+    if (controller.recentlyDropped()) return;
+    decorations.open({ kind: "projects", key: reference.key, name });
+  }, [controller, decorations, reference.key, name]);
+  const toggle = useCallback(() => {
+    if (!expandable || controller.recentlyDropped()) return;
+    actions.current.toggle();
+  }, [actions, controller, expandable]);
+  const handle = useOptionalDragHandle(
+    draggable ? { kind: "project", key: reference.key, label: name } : null,
+    expandable ? toggle : NOOP,
+  );
+  const button = { color: muted, size: look.icon, theme, touch: !hover.canHover, onHoverIn: hover.onHoverIn };
+  return (
+    <View {...handle?.pressCapture} {...hover.focusProps}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={expandable ? t(collapsed ? "common.expand" : "common.collapse", { name }) : name}
+        accessibilityState={expandable ? { expanded: !collapsed } : undefined}
+        {...sidebarNavProps({ pgNav: "" })}
+        accessibilityHint={draggable ? t("project.dragHint") : undefined}
+        onPress={expandable ? toggle : undefined}
+        onLongPress={handle?.onLongPress}
+        onPressOut={handle?.onPressOut}
+        onHoverIn={hover.onHoverIn}
+        onHoverOut={hover.onHoverOut}
+        style={[styles.row, styles.rounded, { paddingLeft: indent }]}
+      >
+        <FoldedFill theme={theme} inset={0} holdsActive={holdsActive} highlighted={highlighted} />
+        {expandable ? (
+          <Icon name={collapsed ? "ChevronRight" : "ChevronDown"} size={look.icon - 1} color={muted} />
+        ) : pinnedCount > 0 ? (
+          <View
+            accessible
+            accessibilityRole="text"
+            accessibilityLabel={t("project.pinnedCount", { count: pinnedCount })}
+            style={{ width: look.icon - 1, alignItems: "center", justifyContent: "center" }}
+          >
+            <Icon name="Pin" size={Math.max(9, look.icon - 3)} color={muted} />
+          </View>
+        ) : (
+          <View style={{ width: look.icon - 1 }} />
+        )}
+        <Badged status={status} theme={theme} reserve={look.showFoldedStatus}>
+          {decoration.icon || look.showProjectIcons ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("group.decorate", { name })}
+              hitSlop={4}
+              onPress={decorate}
+              onHoverIn={hover.onHoverIn}
+            >
+              <ProjectIcon
+                reference={reference}
+                icon={decoration.icon}
+                color={decoration.color ?? muted}
+                size={look.icon}
+              />
+            </Pressable>
+          ) : null}
+        </Badged>
+        <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 }}>
+          <Text
+            selectable={false}
+            numberOfLines={1}
+            style={[nameText, decoration.color ? { color: decoration.color } : null]}
+          >
+            {name}
+          </Text>
+          {hostLabel ? <HostTag label={hostLabel} theme={theme} /> : null}
+        </View>
+        <RowActions
+          {...hover.actions}
+          slots={hover.canHover ? 3 : 2}
+          iconSize={look.icon}
+          detail={
+            hiddenRows ? (
+              <Text selectable={false} style={styles.detail}>
+                {hiddenRows}
+              </Text>
+            ) : null
+          }
+        >
+          {/* Touch layouts reach icon and color through the ⋯ menu, which already offers it. */}
+          {hover.canHover ? (
+            <ActionButton {...button} icon="Palette" label={t("group.decorate", { name })} onPress={decorate} />
+          ) : null}
+          <ActionButton {...button} icon="Plus" label={t("project.newWorkspace", { name })} onPress={() => actions.current.create()} />
+          <ActionButton {...button} icon="Ellipsis" label={t("project.actions", { name })} onPress={() => actions.current.menu()} />
+        </RowActions>
+      </Pressable>
+    </View>
+  );
+});
+
 export function ProjectBlock({
   reference,
   groupId,
@@ -1343,12 +1587,11 @@ export function ProjectBlock({
 }) {
   const look = useLook();
   const styles = useRowStyles(view.theme);
-  const controller = useDrag();
   const project = useProject(reference, (item) => ({ name: item.displayName }));
   const listed = (item: PluginWorkspaceSnapshot) =>
     projectKeyOf(item) === reference.key && isListed(item, look);
   const workspaces = useWorkspaces({ where: listed, orderBy: useWorkspaceOrderBy(reference.key) });
-  const drag: WorkspaceDrag = { projectKey: reference.key, shown: workspaces.map((item) => item.key) };
+  const drag = useWorkspaceDrag(reference.key, workspaces);
   const expandable = hasListedRows(workspaces.length, subProjects.length);
   const rolledUp = (item: PluginWorkspaceSnapshot) =>
     (projectKeyOf(item) === reference.key || subProjects.includes(projectKeyOf(item))) && isListed(item, look);
@@ -1356,40 +1599,18 @@ export function ProjectBlock({
   const holdsActive = useHoldsActive(view, collapsed ? rolledUp : null);
   // A sub-project sits where its parent's workspaces start.
   const shift = nested ? look.workspaceIndent - look.projectIndent : 0;
-  const name = project?.name ?? reference.id;
-  // The name shrinks to fit next to the host tag instead of filling the row, which would push the
-  // tag to the far edge. `flex: 0` would collapse it on web, so drop `flex` altogether.
-  const { flex: _fill, ...nameBase } = styles.projectName;
-  const nameText = { ...nameBase, flexShrink: 1 };
   const slotRef = useOptionalDragSlot(
     `p:${reference.key}`,
     byStatus ? null : { kind: "project", projectKey: reference.key, groupId },
   );
-  const hover = useHover(view.layout, relation?.onHover, renameFrom !== null);
-  const muted = view.theme.colors.foregroundMuted;
   const t = useT();
-  const decorations = useDecorations();
-  const decoration = decorations.get("projects", reference.key);
-  const decorate = useCallback(() => {
-    if (controller.recentlyDropped()) return;
-    decorations.open({ kind: "projects", key: reference.key, name });
-  }, [controller, decorations, reference.key, name]);
-  const toggle = useCallback(() => {
-    if (!expandable || controller.recentlyDropped()) return;
-    onToggle(reference.key);
-  }, [controller, expandable, onToggle, reference.key]);
-  const handle = useOptionalDragHandle(
-    byStatus ? null : { kind: "project", key: reference.key, label: name },
-    expandable ? toggle : NOOP,
-  );
-  const create = useCallback(() => view.navigation.openProject(reference), [view.navigation, reference]);
-  const button = {
-    color: view.theme.colors.foregroundMuted,
-    size: look.icon,
-    theme: view.theme,
-    touch: !hover.canHover,
-    onHoverIn: hover.onHoverIn,
-  };
+  const actions = useLatest<ProjectHeadingActions>({
+    onHover: (hovered) => relation?.onHover(hovered),
+    toggle: () => onToggle(reference.key),
+    create: () => view.navigation.openProject(reference),
+    menu: () => onMenu(reference),
+  });
+  const indent = look.projectIndent + shift;
 
   if (!project) return null;
   return (
@@ -1397,9 +1618,9 @@ export function ProjectBlock({
     // lands next to the parent.
     <View ref={nested ? undefined : slotRef} style={dragging ? { opacity: 0.4 } : undefined}>
       {renameFrom !== null ? (
-        <View ref={renameRow} style={[styles.row, styles.rounded, { paddingLeft: look.projectIndent + shift }]}>
+        <View ref={renameRow} style={[styles.row, styles.rounded, { paddingLeft: indent }]}>
           <View style={{ width: look.icon - 1 }} />
-          <Icon name="FolderPen" size={look.icon} color={muted} />
+          <Icon name="FolderPen" size={look.icon} color={view.theme.colors.foregroundMuted} />
           <NameField
             initial={renameFrom}
             label={t("project.nameLabel")}
@@ -1409,84 +1630,23 @@ export function ProjectBlock({
           />
         </View>
       ) : (
-        <View {...handle?.pressCapture} {...hover.focusProps}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={expandable ? t(collapsed ? "common.expand" : "common.collapse", { name }) : name}
-            accessibilityState={expandable ? { expanded: !collapsed } : undefined}
-            {...sidebarNavProps({ pgNav: "" })}
-            accessibilityHint={byStatus ? undefined : t("project.dragHint")}
-            onPress={expandable ? toggle : undefined}
-            onLongPress={handle?.onLongPress}
-            onPressOut={handle?.onPressOut}
-            onHoverIn={hover.onHoverIn}
-            onHoverOut={hover.onHoverOut}
-            style={[styles.row, styles.rounded, { paddingLeft: look.projectIndent + shift }]}
-          >
-            <FoldedFill theme={view.theme} inset={0} holdsActive={holdsActive} relation={relation} />
-            {expandable ? (
-              <Icon name={collapsed ? "ChevronRight" : "ChevronDown"} size={look.icon - 1} color={muted} />
-            ) : pinnedCount > 0 ? (
-              <View
-                accessible
-                accessibilityRole="text"
-                accessibilityLabel={t("project.pinnedCount", { count: pinnedCount })}
-                style={{ width: look.icon - 1, alignItems: "center", justifyContent: "center" }}
-              >
-                <Icon name="Pin" size={Math.max(9, look.icon - 3)} color={muted} />
-              </View>
-            ) : (
-              <View style={{ width: look.icon - 1 }} />
-            )}
-            <Badged status={status} theme={view.theme} reserve={look.showFoldedStatus}>
-              {decoration.icon || look.showProjectIcons ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t("group.decorate", { name })}
-                  hitSlop={4}
-                  onPress={decorate}
-                  onHoverIn={hover.onHoverIn}
-                >
-                  <ProjectIcon
-                    reference={reference}
-                    icon={decoration.icon}
-                    color={decoration.color ?? muted}
-                    size={look.icon}
-                  />
-                </Pressable>
-              ) : null}
-            </Badged>
-            <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 }}>
-              <Text
-                selectable={false}
-                numberOfLines={1}
-                style={[nameText, decoration.color ? { color: decoration.color } : null]}
-              >
-                {name}
-              </Text>
-              {hostLabel ? <HostTag label={hostLabel} theme={view.theme} /> : null}
-            </View>
-            <RowActions
-              {...hover.actions}
-              slots={hover.canHover ? 3 : 2}
-              iconSize={look.icon}
-              detail={
-                collapsed && workspaces.length + subProjects.length ? (
-                  <Text selectable={false} style={styles.detail}>
-                    {workspaces.length + subProjects.length}
-                  </Text>
-                ) : null
-              }
-            >
-              {/* Touch layouts reach icon and color through the ⋯ menu, which already offers it. */}
-              {hover.canHover ? (
-                <ActionButton {...button} icon="Palette" label={t("group.decorate", { name })} onPress={decorate} />
-              ) : null}
-              <ActionButton {...button} icon="Plus" label={t("project.newWorkspace", { name })} onPress={create} />
-              <ActionButton {...button} icon="Ellipsis" label={t("project.actions", { name })} onPress={() => onMenu(reference)} />
-            </RowActions>
-          </Pressable>
-        </View>
+        <ProjectHeading
+          reference={reference}
+          name={project.name}
+          indent={indent}
+          draggable={!byStatus}
+          expandable={expandable}
+          collapsed={collapsed}
+          status={status}
+          holdsActive={holdsActive}
+          highlighted={relation?.highlighted ?? false}
+          hiddenRows={collapsed ? workspaces.length + subProjects.length : 0}
+          pinnedCount={pinnedCount}
+          hostLabel={hostLabel}
+          theme={view.theme}
+          layout={view.layout}
+          actions={actions}
+        />
       )}
       {collapsed
         ? null
@@ -1521,7 +1681,7 @@ export function NoProjectSection({
     where: (item) => projectKeyOf(item) === NO_PROJECT_KEY && isListed(item, look),
     orderBy: useWorkspaceOrderBy(NO_PROJECT_KEY),
   });
-  const drag: WorkspaceDrag = { projectKey: NO_PROJECT_KEY, shown: workspaces.map((item) => item.key) };
+  const drag = useWorkspaceDrag(NO_PROJECT_KEY, workspaces);
   return (
     <View>
       <SectionHeading title={t("sidebar.noProject")} view={view} />

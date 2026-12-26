@@ -338,7 +338,7 @@ function Preview({ values, theme, compact, showTabs }: {
           </View>
           {showTabs && (
             <TabDisclosure
-              tabs={{ count: 2, expanded, selected: false, toggle: () => setExpanded((prev) => !prev) }}
+              tabs={{ count: 2, expanded, toggle: () => setExpanded((prev) => !prev) }}
               name={title}
               theme={theme}
             />
