@@ -69,7 +69,8 @@ for (const [mode, labels] of [
       const { height } = mount(t, { mode, ...layout });
       assert.deepEqual(labels.map(height), labels.map(() => 44));
       // Under its workspace, an agent's row is a little lower. By relation gives it a row of its own.
-      assert.equal(height("Open Helper"), mode === "relation" ? 44 : 36);
+      if (mode === "relation") assert.equal(height("Open Helper, Working"), 44);
+      else assert.equal(height("Open Helper"), 36);
     });
   }
 }

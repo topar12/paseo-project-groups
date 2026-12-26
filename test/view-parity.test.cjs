@@ -634,9 +634,9 @@ test("a local child shows its own model and thinking level in both sidebar views
   const harness = makeHarness({ ...fixture, locale: "en", compact: true });
   const renderer = harness.mount();
   t.after(() => harness.unmount());
-  for (const mode of ["By project", "By relation"]) {
+  for (const [mode, label] of [["By project", "Open Design"], ["By relation", "Open Design, Working"]]) {
     act(() => renderer.root.findByProps({ accessibilityLabel: mode }).props.onPress());
-    const row = renderer.root.findByProps({ accessibilityLabel: "Open Design" });
+    const row = renderer.root.findByProps({ accessibilityLabel: label });
     assert.ok(textOf(row).includes("GPT-6.3 Astra · Extra High"));
     assert.ok(!textOf(renderer.toJSON()).includes("parent-only"));
     act(() => row.props.onPress());

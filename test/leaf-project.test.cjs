@@ -646,7 +646,8 @@ test("bindSidebarKeys: ArrowLeft/ArrowRight do nothing on rendered leaf project 
   const { bindSidebarKeys } = sidebar.load("client/web.ts");
   let keyListener = null;
   const toDomRow = (pressable) => {
-    const expanded = pressable.props.accessibilityState?.expanded;
+    // The browser gets ARIA props only: react-native-web drops `accessibilityState`.
+    const expanded = pressable.props["aria-expanded"];
     const ariaExpanded = typeof expanded === "boolean" ? String(expanded) : null;
     const el = {
       clicks: 0,

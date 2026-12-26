@@ -173,7 +173,7 @@ test("a folded workspace never hides tabs in the full tree or admits background 
   act(() => button("By relation").props.onPress());
   assert.ok(!textOf(renderer.toJSON()).includes("Background helper"));
   assert.ok(button("Open Other conversation"));
-  assert.equal(button("Open Review UI").props.accessibilityState.selected, true);
+  assert.equal(button("Open Review UI, Working").props.accessibilityState.selected, true);
   act(() => { assert.ok(harness.fireKeyOnAgent(nested.ref.key, "p")); });
   assert.deepEqual(harness.openedAgents, [first.ref]);
   act(() => button("By project").props.onPress());
@@ -2148,7 +2148,7 @@ test("in-workspace subagent tabs (including 2-level tabs) keep cross-workspace c
   const mainRootRow = renderer.root.findByProps({ accessibilityLabel: "打开Main Root", accessibilityRole: "button" });
   const otherRootRow = renderer.root.findByProps({ accessibilityLabel: "打开Other Root", accessibilityRole: "button" });
   assert.equal(mainRootRow.props.accessibilityState.selected, false);
-  const selected = renderer.root.findByProps({ accessibilityLabel: "打开Tab 2", accessibilityRole: "button" });
+  const selected = renderer.root.findByProps({ accessibilityLabel: "打开Tab 2，运行中", accessibilityRole: "button" });
   assert.equal(selected.props.accessibilityState.selected, true);
   act(() => { assert.ok(harness.fireKeyOnAgent(aWorker2.key, "p")); });
   assert.deepEqual(harness.openedAgents, [aTab2]);

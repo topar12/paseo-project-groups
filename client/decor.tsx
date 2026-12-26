@@ -8,6 +8,7 @@ import { useT } from "./i18n";
 import { DIALOG } from "./look";
 import { searchIcons } from "./lucide-names";
 import { firstGraphemes } from "./text";
+import { currentProps } from "./web";
 
 type Theme = PluginSidebarViewProps["theme"];
 
@@ -118,6 +119,7 @@ export function Swatch({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected }}
+      {...currentProps(selected)}
       onPress={onPress}
       hitSlop={2}
       style={{
@@ -166,6 +168,7 @@ function IconCell({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected }}
+      {...currentProps(selected)}
       onPress={onPress}
       style={{
         width: 36,

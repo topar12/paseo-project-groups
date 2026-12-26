@@ -17,6 +17,7 @@ import { DIALOG } from "./look";
 import { labelColors, labelKey, useLabelCatalog } from "./labels";
 import { groupOfProject, projectKeyOf, type Parents } from "./model";
 import { isBusyIndicator } from "./rows";
+import { currentProps } from "./web";
 import { isFullPath, markWorkspaceRpc, type addFolderRpc, type folderSuggestionsRpc } from "../shared/rpc";
 import type { RpcOutput } from "@getpaseo/plugin";
 import type { ProjectGroup } from "../shared/settings";
@@ -55,6 +56,7 @@ function MenuRow({
       accessibilityRole="button"
       accessibilityLabel={detail ? `${label}, ${detail}` : label}
       accessibilityState={{ selected: checked, disabled }}
+      {...currentProps(checked)}
       disabled={disabled}
       onPress={onPress}
       style={({ hovered }: PressState) => ({
@@ -491,6 +493,7 @@ function FolderRow({
         accessibilityRole="button"
         accessibilityLabel={`${choice.title}, ${choice.detail}`}
         accessibilityState={{ selected }}
+        {...currentProps(selected)}
         onPress={onPress}
         style={({ hovered }: PressState) => ({
           flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6, paddingLeft: 10,
@@ -1064,6 +1067,7 @@ function WorkspaceLabelsDialog({
                 accessibilityRole="checkbox"
                 accessibilityLabel={label}
                 accessibilityState={{ checked: on, disabled: busy }}
+                aria-checked={on}
                 disabled={busy}
                 onPress={() => void toggle(label, !on)}
                 style={({ hovered }: PressState) => ({

@@ -56,7 +56,7 @@ import {
   type WorkspaceTabs,
 } from "./rows";
 import { createStore } from "./store";
-import { rowMenuProps, sidebarNavProps } from "./web";
+import { currentProps, rowMenuProps, sidebarNavProps } from "./web";
 
 /** Narrow external store isolating hover highlight updates from the rest of the sidebar tree. */
 export interface RelationshipHoverStore {
@@ -523,7 +523,9 @@ const AgentRowContent = memo(function AgentRowContent({
   // A workspace's only agent shows the workspace status, as By project does, which also counts
   // subagents working in that workspace's tabs.
   const status = onlyAgent && workspace ? workspace.indicator : agentStatus;
-  const statusLabel = onlyAgent ? workspace?.indicatorLabel : null;
+  const statusLabel = onlyAgent
+    ? workspace?.indicatorLabel
+    : agentStatus === "done" ? null : t(`status.${agentStatus}`);
   const running = status === "running";
   const indicator = indicatorColor(status, theme);
   const meta = useWorkspaceMeta(workspaceRef, workspace, { project: null, title });
@@ -576,6 +578,7 @@ const AgentRowContent = memo(function AgentRowContent({
         {...sidebarNavProps({ pgNav: "", pgAgent: agent.key })}
         accessibilityRole="button"
         accessibilityState={{ selected: active }}
+        {...currentProps(active)}
         accessibilityLabel={openLabel}
         accessibilityHint={detail}
         onPress={() => actions.current.open()}
@@ -854,6 +857,7 @@ export function SubagentLine({
       accessibilityLabel={t(action.parent ? "relation.openParent" : "workspace.open", { name: title })}
       accessibilityHint={[indicator === "done" ? null : t(`status.${indicator}`), kind, detail].filter(Boolean).join(", ") || undefined}
       accessibilityState={{ selected }}
+      {...currentProps(selected)}
       onPress={action.open}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}

@@ -38,6 +38,14 @@ export function sidebarNavProps(dataSet: Record<string, string>) {
 }
 
 /**
+ * Marks the open row, or the chosen one of several buttons, for screen readers in a browser.
+ * react-native-web drops `accessibilityState`, and there "selected" means nothing on a button.
+ */
+export function currentProps(current: boolean): object {
+  return Platform.OS === "web" ? { "aria-current": current ? "true" : undefined } : {};
+}
+
+/**
  * Focus on a row or on something in it. `"seen"`: the keyboard put it there. `"held"`: a mouse click
  * did, or a dialog has taken it over and the app will give it back to the button that opened it.
  */
