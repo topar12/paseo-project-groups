@@ -33,20 +33,22 @@ import { RelationshipRail, familyColor, type RailSegment } from "./relationship-
 import { agentIndicator, type Indicator } from "./model";
 import {
   ActionButton,
+  HostTag,
   MetaLine,
-  RowActions,
+  NameLine,
   StatusDot,
-  TimeAgo,
   WorkspaceOrders,
   WorkspaceRow,
   indicatorColor,
   isBusyIndicator,
+  nameBox,
   statusSlotWidth,
   useHover,
   useLatest,
   useRowStyles,
   useRowWorkspace,
   useWorkspaceMeta,
+  workspaceDetail,
   workspaceRowHeight,
   type FoldRelation,
   type Latest,
@@ -266,30 +268,6 @@ function RelationAnchor({
   );
 }
 
-/** Small host badge beside a project name in multi-host mode, matching By project's HostTag. */
-function RelationHostTag({ label, theme }: { label: string; theme: PluginSidebarViewProps["theme"] }) {
-  const look = useLook();
-  return (
-    <Text
-      selectable={false}
-      numberOfLines={1}
-      style={{
-        flexShrink: 0,
-        maxWidth: 96,
-        color: theme.colors.foregroundMuted,
-        fontSize: Math.max(9, look.small - 1),
-        lineHeight: look.smallLine,
-        paddingHorizontal: 5,
-        borderRadius: 4,
-        borderWidth: 1,
-        borderColor: theme.colors.border,
-      }}
-    >
-      {label}
-    </Text>
-  );
-}
-
 const RELATION_ROW_GAP = 2;
 
 /**
@@ -430,14 +408,14 @@ function AgentName({ title, detail, theme, selected, hovered, color, small = fal
 }) {
   const look = useLook();
   const styles = useRowStyles(theme);
-  const { flex, ...nameStyle } = styles.workspaceName;
+  const { flex: _fill, ...nameStyle } = styles.workspaceName;
   const name = (
     <Text
       selectable={false}
       numberOfLines={1}
       style={[
         nameStyle,
-        detail ? { maxWidth: "100%" } : { flex },
+        detail ? { maxWidth: "100%" } : nameBox(look),
         small && { fontSize: look.small },
         color ? { color } : null,
         selected ? { opacity: 1, fontWeight: "600" } : hovered ? { opacity: 1 } : null,
@@ -448,7 +426,7 @@ function AgentName({ title, detail, theme, selected, hovered, color, small = fal
   );
   if (!detail) return name;
   return (
-    <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 7 }}>
+    <View style={{ ...nameBox(look), flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 7 }}>
       {name}
       <Text
         selectable={false}
@@ -537,8 +515,6 @@ const AgentRowContent = memo(function AgentRowContent({
   const running = status === "running";
   const indicator = indicatorColor(status, theme);
   const meta = useWorkspaceMeta(workspaceRef, workspace, { project: null, title });
-  const showDiff = look.trailing === "diff" && ((workspace?.additions ?? 0) > 0 || (workspace?.deletions ?? 0) > 0);
-  const showTimestamp = look.trailing === "timestamp" && !!workspace?.enteredAt;
   useEffect(() => () => hoverStore.unhover(agent.key), [agent.key, hoverStore]);
   const openLabel = statusLabel
     ? t("workspace.openWithStatus", { name: title, status: statusLabel })
@@ -607,44 +583,41 @@ const AgentRowContent = memo(function AgentRowContent({
           </View>
         ) : null}
         <View style={{ flex: 1, minWidth: 0, gap: hasDetails ? 1 : 0 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 }}>
+          <NameLine
+            {...hover.actions}
+            slots={hover.canHover ? 1 : 0}
+            iconSize={look.icon}
+            line={look.line}
+            detail={workspace ? workspaceDetail(workspace, look, theme, [styles.detail, { lineHeight: look.line }]) : null}
+            // Hovering must not push the model name to a line of its own.
+            reserve={detail ? "always" : undefined}
+            buttons={
+              hover.canHover ? (
+                <ActionButton
+                  icon="Archive"
+                  label={t("relation.archive", { name: title })}
+                  color={theme.colors.foregroundMuted}
+                  size={look.icon}
+                  theme={theme}
+                  onPress={() => actions.current.archive({ name: title, running: isBusyIndicator(agentStatus) })}
+                  onHoverIn={hover.onHoverIn}
+                />
+              ) : null
+            }
+          >
             <AgentName title={title} detail={detail} theme={theme} selected={active} hovered={hover.hovered} color={nameColor} />
-            {showDiff && workspace ? (
-              <Text selectable={false} numberOfLines={1} style={[styles.detail, { flexShrink: 0 }]}>
-                <Text style={{ color: theme.colors.statusSuccess }}>+{workspace.additions}</Text>{" "}
-                <Text style={{ color: theme.colors.statusDanger }}>−{workspace.deletions}</Text>
-              </Text>
-            ) : showTimestamp && workspace?.enteredAt ? (
-              <TimeAgo iso={workspace.enteredAt} style={[styles.detail, { flexShrink: 0 }]} />
-            ) : null}
-          </View>
+          </NameLine>
           {workspace?.project ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0 }}>
               <Icon name="Folder" size={Math.max(9, look.small - 1)} color={theme.colors.foregroundMuted} />
               <Text selectable={false} numberOfLines={2} style={[styles.detail, { flexShrink: 1, minWidth: 0 }]}>
                 {workspace.project}
               </Text>
-              {hostLabel ? <RelationHostTag label={hostLabel} theme={theme} /> : null}
+              {hostLabel ? <HostTag label={hostLabel} theme={theme} /> : null}
             </View>
           ) : null}
           {meta && <MetaLine {...meta} theme={theme} />}
         </View>
-        {hover.canHover ? (
-          // Centered on the title line, like the dot, so it stays beside the name on tall rows.
-          <View style={{ height: look.line, justifyContent: "center" }}>
-            <RowActions {...hover.actions} detail={null} slots={1} iconSize={look.icon}>
-              <ActionButton
-                icon="Archive"
-                label={t("relation.archive", { name: title })}
-                color={theme.colors.foregroundMuted}
-                size={look.icon}
-                theme={theme}
-                onPress={() => actions.current.archive({ name: title, running: isBusyIndicator(agentStatus) })}
-                onHoverIn={hover.onHoverIn}
-              />
-            </RowActions>
-          </View>
-        ) : null}
       </Pressable>
     </View>
   );
