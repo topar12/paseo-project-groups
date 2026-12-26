@@ -19,9 +19,12 @@ import {
 import { hitTest, sameHit, type Hit, type MeasuredSlot, type Slot } from "./hit";
 import type { DragSubject, DropTarget } from "./model";
 import { createStore, type Store } from "./store";
+import { takeEscape } from "./web";
 
 /** Pointer distance from the viewport edge where auto-scroll starts. */
 const EDGE = 48;
+/** Letting go this far from the list moves nothing. Any closer can be the hand's drift. */
+const STRAY = 48;
 /**
  * The ghost row's top sits this far below the pointer, so the insertion line under the
  * pointer stays visible. Negative because the code subtracts it.
@@ -98,17 +101,23 @@ export function useDragController(
     const nodes = new Map<string, { slot: Slot; node: View }>();
     let measured: MeasuredSlot[] = [];
     let measuring = false;
+    let viewportLeft = 0;
     let viewportTop = 0;
+    let viewportWidth = 0;
     let viewportHeight = 0;
     let scrollY = 0;
     let scrollAtStart = 0;
     let contentHeight = 0;
+    let lastPageX = 0;
     let lastPageY = 0;
     let pressed: DragSubject | null = null;
     let touchArmed = false;
     let active: DragSubject | null = null;
     let current: Hit | null = null;
     let droppedAt = 0;
+    let releaseEscape: (() => void) | null = null;
+    /** Escape ended the drag, but the pointer is still down. */
+    let escaped = false;
     let speed = 0;
     let timer: ReturnType<typeof setInterval> | null = null;
     let session = 0;
@@ -127,11 +136,17 @@ export function useDragController(
       return { target: next.target, indicator };
     };
 
+    const beside = () =>
+      viewportWidth > 0 && (lastPageX < viewportLeft - STRAY || lastPageX > viewportLeft + viewportWidth + STRAY);
+    const outside = () =>
+      beside() ||
+      (viewportHeight > 0 && (lastPageY < viewportTop - STRAY || lastPageY > viewportTop + viewportHeight + STRAY));
+
     const update = () => {
       if (!active || measuring) return;
       // Slots were measured at scrollAtStart; shift the pointer into that frame.
       const y = lastPageY + (scrollY - scrollAtStart);
-      const next = hitTest(active, measured, y);
+      const next = outside() ? null : hitTest(active, measured, y);
       if (sameHit(next, current)) return;
       current = next;
       hit.set(toContent(next));
@@ -155,8 +170,9 @@ export function useDragController(
     const autoScroll = () => {
       if (viewportHeight <= 0) return;
       const offset = lastPageY - viewportTop;
-      speed =
-        offset < EDGE
+      speed = beside()
+        ? 0
+        : offset < EDGE
           ? -Math.ceil((EDGE - offset) / 4)
           : offset > viewportHeight - EDGE
             ? Math.ceil((offset - (viewportHeight - EDGE)) / 4)
@@ -165,11 +181,18 @@ export function useDragController(
       if (speed === 0) stopScrolling();
     };
 
-    const start = (next: DragSubject, pageY: number) => {
+    const start = (next: DragSubject, pageX: number, pageY: number) => {
       session += 1;
       const mine = session;
       active = next;
       current = null;
+      escaped = false;
+      releaseEscape?.();
+      releaseEscape = takeEscape(() => {
+        end(false);
+        escaped = true;
+      });
+      lastPageX = pageX;
       lastPageY = pageY;
       scrollAtStart = scrollY;
       measured = [];
@@ -201,17 +224,20 @@ export function useDragController(
       };
       const frame = viewport.current;
       if (!frame) return measureSlots();
-      frame.measureInWindow((_x, y, _width, height) => {
+      frame.measureInWindow((x, y, width, height) => {
         if (mine !== session) return;
+        viewportLeft = x;
         viewportTop = y;
+        viewportWidth = width;
         viewportHeight = height;
         ghostY.setValue(lastPageY - viewportTop - GHOST_OFFSET);
         measureSlots();
       });
     };
 
-    const move = (pageY: number) => {
+    const move = (pageX: number, pageY: number) => {
       if (!active) return;
+      lastPageX = pageX;
       lastPageY = pageY;
       ghostY.setValue(pageY - viewportTop - GHOST_OFFSET);
       autoScroll();
@@ -220,6 +246,8 @@ export function useDragController(
 
     const end = (commit: boolean) => {
       stopScrolling();
+      releaseEscape?.();
+      releaseEscape = null;
       session += 1;
       const dropped = active;
       const target = measuring ? null : (current?.target ?? null);
@@ -229,7 +257,9 @@ export function useDragController(
       touchArmed = false;
       measured = [];
       measuring = false;
-      if (dropped) droppedAt = Date.now();
+      // The click that comes with letting go is not a press on the row, also after Escape.
+      if (dropped || escaped) droppedAt = Date.now();
+      escaped = false;
       setSubject(null);
       hit.set(null);
       setScrollLocked(false);
@@ -291,9 +321,9 @@ export function useDragController(
         return touchArmed;
       },
       onPanResponderGrant: (_event, gesture) => {
-        if (pressed) start(pressed, gesture.moveY);
+        if (pressed) start(pressed, gesture.moveX, gesture.moveY);
       },
-      onPanResponderMove: (_event, gesture) => move(gesture.moveY),
+      onPanResponderMove: (_event, gesture) => move(gesture.moveX, gesture.moveY),
       onPanResponderRelease: () => end(true),
       onPanResponderTerminate: () => end(false),
       onPanResponderTerminationRequest: () => false,

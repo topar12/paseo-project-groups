@@ -488,7 +488,9 @@ function makeHarness({
         // The renderer makes a new mock each time it reads a View, so the y above is not stable
         // across reads.
         measureLayout: (_relative, onSuccess) => onSuccess(0, rowTop?.(element) ?? y, 280, 28),
-        measureInWindow: (cb) => cb(0, rowTop?.(element) ?? y, 280, 28),
+        // The list around the rows fills the sidebar.
+        measureInWindow: (cb) =>
+          element.props.style?.flex === 1 ? cb(0, 0, 280, 600) : cb(0, rowTop?.(element) ?? y, 280, 28),
         addEventListener: (_type, fn) => keyListeners.push(fn),
         removeEventListener: (_type, fn) => {
           const idx = keyListeners.indexOf(fn);
