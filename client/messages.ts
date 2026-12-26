@@ -84,6 +84,7 @@ const en = {
     deleteConfirm: "Delete",
     deleteItem: "Delete group",
   },
+  order: { title: "Order", up: "Move up", down: "Move down" },
   project: {
     dragHint: "Drag to move to another group",
     pinnedCount_one: "{{count}} pinned workspace",
@@ -401,6 +402,7 @@ const ko = {
     deleteConfirm: "지우기",
     deleteItem: "그룹 지우기",
   },
+  order: { title: "순서", up: "위로 옮기기", down: "아래로 옮기기" },
   project: {
     dragHint: "끌어서 다른 그룹으로 옮깁니다",
     pinnedCount_other: "고정된 워크스페이스 {{count}}개",
@@ -704,6 +706,7 @@ const zhCN = {
     deleteConfirm: "删除",
     deleteItem: "删除分组",
   },
+  order: { title: "顺序", up: "上移", down: "下移" },
   project: {
     dragHint: "拖动移至其他分组",
     pinnedCount_other: "{{count}} 个已置顶工作区",
@@ -1015,6 +1018,7 @@ const es = {
     deleteConfirm: "Eliminar",
     deleteItem: "Eliminar grupo",
   },
+  order: { title: "Orden", up: "Subir", down: "Bajar" },
   project: {
     dragHint: "Arrastra para mover el proyecto a otro grupo",
     pinnedCount_one: "{{count}} espacio de trabajo fijado",

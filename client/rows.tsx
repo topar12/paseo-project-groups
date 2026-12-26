@@ -58,7 +58,7 @@ function useWorkspaceDrag(projectKey: string, workspaces: readonly WorkspaceRef[
 }
 
 /** The order a project lists its workspaces in, from the Sort setting. */
-export function useWorkspaceOrderBy(projectKey: string) {
+function useWorkspaceOrderBy(projectKey: string) {
   const look = useLook();
   const saved = useContext(WorkspaceOrders).projects[projectKey];
   return look.workspaceSort === "name"
@@ -66,6 +66,15 @@ export function useWorkspaceOrderBy(projectKey: string) {
     : look.workspaceSort === "manual"
       ? compareManual(saved)
       : compareWorkspaceTimes(look.workspaceSort);
+}
+
+/** The workspaces a project lists, in its order. */
+export function useListedWorkspaces(projectKey: string) {
+  const look = useLook();
+  return useWorkspaces({
+    where: (item) => projectKeyOf(item) === projectKey && isListed(item, look),
+    orderBy: useWorkspaceOrderBy(projectKey),
+  });
 }
 
 const ROUNDED_INSET = 4;
@@ -1708,9 +1717,7 @@ export function ProjectBlock({
   const look = useLook();
   const styles = useRowStyles(view.theme);
   const project = useProject(reference, (item) => ({ name: item.displayName }));
-  const listed = (item: PluginWorkspaceSnapshot) =>
-    projectKeyOf(item) === reference.key && isListed(item, look);
-  const workspaces = useWorkspaces({ where: listed, orderBy: useWorkspaceOrderBy(reference.key) });
+  const workspaces = useListedWorkspaces(reference.key);
   const drag = useWorkspaceDrag(reference.key, workspaces);
   const expandable = hasListedRows(workspaces.length, subProjects.length);
   const rolledUp = (item: PluginWorkspaceSnapshot) =>
@@ -1795,12 +1802,8 @@ export function NoProjectSection({
   view: PluginSidebarViewProps;
   renderWorkspace: (workspace: WorkspaceRef, indent: number, rowIndex?: number, drag?: WorkspaceDrag) => ReactNode;
 }) {
-  const look = useLook();
   const t = useT();
-  const workspaces = useWorkspaces({
-    where: (item) => projectKeyOf(item) === NO_PROJECT_KEY && isListed(item, look),
-    orderBy: useWorkspaceOrderBy(NO_PROJECT_KEY),
-  });
+  const workspaces = useListedWorkspaces(NO_PROJECT_KEY);
   const drag = useWorkspaceDrag(NO_PROJECT_KEY, workspaces);
   return (
     <View>

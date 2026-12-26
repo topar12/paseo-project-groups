@@ -84,6 +84,53 @@ function MenuRow({
   );
 }
 
+/** Where something stands in its list, and how to move it one step up (-1) or down (1). */
+export interface MenuOrder {
+  place: number;
+  of: number;
+  move: (step: -1 | 1) => void;
+}
+
+/** Moves something without a drag, which a keyboard cannot do. The menu stays open for the next step. */
+function OrderRow({ order, theme }: { order: MenuOrder | undefined; theme: Theme }) {
+  const t = useT();
+  if (!order) return null;
+  const arrow = (label: string, icon: string, step: -1 | 1, atEnd: boolean) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      // Not `disabled`: a browser takes focus away from a disabled button, and with it the
+      // keyboard's place in the menu.
+      accessibilityState={{ disabled: atEnd }}
+      onPress={atEnd ? undefined : () => order.move(step)}
+      style={({ hovered, pressed }: PressState) => ({
+        width: DIALOG.row,
+        height: DIALOG.row,
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: 6,
+        opacity: atEnd ? 0.4 : 1,
+        backgroundColor: (hovered || pressed) && !atEnd ? theme.colors.surface2 : undefined,
+      })}
+    >
+      <Icon name={icon} size={15} color={theme.colors.foreground} />
+    </Pressable>
+  );
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", minHeight: DIALOG.row, paddingLeft: 10 }}>
+      <Icon name="ArrowUpDown" size={15} color={theme.colors.foregroundMuted} />
+      <Text numberOfLines={1} style={{ flex: 1, marginLeft: 8, color: theme.colors.foreground, fontSize: 13 }}>
+        {t("order.title")}
+      </Text>
+      <Text aria-live="polite" style={{ marginRight: 8, color: theme.colors.foregroundMuted, fontSize: 12 }}>
+        {`${order.place} / ${order.of}`}
+      </Text>
+      {arrow(t("order.up"), "ArrowUp", -1, order.place === 1)}
+      {arrow(t("order.down"), "ArrowDown", 1, order.place === order.of)}
+    </View>
+  );
+}
+
 function MenuSection({ title, theme, children }: { title: string; theme: Theme; children: ReactNode }) {
   return (
     <View style={{ gap: 2 }}>
@@ -242,6 +289,7 @@ export function ProjectMenuDialog({
   groups,
   parents,
   parentChoices,
+  order,
   theme,
   onChooseGroup,
   onChooseParent,
@@ -259,6 +307,8 @@ export function ProjectMenuDialog({
   parents: Parents;
   /** Projects it can go under, see ParentSection. */
   parentChoices: readonly ProjectRef[];
+  /** Its place in its group. */
+  order?: MenuOrder;
   theme: Theme;
   onChooseGroup: (groupId: string | null) => void;
   onChooseParent: (parentKey: string) => void;
@@ -309,6 +359,7 @@ export function ProjectMenuDialog({
             theme={theme}
             onPress={() => onDecorate(name)}
           />
+          <OrderRow order={order} theme={theme} />
           {onOpenSettings ? (
             <MenuRow label={t("project.openSettings")} icon="Settings" theme={theme} onPress={onOpenSettings} />
           ) : null}
@@ -761,6 +812,7 @@ export function RemoveProjectDialog({
 
 export function WorkspaceMenuDialog({
   reference,
+  order,
   theme,
   initialStep = "menu",
   onDecorate,
@@ -768,6 +820,8 @@ export function WorkspaceMenuDialog({
   onClose,
 }: {
   reference: WorkspaceRef;
+  /** Its place in its project. */
+  order?: MenuOrder;
   theme: Theme;
   /** The row's Archive button opens the confirmation directly. */
   initialStep?: "menu" | "archive";
@@ -977,6 +1031,7 @@ export function WorkspaceMenuDialog({
             )
           }
         />
+        <OrderRow order={order} theme={theme} />
         <MenuRow label={t("workspace.labels")} icon="Tag" theme={theme} onPress={() => setStep("labels")} />
         <MenuRow
           label={t("workspace.copyPath")}
@@ -1175,6 +1230,7 @@ export function ArchiveAgentDialog({
 /** A group's ⋯ menu on touch layouts, which show only + and ⋯ on the heading. */
 export function GroupMenuDialog({
   name,
+  order,
   theme,
   onDecorate,
   onRename,
@@ -1182,6 +1238,7 @@ export function GroupMenuDialog({
   onClose,
 }: {
   name: string;
+  order?: MenuOrder;
   theme: Theme;
   onDecorate: () => void;
   onRename: () => void;
@@ -1194,6 +1251,7 @@ export function GroupMenuDialog({
       <Modal.Content contentContainerStyle={{ padding: 8, gap: 2 }}>
         <MenuRow label={t("project.decorateItem")} icon="Palette" theme={theme} onPress={onDecorate} />
         <MenuRow label={t("project.rename")} icon="Pencil" theme={theme} onPress={onRename} />
+        <OrderRow order={order} theme={theme} />
         <MenuRow label={t("group.deleteItem")} icon="Trash2" theme={theme} onPress={onDelete} danger />
       </Modal.Content>
     </Modal>

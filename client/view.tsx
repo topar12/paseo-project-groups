@@ -12,7 +12,7 @@ import {
   type WorkspaceRef,
 } from "@getpaseo/plugin/client";
 import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Animated, Platform, Pressable, Text, View, type ScrollView as NativeScrollView } from "react-native";
 import { addFolderRpc, folderSuggestionsRpc, projectIdsRpc, removeProjectRpc, renameProjectRpc } from "../shared/rpc";
 import {
@@ -48,6 +48,7 @@ import {
   ProjectMenuDialog,
   RemoveProjectDialog,
   WorkspaceMenuDialog,
+  type MenuOrder,
 } from "./dialogs";
 import { DragProvider, useDragController } from "./drag";
 import type { Hit } from "./hit";
@@ -99,6 +100,7 @@ import {
   canHover,
   hasListedRows,
   isListed,
+  useListedWorkspaces,
   useRowStyles,
   type WorkspaceDrag,
   type WorkspaceOrderState,
@@ -155,6 +157,44 @@ type Dialog =
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** The place of `key` in a list, for its menu. Undefined when there is nothing to move it past. */
+function menuOrder(
+  keys: readonly string[],
+  key: string,
+  move: (step: -1 | 1, past: string) => void,
+): MenuOrder | undefined {
+  const index = keys.indexOf(key);
+  if (index < 0 || keys.length < 2) return undefined;
+  return {
+    place: index + 1,
+    of: keys.length,
+    move: (step) => {
+      const past = keys[index + step];
+      if (past !== undefined) move(step, past);
+    },
+  };
+}
+
+/** A workspace's menu. Its place in the project is read here, since a dialog is drawn outside the plugin's tree. */
+function WorkspaceMenu({ projectKey, onMove, ...dialog }: Omit<ComponentProps<typeof WorkspaceMenuDialog>, "order"> & {
+  /** Undefined where the project's order does not show. */
+  projectKey: string | undefined;
+  onMove: (subject: DragSubject, target: DropTarget) => void;
+}) {
+  const { key } = dialog.reference;
+  const shown = useListedWorkspaces(projectKey ?? "").map((item) => item.key);
+  const order = projectKey === undefined ? undefined : menuOrder(shown, key, (step, past) => {
+    const before = step < 0 ? past : shown[shown.indexOf(past) + 1];
+    onMove(
+      { kind: "workspace", key, projectKey, label: "", shown },
+      before === undefined
+        ? { kind: "workspace-end", projectKey }
+        : { kind: "workspace-before", projectKey, workspaceKey: before },
+    );
+  });
+  return <WorkspaceMenuDialog {...dialog} order={order} />;
 }
 
 function DropIndicator({ store, theme }: { store: Store<Hit | null>; theme: Theme }) {
@@ -1497,6 +1537,18 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
     );
   };
 
+  /** Only groups keep an order of projects, and only By project shows them. */
+  const projectOrder = (reference: ProjectRef): MenuOrder | undefined => {
+    const groupId = mode === "project" ? sectionOf(layout, reference.key) : undefined;
+    if (!groupId) return undefined;
+    return menuOrder(layout.groups.get(groupId) ?? [], reference.key, (step, past) =>
+      onDrop(
+        { kind: "project", key: reference.key, label: "" },
+        { kind: step < 0 ? "project-before" : "project-after", groupId, projectKey: past },
+      ),
+    );
+  };
+
   const draggingKey =
     drag.subject?.kind === "project"
       ? drag.subject.key
@@ -1734,6 +1786,7 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
             groups={groups}
             parents={parents}
             parentChoices={parentChoices(dialog.reference)}
+            order={projectOrder(dialog.reference)}
             theme={view.theme}
             onChooseGroup={(groupId) => chooseGroup(dialog.reference, groupId)}
             onChooseParent={(parentKey) => chooseParent(dialog.reference, parentKey)}
@@ -1768,8 +1821,10 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
           />
         ) : null}
         {dialog?.kind === "workspace" ? (
-          <WorkspaceMenuDialog
+          <WorkspaceMenu
             reference={dialog.reference}
+            projectKey={byRelation ? undefined : workspaceProjectOf.get(dialog.reference.key)}
+            onMove={onDrop}
             theme={view.theme}
             initialStep={dialog.step}
             onDecorate={(name) =>
@@ -1805,6 +1860,12 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
         {dialog?.kind === "group" ? (
           <GroupMenuDialog
             name={dialog.group.name}
+            order={menuOrder(groups.map((group) => group.id), dialog.group.id, (step, past) =>
+              onDrop(
+                { kind: "group", id: dialog.group.id, label: dialog.group.name },
+                { kind: step < 0 ? "group-before" : "group-after", groupId: past },
+              ),
+            )}
             theme={view.theme}
             onDecorate={() =>
               setDialog({ kind: "decorate", target: { kind: "groups", key: dialog.group.id, name: dialog.group.name } })
