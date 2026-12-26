@@ -27,7 +27,7 @@ import {
 import { PALETTE, Swatch } from "./decor";
 import { useT } from "./i18n";
 import { LANE_STEP, RAIL_CONTENT_INSET, RAIL_ELBOW_INSET, RelationshipRail } from "./relationship-rail";
-import { DEFAULT_APPEARANCE, LookContext, lookFrom, useLook } from "./look";
+import { appFontSize, DEFAULT_APPEARANCE, LookContext, lookFrom, useLook } from "./look";
 import { SubagentLine } from "./relationships";
 import { Badged, canHover, HostTag, PullRequestDetails, rowStyles, StatusDot, TabDisclosure, workspaceRowHeight } from "./rows";
 import { isPet, RunningSpinner } from "./running-spinner";
@@ -283,7 +283,7 @@ function Preview({ values, theme, compact, touch, showTabs }: {
 }) {
   const [expanded, setExpanded] = useState(true);
   const t = useT();
-  const look = useMemo(() => lookFrom(values, touch), [values, touch]);
+  const look = useMemo(() => lookFrom(values, touch, appFontSize(theme)), [values, touch, theme]);
   const styles = useMemo(() => rowStyles(theme, look), [theme, look]);
   const muted = theme.colors.foregroundMuted;
   const dot = (color: string, running = false) =>
@@ -407,6 +407,7 @@ export function AppearanceSettings({ theme, layout }: PluginSurfaceProps) {
   const compact = layout.compact;
   // The preview shows the rows of the sidebar on this device.
   const touch = !canHover(layout);
+  const appText = appFontSize(theme);
   const settings = useSettings(appearanceDocument);
   const saver = useSettingsSaver(settings);
   const t = useT();
@@ -451,7 +452,7 @@ export function AppearanceSettings({ theme, layout }: PluginSurfaceProps) {
         <View style={compact ? undefined : { flexBasis: 272, flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
           <SettingsSection title={t("settings.preview")}>
             {tab === "lines" ? (
-              <LookContext.Provider value={lookFrom(values, touch)}>
+              <LookContext.Provider value={lookFrom(values, touch, appText)}>
                 <LinePreview theme={theme} compact={compact} />
               </LookContext.Provider>
             ) : (
@@ -508,15 +509,20 @@ export function AppearanceSettings({ theme, layout }: PluginSurfaceProps) {
                   <SettingsSelect
                     label={t("settings.textSize")}
                     hint={t("settings.textSizeHint")}
-                    value={String(values.textSize)}
-                    options={TEXT_SIZES.map((size) => ({
-                      value: String(size),
-                      label:
-                        size === 12
-                          ? t("settings.textSizeDefault", { size })
-                          : t("settings.textSizeOption", { size }),
-                    }))}
-                    onValueChange={(value) => update({ textSize: Number(value) })}
+                    value={values.appTextSize && appText ? "app" : String(values.textSize)}
+                    options={[
+                      ...(appText ? [{ value: "app", label: t("settings.textSizeApp", { size: appText.base }) }] : []),
+                      ...TEXT_SIZES.map((size) => ({
+                        value: String(size),
+                        label:
+                          size === 12
+                            ? t("settings.textSizeDefault", { size })
+                            : t("settings.textSizeOption", { size }),
+                      })),
+                    ]}
+                    onValueChange={(value) =>
+                      update(value === "app" ? { appTextSize: true } : { appTextSize: false, textSize: Number(value) })
+                    }
                   />
                   <SettingsSelect
                     label={t("settings.density")}

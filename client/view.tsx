@@ -54,7 +54,7 @@ import { DragProvider, useDragController } from "./drag";
 import type { Hit } from "./hit";
 import { useT } from "./i18n";
 import { DisplayMenuButton } from "./display-menu";
-import { DEFAULT_APPEARANCE, LookContext, lookFrom, toolPadding, useLook, useViewActions } from "./look";
+import { appFontSize, DEFAULT_APPEARANCE, LookContext, lookFrom, toolPadding, useLook, useViewActions } from "./look";
 import { PullRequests, usePullRequests } from "./pull-requests";
 import { useProviderSubagents } from "./provider-subagents";
 import { ProjectIcon } from "./project-icon";
@@ -474,7 +474,10 @@ export function GroupsView(props: PluginSidebarViewProps) {
   const view = useSteadyView(props);
   const appearance = useSettingsValues(useSettings(appearanceDocument));
   const touch = !canHover(view.layout);
-  const look = useMemo(() => lookFrom(appearance ?? DEFAULT_APPEARANCE, touch), [appearance, touch]);
+  const look = useMemo(
+    () => lookFrom(appearance ?? DEFAULT_APPEARANCE, touch, appFontSize(view.theme)),
+    [appearance, touch, view.theme],
+  );
   const hosts = useHosts();
   const prHosts = appearance?.showPullRequests
     ? hosts.filter((host) => host.status === "online").map((host) => host.serverId)

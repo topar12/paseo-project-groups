@@ -75,6 +75,8 @@ export const appearanceDocument = defineSettings({
   version: 1,
   schema: z.object({
     textSize: z.number().int().min(10).max(18).default(12),
+    /** Take both text sizes from the app's own setting instead of `textSize`. */
+    appTextSize: z.boolean().default(false),
     density: z.enum(DENSITIES).default("comfortable"),
     indent: z.enum(INDENTS).default("normal"),
     /** Extra space between groups, separate from row height. */

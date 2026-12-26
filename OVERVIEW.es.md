@@ -43,7 +43,7 @@ Abre **Opciones de vista → Ajustes…** para ver cómo quedarán los cambios.
 
 - **Actividad** permite elegir un círculo giratorio, un gato o un perro corriendo, un conejo saltando o un cohete despegando. También puedes cambiar el color y dónde aparece el estado.
 - **Líneas** cambia el color y el grosor en todas las vistas. Puedes elegir 1, 2 o 3 píxeles. El valor inicial es de 2 píxeles con colores automáticos. Si desactivas **Líneas entre espacios**, las ramas internas siguen visibles.
-- **Apariencia** ajusta el tamaño del texto, la altura de las filas, la distancia entre grupos y la sangría. Puedes mostrar los iconos de proyecto, los grupos en negrita y las etiquetas de host.
+- **Apariencia** ajusta el tamaño del texto, la altura de las filas, la distancia entre grupos y la sangría. El texto también puede tener el mismo tamaño que en la app (Paseo 0.21 o posterior). Puedes mostrar los iconos de proyecto, los grupos en negrita y las etiquetas de host.
 - **Espacios de trabajo** permite ordenar por nombre, creación, último mensaje o **Manual**. **Manual** mantiene el orden que fijas al arrastrar y pone arriba los espacios de trabajo nuevos. Puedes usar el nombre de la rama como título, mostrar etiquetas debajo y ver las líneas modificadas o la última actividad a la derecha. **Solicitudes de extracción** muestra bajo el nombre la solicitud de extracción de GitHub de la rama y el estado de sus comprobaciones. Selecciona el número para abrirla en GitHub.
 
 El plugin sigue el idioma de la aplicación. También puedes elegir español, inglés, coreano o chino simplificado.
