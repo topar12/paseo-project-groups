@@ -22,6 +22,8 @@ import type { RpcOutput } from "@getpaseo/plugin";
 import type { ProjectGroup } from "../shared/settings";
 
 type Theme = PluginSidebarViewProps["theme"];
+/** What a Pressable tells its style. Only react-native-web knows about the pointer over it. */
+type PressState = { pressed: boolean; hovered?: boolean };
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -55,7 +57,7 @@ function MenuRow({
       accessibilityState={{ selected: checked, disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={{
+      style={({ hovered }: PressState) => ({
         flexDirection: "row",
         alignItems: "center",
         gap: 8,
@@ -63,8 +65,8 @@ function MenuRow({
         paddingHorizontal: 10,
         borderRadius: 6,
         opacity: disabled ? 0.5 : 1,
-        backgroundColor: checked ? theme.colors.surface2 : undefined,
-      }}
+        backgroundColor: checked || (hovered && !disabled) ? theme.colors.surface2 : undefined,
+      })}
     >
       <Icon name={icon} size={15} color={danger ? color : theme.colors.foregroundMuted} />
       <Text numberOfLines={1} style={{ flex: 1, color, fontSize: 13 }}>
@@ -490,7 +492,10 @@ function FolderRow({
         accessibilityLabel={`${choice.title}, ${choice.detail}`}
         accessibilityState={{ selected }}
         onPress={onPress}
-        style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6, paddingLeft: 10 }}
+        style={({ hovered }: PressState) => ({
+          flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6, paddingLeft: 10,
+          borderRadius: 6, backgroundColor: hovered ? theme.colors.surface2 : undefined,
+        })}
       >
         <Icon name="Folder" size={15} color={theme.colors.foregroundMuted} />
         <View style={{ flex: 1, minWidth: 0 }}>
@@ -1061,7 +1066,7 @@ function WorkspaceLabelsDialog({
                 accessibilityState={{ checked: on, disabled: busy }}
                 disabled={busy}
                 onPress={() => void toggle(label, !on)}
-                style={{
+                style={({ hovered }: PressState) => ({
                   flexDirection: "row",
                   alignItems: "center",
                   gap: 8,
@@ -1069,7 +1074,8 @@ function WorkspaceLabelsDialog({
                   paddingHorizontal: 10,
                   borderRadius: 6,
                   opacity: busy ? 0.6 : 1,
-                }}
+                  backgroundColor: hovered && !busy ? theme.colors.surface2 : undefined,
+                })}
               >
                 <View
                   style={{

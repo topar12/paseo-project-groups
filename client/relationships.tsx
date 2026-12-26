@@ -198,7 +198,6 @@ function ChildBadge({
   const numberColor = highlighted ? { color: ink(theme, familyHex, { filled: true, tint: 0.12 }) } : null;
   return (
     <View
-      pointerEvents="none"
       accessible
       accessibilityRole="text"
       accessibilityLabel={t("relation.children", { count })}

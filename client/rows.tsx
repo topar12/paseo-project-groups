@@ -156,6 +156,8 @@ export function ActionButton({
   size,
   theme,
   touch = false,
+  padding,
+  buttonRef,
   onPress,
   onHoverIn,
 }: {
@@ -166,28 +168,32 @@ export function ActionButton({
   theme: Theme;
   /** A layout without hover, where buttons are always shown and pressed with a finger. */
   touch?: boolean;
+  /** Room around the icon, for a button that is not in a row. */
+  padding?: number;
+  buttonRef?: Ref<View>;
   onPress: () => void;
   /** Entering a child counts as leaving the row on web, so the button re-asserts the hover. */
-  onHoverIn: () => void;
+  onHoverIn?: () => void;
 }) {
   const [hovered, setHovered] = useState(false);
   const { x, y } = buttonPadding(touch);
   return (
     <Pressable
+      ref={buttonRef}
       accessibilityRole="button"
       accessibilityLabel={label}
       hitSlop={4}
       onPress={onPress}
       onHoverIn={() => {
         setHovered(true);
-        onHoverIn();
+        onHoverIn?.();
       }}
       onHoverOut={() => setHovered(false)}
       // Only the button under the pointer or finger stands out, so the row's own highlight keeps
       // meaning the open workspace and related agents.
       style={({ pressed }: { pressed: boolean }) => ({
-        paddingHorizontal: x,
-        paddingVertical: y,
+        paddingHorizontal: padding ?? x,
+        paddingVertical: padding ?? y,
         borderRadius: 5,
         backgroundColor: hovered || pressed ? openFill(theme) : undefined,
       })}

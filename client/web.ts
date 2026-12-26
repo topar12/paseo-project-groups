@@ -77,6 +77,41 @@ export function rowFocusProps(onChange: (focus: RowFocus) => void): Pick<ViewPro
   };
 }
 
+interface TextElement {
+  textContent: string | null;
+  scrollWidth: number;
+  clientWidth: number;
+  scrollHeight: number;
+  clientHeight: number;
+  closest(selector: string): TextElement | null;
+  getAttribute(name: string): string | null;
+  setAttribute(name: string, value: string): void;
+  removeAttribute(name: string): void;
+}
+
+/**
+ * A ref that gives a view the browser's own tooltips, for what it shows only in part: the label of
+ * a button that is an icon or a number, and text that is cut short. react-native-web drops the
+ * `title` prop, so this sets it when the pointer gets there. One listener does it for every row.
+ */
+export function addTooltips(view: unknown): void {
+  if (Platform.OS !== "web") return;
+  const root = view as { addEventListener?(type: "pointerover", listener: (event: { target: TextElement }) => void): void } | null;
+  root?.addEventListener?.("pointerover", ({ target }) => {
+    const labelled = target.closest("[aria-label]");
+    if (labelled && !/\p{L}/u.test(labelled.textContent ?? "")) {
+      labelled.setAttribute("title", labelled.getAttribute("aria-label") ?? "");
+      return;
+    }
+    const text = target.closest('[dir="auto"]');
+    if (!text) return;
+    // A font can stand a little out of its line without a line being hidden.
+    const cut = text.scrollWidth > text.clientWidth + 1 || text.scrollHeight > text.clientHeight + 6;
+    if (cut) text.setAttribute("title", text.textContent ?? "");
+    else text.removeAttribute("title");
+  });
+}
+
 interface SidebarElement {
   addEventListener(type: string, listener: (event: SidebarKeyEvent) => void, capture?: boolean): void;
   removeEventListener(type: string, listener: (event: SidebarKeyEvent) => void, capture?: boolean): void;

@@ -112,7 +112,7 @@ test("the toolbar's buttons are larger for a finger", (t) => {
   const labels = ["New group", "Collapse all", "Display preferences"];
   const paddings = (options) => {
     const { button, style } = mount(t, options);
-    return labels.map((label) => style(button(label)).padding);
+    return labels.map((label) => style(button(label)).paddingHorizontal);
   };
   assert.deepEqual(paddings(MOUSE), [6, 6, 6]);
   for (const [, layout] of FINGER) assert.deepEqual(paddings(layout), [11, 11, 11]);

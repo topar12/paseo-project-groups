@@ -541,17 +541,20 @@ test("By relation matches By project for custom workspace text color, openWithSt
 
 /** The toolbar's buttons beside the view switch, as [kind, outer width]. */
 function toolbarButtons(renderer, iconSize) {
-  const relationButton = renderer.root.findByProps({ accessibilityLabel: "By relation", accessibilityRole: "button" });
-  const modeSwitch = relationButton.parent;
-  const toolbar = modeSwitch.parent;
-  const buttons = toolbar.children.at(-1).children.filter((child) => typeof child === "object");
-  return buttons.map((child) => {
-    const style = flattenStyle(child.props.style);
-    if (child.type === "Pressable" && child.props.accessibilityRole === "button" && style.padding !== undefined) {
-      return [child.props.accessibilityLabel, iconSize + 2 * style.padding];
+  return toolbarEnd(renderer).map((child) => {
+    if (child.type === "Pressable") {
+      return [child.props.accessibilityLabel, iconSize + 2 * child.props.style({ pressed: false }).paddingHorizontal];
     }
-    return [child.props.accessibilityLabel ?? child.type, style.width];
+    return [child.type, flattenStyle(child.props.style).width];
   });
+}
+
+/** What the toolbar draws beside the view switch. */
+function toolbarEnd(renderer) {
+  const toolbar = renderer.root.find((node) => node.type?.name === "ToolbarRow");
+  /** The native element of a node, since a child can be a component. */
+  const drawn = (node) => (typeof node.type === "string" ? node : drawn(node.children[0]));
+  return drawn(toolbar).children.at(-1).children.map(drawn);
 }
 
 test("the By project / By relation switch stays put: By relation keeps an empty slot as wide as Collapse all", (t) => {
@@ -568,10 +571,7 @@ test("the By project / By relation switch stays put: By relation keeps an empty 
   const [, slot] = toolbarButtons(renderer, iconSize);
   assert.equal(slot[0], "View", "By relation shows an empty slot where Collapse all was");
   assert.equal(slot[1], fold[1], "the empty slot is as wide as the Collapse all button");
-  const slotNode = renderer.root
-    .findByProps({ accessibilityLabel: "By relation", accessibilityRole: "button" })
-    .parent.parent.children.at(-1).children.filter((child) => typeof child === "object")
-    .find((child) => child.type === "View" && flattenStyle(child.props.style).width === slot[1]);
+  const slotNode = toolbarEnd(renderer).find((child) => child.type === "View");
   assert.equal(slotNode.props.pointerEvents, "none", "the empty slot takes no presses");
   assert.equal(slotNode.children.length, 0, "the empty slot has nothing to read or press");
 });
