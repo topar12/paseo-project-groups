@@ -3,13 +3,14 @@ import { Icon, Modal, ScrollView, TextInput } from "@getpaseo/plugin/client/ui";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { Decoration, DecorationKind, DecorationsValues } from "../shared/settings";
+import { ink } from "./colors";
 import { useT } from "./i18n";
 import { searchIcons } from "./lucide-names";
 import { firstGraphemes } from "./text";
 
 type Theme = PluginSidebarViewProps["theme"];
 
-/** Mid-tone colors that stay readable as text on both light and dark sidebars. */
+/** Mid-tone colors. `ink` makes them readable as text in the theme they show in. */
 export const PALETTE = [
   { color: "#E5484D", name: "red" },
   { color: "#F76B15", name: "orange" },
@@ -218,7 +219,9 @@ export function DecorateDialog({
   const [query, setQuery] = useState("");
   const withIcon = target.kind !== "workspaces";
   const fallback = target.kind === "projects" ? "Folder" : null;
-  const iconColor = draft.color ?? theme.colors.foregroundMuted;
+  // The icons and the preview have the color the sidebar gives them, not the swatch's.
+  const color = draft.color && ink(theme, draft.color, { filled: true });
+  const iconColor = color ?? theme.colors.foregroundMuted;
   // Keep an icon picked from search in view when the dialog opens again.
   const picked = initial.icon?.startsWith("lucide:") ? initial.icon.slice("lucide:".length) : null;
   const listed = picked && !ICONS.includes(picked) ? [picked, ...ICONS] : ICONS;
@@ -256,7 +259,7 @@ export function DecorateDialog({
           {withIcon ? <DecorIcon icon={draft.icon} fallback={fallback} color={iconColor} size={16} /> : null}
           <Text
             numberOfLines={1}
-            style={{ flex: 1, fontSize: 14, color: draft.color ?? theme.colors.foreground }}
+            style={{ flex: 1, fontSize: 14, color: color ?? theme.colors.foreground }}
           >
             {target.name}
           </Text>

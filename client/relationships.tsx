@@ -21,7 +21,7 @@ import {
   type ReactNode,
 } from "react";
 import { Pressable, Text, View } from "react-native";
-import { relatedFill, withAlpha } from "./colors";
+import { ink, relatedFill, withAlpha } from "./colors";
 import { useDecorations } from "./decor";
 import { useOptionalDragSlot } from "./drag";
 import { useT } from "./i18n";
@@ -193,7 +193,9 @@ function ChildBadge({
   const t = useT();
   const look = useLook();
   const styles = useRowStyles(theme);
+  // The line's color, except for the number: that has to read on the pill.
   const iconColor = highlighted ? familyHex : withAlpha(familyHex, 0.85);
+  const numberColor = highlighted ? { color: ink(theme, familyHex, { filled: true, tint: 0.12 }) } : null;
   return (
     <View
       pointerEvents="none"
@@ -214,7 +216,7 @@ function ChildBadge({
       }}
     >
       <Icon name="GitFork" size={Math.max(9, look.small - 1)} color={iconColor} />
-      <Text selectable={false} numberOfLines={1} style={[styles.detail, highlighted ? { color: familyHex } : null]}>
+      <Text selectable={false} numberOfLines={1} style={[styles.detail, numberColor]}>
         {t("relation.count", { count })}
       </Text>
     </View>
@@ -417,7 +419,7 @@ function AgentName({ title, detail, theme, selected, hovered, color, small = fal
         nameStyle,
         detail ? { maxWidth: "100%" } : nameBox(look),
         small && { fontSize: look.small },
-        color ? { color } : null,
+        color ? { color, opacity: 1 } : null,
         selected ? { opacity: 1, fontWeight: "600" } : hovered ? { opacity: 1 } : null,
       ]}
     >
@@ -507,7 +509,7 @@ const AgentRowContent = memo(function AgentRowContent({
     agentTitle ??
     workspace?.title ??
     agent.id;
-  const nameColor = onlyAgent ? workspaceColor : undefined;
+  const nameColor = onlyAgent && workspaceColor ? ink(theme, workspaceColor, { filled: active || highlighted }) : undefined;
   // A workspace's only agent shows the workspace status, as By project does, which also counts
   // subagents working in that workspace's tabs.
   const status = onlyAgent && workspace ? workspace.indicator : agentStatus;

@@ -90,7 +90,8 @@ function fillWith(theme: Theme, target: number): string {
  * (`border` since Paseo 0.21). So the fills are thinned text color, with the contrast the app gives
  * its own rows: `openFill` that of its selected row, `relatedFill` that of its hovered row.
  */
-export const openFill = (theme: Theme) => fillWith(theme, isDark(theme) ? 1.245 : 1.35);
+const openTarget = (theme: Theme) => (isDark(theme) ? 1.245 : 1.35);
+export const openFill = (theme: Theme) => fillWith(theme, openTarget(theme));
 export const relatedFill = (theme: Theme) => fillWith(theme, isDark(theme) ? 1.11 : 1.15);
 
 /** A chip without a color of its own: a ground that shows in every theme, and text to read on it. */
@@ -103,12 +104,46 @@ export function chipColors(theme: Theme): { text: string; ground: string } {
   return { text: readableOn(theme, foregroundMuted, ground), ground: fillWith(theme, target) };
 }
 
+const readableCache = new Map<string, string>();
+
 /** `color`, moved toward the text color until small text in it is readable on `ground`. */
 function readableOn(theme: Theme, color: string, ground: Rgb): string {
   const start = parseHex(color);
   const text = parseHex(theme.colors.foreground);
   if (!start || !text) return color;
-  let share = 0;
-  while (share < 1 && contrast(mix(text, start, share), ground) < READABLE) share += 0.02;
-  return share === 0 ? color : toHex(mix(text, start, Math.min(1, share)));
+  const key = `${color} ${theme.colors.foreground} ${ground}`;
+  let readable = readableCache.get(key);
+  if (readable === undefined) {
+    let share = 0;
+    while (share < 1 && contrast(mix(text, start, share), ground) < READABLE) share += 0.02;
+    readable = share === 0 ? color : toHex(mix(text, start, Math.min(1, share)));
+    readableCache.set(key, readable);
+  }
+  return readable;
+}
+
+/**
+ * A color somebody picked, or a family's color, as text: the same hue, readable in every theme.
+ * `filled`: there is a row's fill behind it. `tint`: and over that a pill in its own color, at this alpha.
+ */
+export function ink(theme: Theme, color: string, { filled = false, tint = 0 } = {}): string {
+  const own = parseHex(color);
+  const text = parseHex(theme.colors.foreground);
+  const sidebar = parseHex(sidebarGround(theme));
+  if (!own || !text || !sidebar) return color;
+  const row = filled ? mix(text, sidebar, shareFor(theme, openTarget(theme)) ?? 0) : sidebar;
+  return readableOn(theme, color, mix(own, row, tint));
+}
+
+/** Text on a button filled with `fill`: the app's own text for filled buttons, unless it is hard to read there. */
+export function textOn(theme: Theme, fill: string): string {
+  const { accentForeground, foreground, surface0 } = theme.colors;
+  const ground = parseHex(fill);
+  if (!ground) return accentForeground;
+  const on = (color: string) => {
+    const text = parseHex(color);
+    return text ? contrast(text, ground) : 0;
+  };
+  if (on(accentForeground) >= READABLE) return accentForeground;
+  return on(foreground) > on(surface0) ? foreground : surface0;
 }

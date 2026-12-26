@@ -11,7 +11,7 @@ import {
 import { Icon, TextInput } from "@getpaseo/plugin/client/ui";
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { Pressable, Text, View } from "react-native";
-import { isDark, openFill, relatedFill, sidebarGround } from "./colors";
+import { ink, isDark, openFill, relatedFill, sidebarGround } from "./colors";
 import { useDrag, useDragHandle, useDragSlot, useOptionalDragHandle, useOptionalDragSlot } from "./drag";
 import { DecorIcon, useDecorations } from "./decor";
 import { useT } from "./i18n";
@@ -473,6 +473,7 @@ export function GroupHeader({
   const inside = (item: PluginWorkspaceSnapshot) => members.has(projectKeyOf(item)) && isListed(item, look);
   const status = useFoldedStatus(collapsed && look.showFoldedStatus ? inside : null);
   const holdsActive = useHoldsActive(view, collapsed ? inside : null);
+  const color = decoration.color && ink(view.theme, decoration.color, { filled: holdsActive || relation?.highlighted });
 
   const toggle = useCallback(() => {
     if (controller.recentlyDropped()) return;
@@ -531,7 +532,7 @@ export function GroupHeader({
               <DecorIcon
                 icon={decoration.icon}
                 fallback={null}
-                color={decoration.color ?? muted}
+                color={color ?? muted}
                 size={look.icon}
               />
             </Pressable>
@@ -576,7 +577,7 @@ export function GroupHeader({
           <Text
             selectable={false}
             numberOfLines={1}
-            style={[styles.groupName, decoration.color ? { color: decoration.color } : null]}
+            style={[styles.groupName, color ? { color } : null]}
           >
             {group.name}
           </Text>
@@ -1138,7 +1139,7 @@ const WorkspaceRowContent = memo(function WorkspaceRowContent({
   const onHover = useCallback((hovered: boolean) => actions.current.onHover(hovered), [actions]);
   const hover = useHover(layout, onHover);
   const t = useT();
-  const nameColor = useDecorations().get("workspaces", reference.key).color;
+  const picked = useDecorations().get("workspaces", reference.key).color;
   const workspace = useRowWorkspace(reference, showProject);
   const meta = useWorkspaceMeta(reference, workspace);
   const open = () => actions.current.open();
@@ -1167,7 +1168,7 @@ const WorkspaceRowContent = memo(function WorkspaceRowContent({
         numberOfLines={1}
         style={[
           titleStyle,
-          nameColor ? { color: nameColor } : null,
+          picked ? { color: ink(theme, picked, { filled: active || highlighted }), opacity: 1 } : null,
           active || hover.hovered ? { opacity: 1 } : null,
         ]}
       >
@@ -1538,6 +1539,7 @@ const ProjectHeading = memo(function ProjectHeading({
   const t = useT();
   const decorations = useDecorations();
   const decoration = decorations.get("projects", reference.key);
+  const color = decoration.color && ink(theme, decoration.color, { filled: holdsActive || highlighted });
   const decorate = useCallback(() => {
     if (controller.recentlyDropped()) return;
     decorations.open({ kind: "projects", key: reference.key, name });
@@ -1593,7 +1595,7 @@ const ProjectHeading = memo(function ProjectHeading({
               <ProjectIcon
                 reference={reference}
                 icon={decoration.icon}
-                color={decoration.color ?? muted}
+                color={color ?? muted}
                 size={look.icon}
               />
             </Pressable>
@@ -1625,7 +1627,7 @@ const ProjectHeading = memo(function ProjectHeading({
             <Text
               selectable={false}
               numberOfLines={1}
-              style={[nameText, decoration.color ? { color: decoration.color } : null]}
+              style={[nameText, color ? { color } : null]}
             >
               {name}
             </Text>

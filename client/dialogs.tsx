@@ -11,6 +11,7 @@ import {
 import { Icon, Modal, ScrollView, TextInput, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
+import { textOn } from "./colors";
 import { useT } from "./i18n";
 import { labelColors, labelKey, useLabelCatalog } from "./labels";
 import { groupOfProject, projectKeyOf, type Parents } from "./model";
@@ -110,7 +111,8 @@ function DialogButton({
       : kind === "primary"
         ? theme.colors.accent
         : theme.colors.surface2;
-  const color = kind === "plain" ? theme.colors.foreground : theme.colors.accentForeground;
+  const color =
+    kind === "danger" ? textOn(theme, background) : kind === "primary" ? theme.colors.accentForeground : theme.colors.foreground;
   return (
     <Pressable
       accessibilityRole="button"

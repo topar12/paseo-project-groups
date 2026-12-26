@@ -281,6 +281,7 @@ function makeHarness({
   layoutSaves = true,
   appearance = {},
   workspaceOrder = {},
+  decorations = {},
   activeAgent = null,
   activeWorkspace = null,
   rpc = {},
@@ -380,7 +381,7 @@ function makeHarness({
         });
       }
       if (doc.id === "decorations") {
-        return readySettings("d1", { groups: {}, projects: {}, workspaces: {} });
+        return readySettings("d1", { groups: {}, projects: {}, workspaces: {}, ...decorations });
       }
       if (doc.id === "workspace-order") {
         return readySettings(`o${workspaceOrderRevision}`, { projects: currentWorkspaceOrder }, async (next) => {

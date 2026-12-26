@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const React = require("react");
 const { act, create } = require("react-test-renderer");
-const { createLoader, flattenStyle, makeHarness, ref, textOf, theme } = require("./helpers/loader.cjs");
+const { colors, createLoader, flattenStyle, makeHarness, ref, textOf, theme } = require("./helpers/loader.cjs");
 
 /**
  * One shared fixture mounted in both By project and By relation modes:
@@ -525,7 +525,11 @@ test("By relation matches By project for custom workspace text color, openWithSt
   });
   // 2) Custom workspace color applies to single-root workspace title in By relation.
   const alphaTitleText = alphaRow.findAllByType("Text").find((node) => textOf(node) === "Alpha task");
-  assert.equal(flattenStyle(alphaTitleText.props.style).color, customColor, "By relation applies custom workspace color");
+  assert.equal(
+    flattenStyle(alphaTitleText.props.style).color,
+    colors.ink(theme, customColor),
+    "By relation applies custom workspace color",
+  );
 
   // 3) Multi-host project host tags render beside project names when showHostTags is on.
   const relText = textOf(renderer.toJSON());
