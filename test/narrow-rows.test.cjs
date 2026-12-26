@@ -81,6 +81,8 @@ for (const [mode, label, expected] of [
       assert.equal(style(item).overflow, "hidden");
       assert.equal(style(item).alignSelf, "stretch");
       assert.equal(style(drawn(item).children[0]).height, 0, "a height would show it on a line of its own");
+      // The native apps leave out the flexBasis of a line's only flexible child: the name would lose its room.
+      assert.equal(style(item).flexShrink, 1);
     }
   });
 }
@@ -122,6 +124,23 @@ test("touch layouts show changed lines and the project count beside the buttons"
   act(() => row("Expand Api").props.onPress());
   assert.ok(seen(root, "+128 −24"));
 });
+
+for (const mode of ["project", "status", "relation"]) {
+  test(`By ${mode}: every text has a box as high as its line, since the native apps draw no more of it than fits`, (t) => {
+    const { root, style } = mount(t, { mode, platform: "ios" });
+    /** The nearest height set around a node, if any. */
+    const heightAround = (node) => {
+      for (let up = node.parent; up; up = up.parent) {
+        const height = typeof up.type === "string" ? style(up).height : undefined;
+        if (height !== undefined) return height;
+      }
+      return Infinity;
+    };
+    const texts = root.findAll((node) => node.type === "Text" && style(node).lineHeight);
+    assert.ok(texts.some((node) => textOf(node) === "+128 −24"));
+    assert.deepEqual(texts.filter((node) => heightAround(node) < style(node).lineHeight).map(textOf), []);
+  });
+}
 
 test("a host name is cut before the project name", (t) => {
   const { row, style } = mount(t);
