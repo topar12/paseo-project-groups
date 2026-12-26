@@ -31,13 +31,13 @@ The second screenshot shows where to select the view. Switching back to **Defaul
 - On desktop and web, hovering a workspace row shows an Archive button beside **⋯**. In **By relation**, the same button on an agent row archives only that agent. A worktree, or anything still running, asks first; the rest is archived at once. Phones keep the **⋯** menu.
 - Select **+** on a group heading, even while the group is folded, and choose one of its projects to open its new workspace screen.
 - **Add folder…** in the same list starts in a folder that is not a project yet: search for it by name, as in Paseo's own Open project field, or enter a full path to list the folders in it. **›** next to a folder lists the folders inside it. The new project joins the group. A name is searched only in your home folder, as in Paseo; a path works anywhere on the host. A missing folder is created only after you confirm. An empty group goes straight to **Add folder…**.
-- On desktop and web, the **+** appears when you hover over the heading. On phones and narrow windows, group and project rows show only **+** and **⋯**. A group's **⋯** menu changes its icon and color, renames it or deletes it.
+- On desktop and web, **+** and **⋯** appear when you hover over a group or project heading. On phones and narrow windows they are always there. A group's **⋯** menu renames it, changes its icon and color, moves it up or down, or deletes it.
 - Fold a group or project to hide its rows. The icon prioritizes input requests, then failures, running tasks and results ready for review. A shaded row tells you where the open workspace is.
 - With multiple hosts, **Ungrouped** is split by host. Moving a project never changes its host. Projects on a disconnected host return to their previous positions when it reconnects.
 
 ## Customize the sidebar
 
-Use the palette on a group or project to pick one of 11 colors, search Lucide icons or enter an emoji. Use **Set color** in a workspace’s menu to change its text color.
+Use **⋯ → Change icon and color** on a group or project, or select its icon, to pick one of 11 colors, search Lucide icons or enter an emoji. Use **Set color** in a workspace’s menu to change its text color.
 
 Open **Display → Settings…** in the sidebar toolbar to preview changes.
 

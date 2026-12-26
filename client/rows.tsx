@@ -151,12 +151,14 @@ export function useRowStyles(theme: Theme) {
   return useMemo(() => rowStyles(theme, look), [theme, look]);
 }
 
-/** Room around a row button's icon. A finger gets more, mostly above and below, where a row has it to spare. */
-const buttonPadding = (touch: boolean) => (touch ? { x: 8, y: 10 } : { x: 3, y: 3 });
+/**
+ * Room around a row button's icon. A finger gets more, mostly above and below, where a row has it to
+ * spare. The last button reaches this far into the padding at the row's end: that costs the name
+ * nothing, and its icon ends where the text of other rows does.
+ */
+const buttonPadding = (touch: boolean) => (touch ? { x: 8, y: 10 } : { x: 5, y: 4 });
 /** Space between row buttons, so one button's background never touches the next. */
 const BUTTON_GAP = 2;
-/** How far the buttons reach into the padding at a row's end, so that a finger's room costs the name nothing. */
-const buttonReach = (touch: boolean) => (touch ? 6 : 0);
 
 export function ActionButton({
   icon,
@@ -274,8 +276,8 @@ export function NameLine({
   /** One element with the `nameBox` style. */
   children: ReactNode;
 }) {
-  const reach = buttonReach(touch);
-  const width = slots > 0 ? slots * (iconSize + 2 * buttonPadding(touch).x) + (slots - 1) * BUTTON_GAP - reach : 0;
+  const reach = buttonPadding(touch).x;
+  const width = slots > 0 ? slots * (iconSize + 2 * reach) + (slots - 1) * BUTTON_GAP - reach : 0;
   const room = slots > 0 ? width + NAME_GAP : 0;
   const open = touch || show || reserve === "always";
   const align = line === undefined ? "center" : "flex-start";
@@ -440,10 +442,8 @@ export function GroupHeader({
   dragging,
   view,
   onToggle,
-  onStartRename,
   onRename,
   onCancelRename,
-  onDelete,
   onNewWorkspace,
   onMenu,
   relation,
@@ -457,13 +457,10 @@ export function GroupHeader({
   dragging: boolean;
   view: PluginSidebarViewProps;
   onToggle: (id: string) => void;
-  onStartRename: (id: string) => void;
   onRename: (id: string, name: string) => void;
   onCancelRename: () => void;
-  onDelete: (id: string) => void;
   /** Opens the group's project list, or the new folder dialog for an empty group. */
   onNewWorkspace: (id: string) => void;
-  /** Icon and color, rename and delete, for touch layouts and a right-click. */
   onMenu: (id: string) => void;
   relation?: FoldRelation;
 }) {
@@ -492,10 +489,7 @@ export function GroupHeader({
   }, [controller, onToggle, group.id]);
   const handle = useDragHandle({ kind: "group", id: group.id, label: group.name }, toggle);
 
-  const beginRename = useCallback(() => onStartRename(group.id), [group.id, onStartRename]);
-  // Without hover, four always-visible buttons crowd the heading and put Delete beside Rename.
-  const touch = !hover.canHover;
-  const button = { color: muted, size: look.icon, theme: view.theme, touch, onHoverIn: hover.onHoverIn };
+  const button = { color: muted, size: look.icon, theme: view.theme, touch: !hover.canHover, onHoverIn: hover.onHoverIn };
   const create = useCallback(() => {
     if (controller.recentlyDropped()) return;
     onNewWorkspace(group.id);
@@ -558,7 +552,7 @@ export function GroupHeader({
         </Badged>
         <NameLine
           {...hover.actions}
-          slots={touch ? 2 : 4}
+          slots={2}
           iconSize={look.icon}
           detail={
             <Text selectable={false} style={styles.detail}>
@@ -567,28 +561,13 @@ export function GroupHeader({
           }
           buttons={
             <>
-              {touch ? null : (
-                <ActionButton {...button} icon="Palette" label={t("group.decorate", { name: group.name })} onPress={decorate} />
-              )}
               <ActionButton {...button} icon="Plus" label={t("project.newWorkspace", { name: group.name })} onPress={create} />
-              {touch ? (
-                <ActionButton
-                  {...button}
-                  icon="Ellipsis"
-                  label={t("project.actions", { name: group.name })}
-                  onPress={() => onMenu(group.id)}
-                />
-              ) : (
-                <>
-                  <ActionButton {...button} icon="Pencil" label={t("group.rename", { name: group.name })} onPress={beginRename} />
-                  <ActionButton
-                    {...button}
-                    icon="Trash2"
-                    label={t("group.delete", { name: group.name })}
-                    onPress={() => onDelete(group.id)}
-                  />
-                </>
-              )}
+              <ActionButton
+                {...button}
+                icon="Ellipsis"
+                label={t("project.actions", { name: group.name })}
+                onPress={() => onMenu(group.id)}
+              />
             </>
           }
         >
@@ -1625,7 +1604,7 @@ const ProjectHeading = memo(function ProjectHeading({
         </Badged>
         <NameLine
           {...hover.actions}
-          slots={hover.canHover ? 3 : 2}
+          slots={2}
           iconSize={look.icon}
           detail={
             hiddenRows ? (
@@ -1636,10 +1615,6 @@ const ProjectHeading = memo(function ProjectHeading({
           }
           buttons={
             <>
-              {/* Touch layouts reach icon and color through the ⋯ menu, which already offers it. */}
-              {hover.canHover ? (
-                <ActionButton {...button} icon="Palette" label={t("group.decorate", { name })} onPress={decorate} />
-              ) : null}
               <ActionButton {...button} icon="Plus" label={t("project.newWorkspace", { name })} onPress={() => actions.current.create()} />
               <ActionButton {...button} icon="Ellipsis" label={t("project.actions", { name })} onPress={() => actions.current.menu()} />
             </>

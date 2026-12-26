@@ -1709,10 +1709,8 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
                               dragging={draggingKey === group.id}
                               view={view}
                               onToggle={toggleGroup}
-                              onStartRename={setRenamingId}
                               onRename={rename}
                               onCancelRename={cancelRename}
-                              onDelete={requestDelete}
                               onNewWorkspace={newWorkspaceInGroup}
                               onMenu={openGroupMenu}
                             />

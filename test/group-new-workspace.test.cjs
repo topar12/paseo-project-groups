@@ -32,7 +32,7 @@ function mountSidebar(t, options) {
   return { harness, renderer, buttons, press, dialogs };
 }
 
-test("a group's + sits after its palette button and lists its projects, even when folded", async (t) => {
+test("a group's + lists its projects, even when folded", async (t) => {
   const { harness, renderer, press, dialogs } = mountSidebar(t, {
     groups: [{ id: "g1", name: "Work", projects: [alpha.key] }],
     collapsed: ["g:g1"],
@@ -44,10 +44,8 @@ test("a group's + sits after its palette button and lists its projects, even whe
   assert.deepEqual(
     actions.map((node) => [node.props.label, node.props.icon]),
     [
-      ["Change icon and color of Work", "Palette"],
       ["New workspace in Work", "Plus"],
-      ["Rename Work", "Pencil"],
-      ["Delete group Work", "Trash2"],
+      ["Actions for Work", "Ellipsis"],
     ],
   );
   await press("New workspace in Work");

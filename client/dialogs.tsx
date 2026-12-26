@@ -1249,8 +1249,8 @@ export function GroupMenuDialog({
   return (
     <Modal title={name} open onOpenChange={closeOnDismiss(onClose)}>
       <Modal.Content contentContainerStyle={{ padding: 8, gap: 2 }}>
-        <MenuRow label={t("project.decorateItem")} icon="Palette" theme={theme} onPress={onDecorate} />
         <MenuRow label={t("project.rename")} icon="Pencil" theme={theme} onPress={onRename} />
+        <MenuRow label={t("project.decorateItem")} icon="Palette" theme={theme} onPress={onDecorate} />
         <OrderRow order={order} theme={theme} />
         <MenuRow label={t("group.deleteItem")} icon="Trash2" theme={theme} onPress={onDelete} danger />
       </Modal.Content>

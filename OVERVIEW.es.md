@@ -31,13 +31,13 @@ La segunda captura muestra dónde elegir la vista. Si vuelves a la vista predete
 - En escritorio y web, al pasar el puntero por un espacio de trabajo aparece un botón Archivar junto a **⋯**. En **Por relación**, el mismo botón en la fila de un agente archiva solo ese agente. Un worktree o algo que sigue en ejecución pide confirmación; lo demás se archiva al momento. En el teléfono se usa el menú **⋯**.
 - Selecciona **+** en el encabezado de un grupo, aunque esté contraído, y elige uno de sus proyectos para abrir su pantalla de nuevo espacio de trabajo.
 - **Añadir carpeta…**, en la misma lista, empieza en una carpeta que aún no es un proyecto: búscala por su nombre, como en el campo para abrir proyectos de Paseo, o escribe una ruta completa para ver las carpetas que contiene. **›** junto a una carpeta muestra las carpetas que hay dentro. El nuevo proyecto se une al grupo. Un nombre solo se busca en tu carpeta personal, como en Paseo; una ruta funciona en cualquier lugar del host. Una carpeta que no existe solo se crea después de confirmarlo. Un grupo vacío abre directamente **Añadir carpeta…**.
-- En escritorio y web, el **+** aparece al pasar el puntero por el encabezado. En el teléfono y en ventanas estrechas, las filas de grupo y de proyecto muestran solo **+** y **⋯**. El menú **⋯** de un grupo cambia su icono y color, le cambia el nombre o lo elimina.
+- En escritorio y web, **+** y **⋯** aparecen al pasar el puntero por el encabezado de un grupo o proyecto. En el teléfono y en ventanas estrechas están siempre a la vista. El menú **⋯** de un grupo le cambia el nombre, el icono y el color, lo sube o lo baja, o lo elimina.
 - Las filas contraídas muestran el estado más urgente. Primero aparecen las solicitudes de respuesta, luego los fallos, las tareas en curso y los resultados pendientes de revisión. Un fondo sombreado indica dónde está el espacio abierto.
 - Al conectar varios hosts, **Sin grupo** se divide por host. Mover un proyecto no cambia su host. Si uno se desconecta, sus proyectos vuelven a la misma posición cuando se conecta de nuevo.
 
 ## Personalizar la barra lateral
 
-Usa la paleta de un grupo o proyecto para elegir entre 11 colores, buscar iconos de Lucide o escribir un emoji. Para cambiar el color del nombre de un espacio, usa **⋯ → Cambiar color**.
+Usa **⋯ → Cambiar ícono y color** en un grupo o proyecto, o pulsa su icono, para elegir entre 11 colores, buscar iconos de Lucide o escribir un emoji. Para cambiar el color del nombre de un espacio, usa **⋯ → Cambiar color**.
 
 Abre **Opciones de vista → Ajustes…** para ver cómo quedarán los cambios.
 
