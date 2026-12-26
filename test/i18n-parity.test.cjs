@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { createLoader, makeHarness } = require("./helpers/loader.cjs");
+const { act } = require("react-test-renderer");
+const { createLoader, makeHarness, ref } = require("./helpers/loader.cjs");
 
 const load = createLoader();
 const { RESOURCES } = load("client/messages.ts");
@@ -94,4 +95,15 @@ test("Spanish follows the app's locale unless appearance settings select a langu
   assert.equal(makeHarness({ locale: "et-EE" }).load("client/i18n.ts").useLanguage(), "en");
   assert.equal(makeHarness({ locale: "es-419", appearance: { language: "en" } }).load("client/i18n.ts").useLanguage(), "en");
   assert.equal(makeHarness({ locale: "en", appearance: { language: "es" } }).load("client/i18n.ts").useLanguage(), "es");
+});
+
+test("a dialog, which the app may mount outside the sidebar's tree, speaks the chosen language", (t) => {
+  const project = { ref: ref("project", "host-a", "api"), hostId: "host-a", displayName: "Api", rootPath: "/api", iconRevision: null };
+  const harness = makeHarness({ locale: "en", appearance: { language: "ko" }, compact: true, projects: [project] });
+  const { root } = harness.mount();
+  t.after(() => harness.unmount());
+  act(() => root.findByProps({ accessibilityRole: "button", accessibilityLabel: "Api 작업" }).props.onPress());
+  const dialog = root.findByType("ModalContent");
+  // This heading translates itself, inside the dialog.
+  assert.ok(dialog.findAllByType("Text").some((node) => node.props.children === RESOURCES.ko.project.parentSection));
 });

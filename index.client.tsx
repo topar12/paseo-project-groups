@@ -1,4 +1,5 @@
-import type { PluginClientContext, PluginSidebarViewProps } from "@getpaseo/plugin/client";
+import type { PluginClientContext, PluginSidebarViewProps, PluginSurfaceProps } from "@getpaseo/plugin/client";
+import { TranslationProvider } from "./client/i18n";
 import { ViewActionsContext, type ViewActions } from "./client/look";
 import { messages } from "./client/messages";
 import { AppearanceSettings } from "./client/settings-screen";
@@ -45,9 +46,19 @@ export default function contribute(client: SidebarClient) {
   // The sidebar view props carry no client context, so actions arrive through React context.
   function SidebarView(props: PluginSidebarViewProps) {
     return (
-      <ViewActionsContext.Provider value={actions}>
-        <GroupsView {...props} />
-      </ViewActionsContext.Provider>
+      <TranslationProvider>
+        <ViewActionsContext.Provider value={actions}>
+          <GroupsView {...props} />
+        </ViewActionsContext.Provider>
+      </TranslationProvider>
+    );
+  }
+
+  function SettingsScreen(props: PluginSurfaceProps) {
+    return (
+      <TranslationProvider>
+        <AppearanceSettings {...props} />
+      </TranslationProvider>
     );
   }
 
@@ -56,7 +67,7 @@ export default function contribute(client: SidebarClient) {
       id: APPEARANCE_SETTINGS_ID,
       title: messages.message("plugin.settingsTitle"),
       icon: "SlidersHorizontal",
-      Component: AppearanceSettings,
+      Component: SettingsScreen,
     }),
     client.addSidebarView({
       id: "project-groups",
