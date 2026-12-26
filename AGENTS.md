@@ -23,6 +23,7 @@ contributor's own setup and is never committed.
 - `client/view.tsx`: sidebar view, sections, folding, By project / By relation / By status modes.
 - `client/rows.tsx`: group, project and workspace rows, folded status badge, active-workspace fill.
 - `client/model.ts`: pure helpers (groups, moves, sub-projects, sorting, By status sections).
+- `client/colors.ts`: row fills and readable text, worked out from the theme for every Paseo theme.
 - `client/drag.tsx` + `client/hit.ts`: drag and drop and drop targets.
 - `client/relationship-model.ts`, `client/relationships.tsx`, `client/relationship-rail.tsx`:
   parent and child agents, By relation rows and lines.
@@ -44,6 +45,8 @@ contributor's own setup and is never committed.
 - Never fake a plugin module just to make a file load. Fake one only when the test needs
   controlled behaviour, and say why in a comment.
 - `makeHarness` mounts the whole sidebar (`GroupsView`) with fixture workspaces and agents.
+- `test/helpers/paseo-themes.cjs` holds Paseo's built-in themes with the app's own row colors. Check a
+  color against all of them.
 - The `ui.Modal` fake drops plugin React context like the app's sheet: read context outside it.
 - A known bug without a fix yet: write the real assertion and mark it `{ todo: "<reason> (#issue)" }`.
   Remove the `todo` in the PR that fixes it.

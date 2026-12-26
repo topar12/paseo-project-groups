@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const React = require("react");
 const { act, create } = require("react-test-renderer");
-const { createLoader, flattenStyle, makeHarness, plain, ref, textOf, theme } = require("./helpers/loader.cjs");
+const { colors, createLoader, fills, flattenStyle, makeHarness, plain, ref, textOf, theme } = require("./helpers/loader.cjs");
 
 function sampleCrossProjectData() {
   const pCli = ref("project", "host-a", "mom_cli");
@@ -271,11 +271,11 @@ test("project view keeps workspace rows as the single entry without duplicate dr
     "parent count badge must not be an expandable drawer toggle",
   );
 
-  // Parent row still shows a quiet non-interactive count badge and related rows get surface1 highlight.
+  // Parent row still shows a quiet non-interactive count badge and related rows get a highlight.
   const countBadge = renderer.root.findByProps({ accessibilityLabel: "2 个子 Agent", accessibilityRole: "text" });
   assert.equal(textOf(countBadge), "2 子");
   const parentRow = renderer.root.findByProps({ accessibilityLabel: "打开MOM CLI", accessibilityRole: "button" });
-  assert.equal(flattenStyle(parentRow.props.style).backgroundColor, theme.colors.surface1);
+  assert.equal(flattenStyle(parentRow.props.style).backgroundColor, fills.related);
 
   // Clicking an already-visible workspace row opens the agent WITHOUT calling scrollTo or changing folds.
   await act(async () => {
@@ -677,7 +677,7 @@ test("always-visible rail uses deterministic family color, promotes active/hover
   const railOverlay = renderer.root.findByProps({ accessibilityElementsHidden: true, pointerEvents: "none" });
   const railViews = railOverlay.findAllByType("View");
   assert.ok(
-    railViews.some((v) => v.props.style?.backgroundColor === railMod.withAlpha(expectedHex, 0.9) && v.props.style?.width === 2),
+    railViews.some((v) => v.props.style?.backgroundColor === colors.withAlpha(expectedHex, 0.9) && v.props.style?.width === 2),
     "unrelated selection draws a visible 2px family rail",
   );
   assert.equal(
@@ -689,15 +689,14 @@ test("always-visible rail uses deterministic family color, promotes active/hover
   const parentHalo = railOverlay.findByProps({ testID: "rail-parent-halo" });
   const parentNode = railOverlay.findByProps({ testID: "rail-parent-node" });
   const childNodes = railOverlay.findAllByProps({ testID: "rail-child-node" });
-  assert.equal(parentHalo.props.style.backgroundColor, railMod.withAlpha(expectedHex, 0.16));
-  assert.notEqual(parentHalo.props.style.backgroundColor, theme.colors.surface0, "parent halo must not punch a surface0 hole on selected/highlighted rows");
+  assert.equal(parentHalo.props.style.backgroundColor, colors.withAlpha(expectedHex, 0.16));
   assert.equal(childNodes.length, 2);
   assert.ok(parentNode.props.style.width > childNodes[0].props.style.width, "parent node is more prominent than child dots");
 
   // Right-side ChildBadge echoes the same family color.
   const badge = renderer.root.findByProps({ accessibilityLabel: "2 个子 Agent", accessibilityRole: "text" });
   const forkIcon = badge.findByType("Icon");
-  assert.equal(forkIcon.props.color, railMod.withAlpha(expectedHex, 0.85));
+  assert.equal(forkIcon.props.color, colors.withAlpha(expectedHex, 0.85));
 
   // Hovering a member of the MOM family promotes its rail to solid 2px family color and brightens ChildBadge.
   const parentRow = renderer.root.findByProps({ accessibilityLabel: "打开MOM CLI", accessibilityRole: "button" });
@@ -710,7 +709,7 @@ test("always-visible rail uses deterministic family color, promotes active/hover
   );
   const hoveredBadge = renderer.root.findByProps({ accessibilityLabel: "2 个子 Agent", accessibilityRole: "text" });
   assert.equal(hoveredBadge.findByType("Icon").props.color, expectedHex);
-  assert.equal(hoveredBadge.props.style.backgroundColor, railMod.withAlpha(expectedHex, 0.12));
+  assert.equal(hoveredBadge.props.style.backgroundColor, colors.withAlpha(expectedHex, 0.12));
   assert.equal(harness.scrollCalls.length, 0);
   assert.equal(harness.savedLayouts.length, 0);
 
@@ -855,7 +854,7 @@ test("a connection line follows its agent when a project folds and unfolds", asy
   assert.deepEqual(lines(), open);
 });
 
-test("rail geometry keeps lanes/bridges in pure surface0 gutter outside row capsules, clears pinned/narrow rows, uses non-surface0 parent halo, and protects 3-level relay corners", async (t) => {
+test("rail geometry keeps lanes/bridges in the empty gutter outside row capsules, clears pinned/narrow rows, uses a translucent parent halo, and protects 3-level relay corners", async (t) => {
   const load = createLoader({
     "react-native": { Platform: { OS: "web" }, View: "View" },
   });
@@ -867,9 +866,9 @@ test("rail geometry keeps lanes/bridges in pure surface0 gutter outside row caps
     MAX_LANES,
     assignLanes,
     familyColor,
-    withAlpha,
     RelationshipRail,
   } = load("client/relationship-rail.tsx");
+  const { sidebarGround, withAlpha } = colors;
 
   // Geometry invariants across 1..MAX_LANES:
   // 1) radius strictly smaller than lane pitch (2x ratio -> 4px straight segment)
@@ -933,7 +932,7 @@ test("rail geometry keeps lanes/bridges in pure surface0 gutter outside row caps
   ]);
   assert.equal(crossingLayout.laneCount, 2);
 
-  // Render with NO active family: outer arm emits an opaque `surface0` crossing bridge halo strictly outside row capsule.
+  // Render with NO active family: outer arm emits an opaque crossing bridge halo strictly outside row capsule.
   let renderer;
   act(() => {
     renderer = create(React.createElement(RelationshipRail, {
@@ -945,14 +944,14 @@ test("rail geometry keeps lanes/bridges in pure surface0 gutter outside row caps
   t.after(() => act(() => renderer.unmount()));
 
   const bridges = renderer.root.findAllByProps({ testID: "rail-bridge-halo" });
-  assert.ok(bridges.length >= 1, "crossing arm renders opaque surface0 bridge halo over crossed vertical trunk");
+  assert.ok(bridges.length >= 1, "crossing arm renders opaque bridge halo over crossed vertical trunk");
   const capsuleLeft = crossingLayout.laneCount * LANE_STEP + 4;
   for (const bridge of bridges) {
-    assert.equal(bridge.props.style.backgroundColor, theme.colors.surface0);
+    assert.equal(bridge.props.style.backgroundColor, sidebarGround(theme));
     assert.equal(bridge.props.style.opacity, undefined, "bridge halo must remain 100% opaque");
     assert.ok(
       bridge.props.style.left + bridge.props.style.width <= capsuleLeft,
-      "crossing bridge halo must stay strictly inside the pure surface0 left gutter",
+      "crossing bridge halo must stay strictly inside the empty left gutter",
     );
   }
 
@@ -2140,7 +2139,7 @@ test("in-workspace subagent tabs (including 2-level tabs) keep cross-workspace c
   const badge = renderer.root.findByProps({ accessibilityLabel: "2 个子 Agent", accessibilityRole: "text" });
   assert.equal(textOf(badge), "2 子");
   const worker2Row = renderer.root.findByProps({ accessibilityLabel: "打开Worker 2", accessibilityRole: "button" });
-  assert.equal(flattenStyle(worker2Row.props.style).backgroundColor, theme.colors.surface1, "family child stays highlighted when a local tab is focused");
+  assert.equal(flattenStyle(worker2Row.props.style).backgroundColor, fills.related, "family child stays highlighted when a local tab is focused");
   const railOverlay = renderer.root.findByProps({ accessibilityElementsHidden: true, pointerEvents: "none" });
   assert.equal(railOverlay.findAllByProps({ testID: "rail-child-node" }).length, 2, "both tab-spawned workers render rail dots");
 

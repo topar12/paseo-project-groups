@@ -5,7 +5,7 @@ const React = require("react");
 const { act, create } = require("react-test-renderer");
 const reactQuery = require("@tanstack/react-query");
 const { QueryClient, QueryClientProvider } = reactQuery;
-const { createLoader, noopDrag, plain } = require("./helpers/loader.cjs");
+const { createLoader, noopDrag, plain, theme } = require("./helpers/loader.cjs");
 
 const loadServer = createLoader();
 const { createDaemonConnection } = loadServer("server/daemon.ts");
@@ -311,7 +311,7 @@ test("project rows honor the icon visibility setting and keep overrides visible"
     subProjects: [],
     collapsed: true,
     renderWorkspace: () => null,
-    view: { theme: { colors: {} }, layout: { compact: true, platform: "web" }, active: { workspace: null }, navigation: {} },
+    view: { theme, layout: { compact: true, platform: "web" }, active: { workspace: null }, navigation: {} },
   };
   const render = () =>
     React.createElement(

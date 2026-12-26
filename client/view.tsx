@@ -28,6 +28,7 @@ import {
   type ProjectGroup,
   type ViewMode,
 } from "../shared/settings";
+import { openFill, relatedFill } from "./colors";
 import {
   DecorateDialog,
   DecorationsContext,
@@ -331,7 +332,7 @@ function ToolbarRow({
           padding: 2,
           borderWidth: 1,
           borderColor: view.theme.colors.border,
-          backgroundColor: view.theme.colors.surface1,
+          backgroundColor: relatedFill(view.theme),
         }}
       >
         {VIEW_MODES.map((value) => {
@@ -351,7 +352,7 @@ function ToolbarRow({
                 minHeight: view.layout.compact ? 30 : 22,
                 paddingHorizontal: 5,
                 borderRadius: 4,
-                backgroundColor: selected ? view.theme.colors.surface0 : undefined,
+                backgroundColor: selected ? openFill(view.theme) : undefined,
               }}
             >
               <Text

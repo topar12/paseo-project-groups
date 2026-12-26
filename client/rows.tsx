@@ -11,11 +11,12 @@ import {
 import { Icon, TextInput } from "@getpaseo/plugin/client/ui";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { Pressable, Text, View } from "react-native";
+import { isDark, openFill, relatedFill, sidebarGround } from "./colors";
 import { useDrag, useDragHandle, useDragSlot, useOptionalDragHandle, useOptionalDragSlot } from "./drag";
 import { DecorIcon, useDecorations } from "./decor";
 import { useT } from "./i18n";
 import { useLook, type Look } from "./look";
-import { isDark, LabelChip, labelKey, useLabelCatalog } from "./labels";
+import { LabelChip, labelKey, useLabelCatalog } from "./labels";
 import {
   compactTimeAgo,
   compareManual,
@@ -126,8 +127,7 @@ export function rowStyles(theme: Theme, look: Look) {
       borderColor: theme.colors.accent,
       backgroundColor: theme.colors.surface1,
     },
-    // The border token is the closest plugin token to the app's own selected-row fill.
-    selected: { backgroundColor: theme.colors.border },
+    selected: { backgroundColor: openFill(theme) },
     rounded: { borderRadius: 6, marginHorizontal: ROUNDED_INSET },
   };
 }
@@ -180,7 +180,7 @@ export function ActionButton({
       style={({ pressed }: { pressed: boolean }) => ({
         padding: buttonPadding(touch),
         borderRadius: 5,
-        backgroundColor: hovered || pressed ? theme.colors.surface2 : undefined,
+        backgroundColor: hovered || pressed ? openFill(theme) : undefined,
       })}
     >
       <Icon name={icon} size={size} color={hovered ? theme.colors.foreground : color} />
@@ -734,8 +734,8 @@ export interface FoldRelation {
 }
 
 /**
- * The fill behind a folded row: half the selected fill when it hides the open workspace, or else the
- * highlight of related rows. `inset` matches the selected workspace row's side margin on rows that
+ * The fill behind a folded row: the open workspace's when it hides that one, or else the highlight of
+ * related rows. `inset` matches the selected workspace row's side margin on rows that
  * have none of their own.
  */
 function FoldedFill({ theme, inset, holdsActive, relation }: {
@@ -755,7 +755,7 @@ function FoldedFill({ theme, inset, holdsActive, relation }: {
         left: inset,
         right: inset,
         borderRadius: 6,
-        ...(holdsActive ? { backgroundColor: theme.colors.border, opacity: 0.5 } : { backgroundColor: theme.colors.surface1 }),
+        backgroundColor: holdsActive ? openFill(theme) : relatedFill(theme),
       }}
     />
   );
@@ -790,7 +790,7 @@ function StatusBadge({
         borderRadius: 6,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: backdrop ? theme.colors.surface0 : undefined,
+        backgroundColor: backdrop ? sidebarGround(theme) : undefined,
       }}
     >
       {status === "running" ? (
@@ -866,7 +866,7 @@ export function TabDisclosure({ tabs, name, theme }: {
       style={({ pressed }) => ({
         flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 3,
         paddingHorizontal: 4, minHeight: look.row - 4, minWidth: 30, borderRadius: 5,
-        backgroundColor: pressed ? theme.colors.surface2 : undefined,
+        backgroundColor: pressed ? openFill(theme) : undefined,
       })}
     >
       <Text style={styles.detail}>{tabs.count}</Text>
@@ -976,7 +976,7 @@ export function WorkspaceRow({
       onHoverOut={() => { hover.onHoverOut(); relation?.onHover(false); }}
       style={[
         styles.row, styles.rounded, { paddingLeft: indent, minHeight: workspaceRowHeight(look, !!meta) },
-        active ? styles.selected : relation?.highlighted && { backgroundColor: view.theme.colors.surface1 },
+        active ? styles.selected : relation?.highlighted && { backgroundColor: relatedFill(view.theme) },
       ]}
     >
       {look.showStatusDots ? (

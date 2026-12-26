@@ -20,6 +20,7 @@ import {
   type ReactNode,
 } from "react";
 import { Pressable, Text, View } from "react-native";
+import { relatedFill, withAlpha } from "./colors";
 import { useDecorations } from "./decor";
 import { useOptionalDragSlot } from "./drag";
 import { useT } from "./i18n";
@@ -27,7 +28,7 @@ import { LabelChip } from "./labels";
 import { useLook, useViewActions, type Look } from "./look";
 import { compareWorkspaceTimes, placeManually } from "./model";
 import { activeFamily, relationshipRows, type AgentRelationships, type RelationshipRow, type RelationshipFamily } from "./relationship-model";
-import { RelationshipRail, familyColor, withAlpha, type RailSegment } from "./relationship-rail";
+import { RelationshipRail, familyColor, type RailSegment } from "./relationship-rail";
 import { agentIndicator, type Indicator } from "./model";
 import {
   ActionButton,
@@ -544,7 +545,7 @@ function AgentRowContent({
           active
             ? styles.selected
             : highlighted
-              ? { backgroundColor: theme.colors.surface1 }
+              ? { backgroundColor: relatedFill(theme) }
               : null,
           {
             flexDirection: "row",
@@ -803,7 +804,7 @@ export function SubagentLine({
   const style = [
     styles.row, styles.rounded,
     { paddingLeft: left, alignItems: "flex-start" as const, paddingTop: padTop, paddingBottom: padTop },
-    selected ? styles.selected : hovered && { backgroundColor: theme.colors.surface1 },
+    selected ? styles.selected : hovered && { backgroundColor: relatedFill(theme) },
   ];
   const contents = (
     <>

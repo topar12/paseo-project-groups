@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const React = require("react");
 const { act, create } = require("react-test-renderer");
-const { createLoader, flattenStyle, noopDrag, plain, theme } = require("./helpers/loader.cjs");
+const { colors, createLoader, flattenStyle, noopDrag, plain, theme } = require("./helpers/loader.cjs");
 
 const noop = () => {};
 
@@ -187,7 +187,7 @@ function render(name, props, { showFoldedStatus, statuses, workspaces = [] }) {
       node.props.style?.height === 12,
   );
   const fills = renderer.root.findAll(
-    (node) => node.type === "View" && node.props.pointerEvents === "none" && node.props.style?.opacity === 0.5,
+    (node) => node.type === "View" && node.props.style?.backgroundColor === colors.openFill(theme),
   );
   return { badges, slots, fills, queries, renderer };
 }
@@ -306,7 +306,7 @@ test("a folded project rolls up the status of its sub-projects", () => {
 const listed = { pinnedAt: null, background: false, archivingAt: null };
 const openSub = { ...listed, ref: { key: "w1" }, project: { key: "p1-sub" } };
 
-test("a folded group holding the open workspace gets a soft fill, setting on or off", () => {
+test("a folded group holding the open workspace gets its fill, setting on or off", () => {
   for (const showFoldedStatus of [true, false]) {
     const { fills, renderer } = groupHeader({
       collapsed: true,

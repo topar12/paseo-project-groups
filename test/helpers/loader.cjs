@@ -280,6 +280,7 @@ function makeHarness({
   openExternalUrl,
   workspaceLayout,
   rowTop,
+  themeColors = {},
 } = {}) {
   const workspaceRefCalls = [];
   const openedAgents = [];
@@ -453,7 +454,7 @@ function makeHarness({
   assert.ok(SidebarComponent, "index.client.tsx should register the sidebar view");
 
   const viewProps = {
-    theme,
+    theme: { colors: { ...theme.colors, ...themeColors } },
     layout: { compact, platform },
     active: { workspace: activeWorkspace, agent: activeAgent },
     navigation: {
@@ -552,8 +553,14 @@ function makeHarness({
   };
 }
 
+/** The plugin's color helpers, and the row fills they give the test theme. */
+const colors = createLoader()("client/colors.ts");
+const fills = { open: colors.openFill(theme), related: colors.relatedFill(theme) };
+
 module.exports = {
   theme,
+  colors,
+  fills,
   ref,
   plain,
   noopDrag,
