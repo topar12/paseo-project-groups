@@ -22,7 +22,7 @@ The second screenshot shows where to select the view. Switching back to **Defaul
 
 ## Organize projects
 
-- Drop a project on a group heading to put it last, or between projects at the insertion line. Drag a heading to reorder the whole group. On a phone or tablet, press and hold before dragging.
+- Drop a project on a group heading to put it last, or between projects at the insertion line. Drag a heading to reorder the whole group. On a phone or tablet, press and hold before dragging. To cancel, let go outside the list or press Escape.
 - New projects start in **Ungrouped**. Deleting a group returns its projects there.
 - Drag a workspace up or down to reorder it within its project. It cannot move to another project. Dragging switches the sort to **Manual**. Rows in **Pinned** keep their pin order.
 - Workspaces without a project (Paseo 0.22 and later) are listed under **No project**, after **Ungrouped**. The heading appears only when there is one.
@@ -32,6 +32,7 @@ The second screenshot shows where to select the view. Switching back to **Defaul
 - Select **+** on a group heading, even while the group is folded, and choose one of its projects to open its new workspace screen.
 - **Add folder…** in the same list starts in a folder that is not a project yet: search for it by name, as in Paseo's own Open project field, or enter a full path to list the folders in it. **›** next to a folder lists the folders inside it. The new project joins the group. A name is searched only in your home folder, as in Paseo; a path works anywhere on the host. A missing folder is created only after you confirm. An empty group goes straight to **Add folder…**.
 - On desktop and web, **+** and **⋯** appear when you hover over a group or project heading. On phones and narrow windows they are always there. A group's **⋯** menu renames it, changes its icon and color, moves it up or down, or deletes it.
+- **Order** in a **⋯** menu moves a group, project or workspace up or down without dragging. On desktop and web, right-click a row to open its **⋯** menu.
 - Fold a group or project to hide its rows. The icon prioritizes input requests, then failures, running tasks and results ready for review. A shaded row tells you where the open workspace is.
 - With multiple hosts, **Ungrouped** is split by host. Moving a project never changes its host. Projects on a disconnected host return to their previous positions when it reconnects.
 

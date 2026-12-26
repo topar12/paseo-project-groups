@@ -1227,7 +1227,7 @@ export function ArchiveAgentDialog({
   );
 }
 
-/** A group's ⋯ menu on touch layouts, which show only + and ⋯ on the heading. */
+/** A group's ⋯ menu. The heading itself shows only + and ⋯. */
 export function GroupMenuDialog({
   name,
   order,
