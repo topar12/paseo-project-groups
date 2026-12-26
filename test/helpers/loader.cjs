@@ -291,6 +291,7 @@ function makeHarness({
   workspaceLayout,
   rowTop,
   themeColors = {},
+  fontSize,
 } = {}) {
   const workspaceRefCalls = [];
   const openedAgents = [];
@@ -464,7 +465,8 @@ function makeHarness({
   assert.ok(SidebarComponent, "index.client.tsx should register the sidebar view");
 
   const viewProps = {
-    theme: { colors: { ...theme.colors, ...themeColors } },
+    // Apps before 0.21 pass no `fontSize`.
+    theme: { colors: { ...theme.colors, ...themeColors }, ...(fontSize && { fontSize }) },
     layout: { compact, platform },
     active: { workspace: activeWorkspace, agent: activeAgent },
     navigation: {

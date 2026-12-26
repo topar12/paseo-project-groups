@@ -43,7 +43,7 @@ Open **Display → Settings…** in the sidebar toolbar to preview changes.
 
 - **Activity** — Choose a spinning circle, running cat or dog, hopping rabbit or launching rocket. Pick its color and where status appears.
 - **Lines** — Choose 1, 2 or 3 pixels and a color for all views. The default is 2 pixels with automatic colors. **Lines between workspaces** controls the colored links and counts in By project and By status. Local branches stay visible.
-- **Appearance** — Adjust text size, row height, spacing and indentation. Choose whether to show project icons, bold group names and host tags.
+- **Appearance** — Adjust text size, row height, spacing and indentation. Text can also have the size it has in the app (Paseo 0.21 and later). Choose whether to show project icons, bold group names and host tags.
 - **Workspaces** — Sort by name, creation time, last prompt or **Manual**. **Manual** keeps the order you set by dragging and puts new workspaces at the top. Show a title or branch name, with optional labels below. **Pull requests** shows the branch's GitHub pull request and its check status under the name. Select the number to open it in GitHub. Use the right side for changed lines or last activity. Choose whether to show background workspaces and a separate Pinned section.
 
 The plugin follows the app language or uses your choice of English, Korean, Simplified Chinese or Spanish.

@@ -606,6 +606,22 @@ test("whole animals have room before the name without shifting text when a task 
   }
 });
 
+test("all three views take the app's text sizes when they are chosen and the app passes them", (t) => {
+  const sizes = (mode, appearance, fontSize) => {
+    const harness = makeHarness({ locale: "en", ...parityFixture(), mode, fontSize, appearance: { showBranch: true, ...appearance } });
+    const { root } = harness.mount();
+    t.after(() => harness.unmount());
+    return ["Mid task", "chore/mid-branch"].map((text) =>
+      flattenStyle(root.findAll((node) => node.type === "Text" && textOf(node) === text)[0].props.style).fontSize);
+  };
+  const app = { base: 16, sm: 14 };
+  for (const mode of ["project", "relation", "status"]) {
+    assert.deepEqual(sizes(mode, { appTextSize: true }, app), [16, 14], mode);
+    assert.deepEqual(sizes(mode, {}, app), [12, 11], mode);
+    assert.deepEqual(sizes(mode, { appTextSize: true, textSize: 13 }), [13, 12], mode);
+  }
+});
+
 test("line width and color reach both the project rail and the relation tree", async (t) => {
   const color = "#D6409F";
   for (const width of [1, 3]) {

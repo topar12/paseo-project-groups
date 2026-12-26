@@ -1,3 +1,4 @@
+import type { PluginSidebarViewProps } from "@getpaseo/plugin/client";
 import { createContext, useContext } from "react";
 import { Platform } from "react-native";
 import {
@@ -73,9 +74,18 @@ const INDENT = {
 
 export const DEFAULT_APPEARANCE: AppearanceValues = appearanceDocument.schema.parse({});
 
-export function lookFrom(values: AppearanceValues, touch = false): Look {
-  const text = values.textSize;
-  const small = Math.max(9, text - 1);
+/**
+ * The text sizes of the app's own rows: `base` for names, `sm` for the line below. Undefined before
+ * Paseo 0.21, which does not pass them. The pinned SDK does not list them yet.
+ */
+export const appFontSize = (theme: PluginSidebarViewProps["theme"]) =>
+  (theme as { fontSize?: { base: number; sm: number } }).fontSize;
+
+/** `app` is what `appFontSize` returns. Without it, "Same as app" cannot be followed and the chosen size stays. */
+export function lookFrom(values: AppearanceValues, touch = false, app?: ReturnType<typeof appFontSize>): Look {
+  const fromApp = values.appTextSize ? app : undefined;
+  const text = fromApp?.base ?? values.textSize;
+  const small = fromApp?.sm ?? Math.max(9, text - 1);
   // Rows grow with large text so two-line Korean glyphs never clip.
   const least = Math.round(text * 1.34) + 8;
   const row = Math.max(ROW[touch ? "touch" : "pointer"][values.density], least);

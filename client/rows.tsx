@@ -15,7 +15,7 @@ import { ink, isDark, openFill, relatedFill, sidebarGround } from "./colors";
 import { useDrag, useDragHandle, useDragSlot, useOptionalDragHandle, useOptionalDragSlot } from "./drag";
 import { DecorIcon, useDecorations } from "./decor";
 import { useT } from "./i18n";
-import { FINGER, useLook, type Look } from "./look";
+import { appFontSize, FINGER, useLook, type Look } from "./look";
 import { LabelChip, labelKey, useLabelCatalog } from "./labels";
 import {
   compactTimeAgo,
@@ -1292,9 +1292,10 @@ export function useWorkspaceMeta(
   return pr || project || branch || labels.length ? { hostId: ref.hostId, project, branch, labels, pr } : null;
 }
 
-// Host 0.21.5 supplies scaled font sizes, newer than the pinned SDK.
-function nativeMetaText(theme: Theme & { fontSize?: { sm: number } }) {
-  return { fontSize: theme.fontSize?.sm ?? 12, lineHeight: 16, color: theme.colors.foregroundMuted };
+/** The app's own text for this line, whatever size the rest of the sidebar has. */
+function nativeMetaText(theme: Theme) {
+  const size = appFontSize(theme)?.sm ?? 12;
+  return { fontSize: size, lineHeight: Math.max(16, Math.round(size * 1.34)), color: theme.colors.foregroundMuted };
 }
 
 function pullRequestIcon(state: PullRequest["state"], theme: Theme) {
