@@ -266,13 +266,13 @@ test("project view keeps workspace rows as the single entry without duplicate dr
   );
   assert.equal(duplicateJumpButtons.length, 0, "no inline quick-jump pills or duplicate entry buttons");
   assert.equal(
-    renderer.root.findAllByProps({ accessibilityLabel: "2 个子 Agent", accessibilityRole: "button" }).length,
+    renderer.root.findAllByProps({ accessibilityLabel: "其他工作区的 2 个子 Agent", accessibilityRole: "button" }).length,
     0,
     "parent count badge must not be an expandable drawer toggle",
   );
 
   // Parent row still shows a quiet non-interactive count badge and related rows get a highlight.
-  const countBadge = renderer.root.findByProps({ accessibilityLabel: "2 个子 Agent", accessibilityRole: "text" });
+  const countBadge = renderer.root.findByProps({ accessibilityLabel: "其他工作区的 2 个子 Agent", accessibilityRole: "text" });
   assert.equal(textOf(countBadge), "2 子");
   const parentRow = renderer.root.findByProps({ accessibilityLabel: "打开MOM CLI", accessibilityRole: "button" });
   assert.equal(flattenStyle(parentRow.props.style).backgroundColor, fills.related);
@@ -376,7 +376,7 @@ test("same-workspace tabs appear in both views without inflating cross-workspace
     1,
     "workspace row must not duplicate its parent agent underneath",
   );
-  const countBadge = renderer.root.findByProps({ accessibilityLabel: "1 个子 Agent", accessibilityRole: "text" });
+  const countBadge = renderer.root.findByProps({ accessibilityLabel: "其他工作区的 1 个子 Agent", accessibilityRole: "text" });
   assert.equal(textOf(countBadge), "1 子");
 
   // Keyboard `]` from parent jumps directly to the cross-host child, skipping same-workspace tabs.
@@ -694,7 +694,7 @@ test("always-visible rail uses deterministic family color, promotes active/hover
   assert.ok(parentNode.props.style.width > childNodes[0].props.style.width, "parent node is more prominent than child dots");
 
   // Right-side ChildBadge echoes the same family color.
-  const badge = renderer.root.findByProps({ accessibilityLabel: "2 个子 Agent", accessibilityRole: "text" });
+  const badge = renderer.root.findByProps({ accessibilityLabel: "其他工作区的 2 个子 Agent", accessibilityRole: "text" });
   const forkIcon = badge.findByType("Icon");
   assert.equal(forkIcon.props.color, colors.withAlpha(expectedHex, 0.85));
 
@@ -707,7 +707,7 @@ test("always-visible rail uses deterministic family color, promotes active/hover
     hoveredViews.some((v) => v.props.style?.backgroundColor === expectedHex && v.props.style?.width === 2),
     "hovered family rail switches to solid 2px family color",
   );
-  const hoveredBadge = renderer.root.findByProps({ accessibilityLabel: "2 个子 Agent", accessibilityRole: "text" });
+  const hoveredBadge = renderer.root.findByProps({ accessibilityLabel: "其他工作区的 2 个子 Agent", accessibilityRole: "text" });
   assert.equal(hoveredBadge.findByType("Icon").props.color, expectedHex);
   assert.equal(hoveredBadge.props.style.backgroundColor, colors.withAlpha(expectedHex, 0.12));
   assert.equal(harness.scrollCalls.length, 0);
@@ -2136,7 +2136,7 @@ test("in-workspace subagent tabs (including 2-level tabs) keep cross-workspace c
   const renderer = harness.mount();
   t.after(() => harness.unmount());
 
-  const badge = renderer.root.findByProps({ accessibilityLabel: "2 个子 Agent", accessibilityRole: "text" });
+  const badge = renderer.root.findByProps({ accessibilityLabel: "其他工作区的 2 个子 Agent", accessibilityRole: "text" });
   assert.equal(textOf(badge), "2 子");
   const worker2Row = renderer.root.findByProps({ accessibilityLabel: "打开Worker 2", accessibilityRole: "button" });
   assert.equal(flattenStyle(worker2Row.props.style).backgroundColor, fills.related, "family child stays highlighted when a local tab is focused");
@@ -2223,7 +2223,7 @@ test("multi-root workspace registers all related root keys, scopes child badge t
   t.after(() => harness.unmount());
 
   const { familyColor } = harness.load("client/relationship-rail.tsx");
-  const badge = renderer.root.findByProps({ accessibilityLabel: "2 个子 Agent", accessibilityRole: "text" });
+  const badge = renderer.root.findByProps({ accessibilityLabel: "其他工作区的 2 个子 Agent", accessibilityRole: "text" });
   assert.equal(textOf(badge), "2 子", "badge counts only the representative primary family (aRootB), not all roots combined");
   assert.equal(
     badge.findByType("Icon").props.color,
@@ -2234,7 +2234,7 @@ test("multi-root workspace registers all related root keys, scopes child badge t
   // Hovering a child of the other root (aRootA) shifts the representative primary family and badge together.
   const childARow = renderer.root.findByProps({ accessibilityLabel: "打开Child A", accessibilityRole: "button" });
   act(() => childARow.props.onHoverIn());
-  const hoveredBadge = renderer.root.findByProps({ accessibilityLabel: "1 个子 Agent", accessibilityRole: "text" });
+  const hoveredBadge = renderer.root.findByProps({ accessibilityLabel: "其他工作区的 1 个子 Agent", accessibilityRole: "text" });
   assert.equal(textOf(hoveredBadge), "1 子", "hovering another root's child updates the badge to that family's count");
   assert.equal(
     hoveredBadge.findByType("Icon").props.color,

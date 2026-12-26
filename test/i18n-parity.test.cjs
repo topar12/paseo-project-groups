@@ -84,8 +84,8 @@ test("translator resolves _one/_other plurals per language and interpolates plac
   assert.equal(tEs("relation.children", { count: 0 }), "0 agentes hijos");
   assert.equal(tEs("relation.children", { count: 1 }), "1 agente hijo");
   assert.equal(tEs("relation.children", { count: 3 }), "3 agentes hijos");
-  assert.equal(tKo("relation.children", { count: 1 }), "하위 에이전트 1개");
-  assert.equal(tZh("relation.children", { count: 1 }), "1 个子 Agent");
+  assert.equal(tKo("relation.children", { count: 1 }), "다른 워크스페이스의 하위 에이전트 1개");
+  assert.equal(tZh("relation.children", { count: 1 }), "其他工作区的 1 个子 Agent");
 });
 
 test("Spanish follows the app's locale unless appearance settings select a language", () => {
