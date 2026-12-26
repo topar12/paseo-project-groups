@@ -176,6 +176,29 @@ test("provider model and effort come from the worker, including partial and prov
   }
 });
 
+test("models and efforts have the names of Paseo's own model list", (t) => {
+  const names = [
+    ["gpt-6.2-sol", "high", "GPT-6.2 Sol · High"],
+    ["claude-opus-5-6", "xhigh", "Opus 5.6 · Extra High"],
+    ["claude-sonnet-5", "ultracode", "Sonnet 5 · Ultra Code"],
+    ["claude-opus-4-8[1m]", "max", "Opus 4.8 1M · Max"],
+    ["claude-haiku-4-5-20251001", undefined, "Haiku 4.5"],
+    ["claude-opus-4-20250514", undefined, "Opus 4"],
+    // Ids of other shapes stay as they are.
+    ["claude-opus-5-6-custom", undefined, "claude-opus-5-6-custom"],
+    ["glm-5.2", undefined, "glm-5.2"],
+  ];
+  const workers = names.map(([model, thinkingOptionId], index) =>
+    ({ ...rows[0], id: `w${index}`, title: `Worker ${index}`, model, thinkingOptionId }));
+  const harness = providerHarness(() => ({ open() {} }), () => workers);
+  const { root } = harness.mount();
+  t.after(() => harness.unmount());
+  assert.deepEqual(
+    names.map((_, index) => textOf(root.findByProps({ accessibilityLabel: `Open Worker ${index}` })).slice(`Worker ${index}`.length)),
+    names.map(([, , name]) => name),
+  );
+});
+
 test("a subagent's row says what it does, with its kind as a pill and the model after it", (t) => {
   const workers = [
     { ...rows[0], id: "a", title: "scout", description: "Find where retry delays are computed", subtitle: "gpt-5 (openai)" },

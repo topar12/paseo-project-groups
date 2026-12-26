@@ -393,18 +393,29 @@ function TreeGuides({
   );
 }
 
+const capitalized = (word: string) => word[0]!.toUpperCase() + word.slice(1);
+
+/** A model id as Paseo's own model list names it: "GPT-6.3 Astra", "Opus 5.6", "Opus 4.8 1M". */
+const modelName = (id: string) =>
+  id
+    .replace(/^gpt-(\d+(?:\.\d+)*)(?:-([a-z]+))?$/i, (_, version: string, variant?: string) =>
+      `GPT-${version}${variant ? " " + capitalized(variant) : ""}`)
+    // A date after the version, as in claude-haiku-4-5-20251001, names one release of the same model.
+    .replace(/^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(\[1m\])?$/i,
+      (_, family: string, major: string, minor?: string, long?: string) =>
+        `${capitalized(family)} ${major}${minor ? "." + minor : ""}${long ? " 1M" : ""}`);
+const EFFORT_NAMES: Record<string, string> = { xhigh: "Extra High", ultracode: "Ultra Code" };
+
 /** Never infer a worker's settings from its parent. Keep provider subtitles intact. */
 function modelLabel(item: {
   model?: string | null;
   thinkingOptionId?: string | null;
   subtitle?: string | null;
 }): string | undefined {
-  const model = item.model?.trim().replace(/^gpt-(\d+(?:\.\d+)*)(?:-([a-z]+))?$/i,
-    (_, version: string, variant?: string) =>
-      `GPT-${version}${variant ? " " + variant[0]!.toUpperCase() + variant.slice(1) : ""}`);
-  const id = item.thinkingOptionId?.trim();
-  const effort = id === "xhigh" ? "Extra High" : id && id[0]!.toUpperCase() + id.slice(1);
-  return [model, effort].filter(Boolean).join(" · ") || item.subtitle?.trim() || undefined;
+  const model = item.model?.trim();
+  const effort = item.thinkingOptionId?.trim();
+  const parts = [model && modelName(model), effort && (EFFORT_NAMES[effort] ?? capitalized(effort))];
+  return parts.filter(Boolean).join(" · ") || item.subtitle?.trim() || undefined;
 }
 
 function AgentName({ title, detail, theme, selected, hovered, color, small = false }: {
