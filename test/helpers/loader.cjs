@@ -256,6 +256,15 @@ function flattenStyle(style) {
   return style;
 }
 
+/** Moves the pointer over every row, because a row has its buttons only while it is hovered or focused. */
+function hoverRows(root) {
+  act(() => {
+    for (const row of root.findAll((node) => node.type === "Pressable" && node.props.dataSet?.pgNav === "")) {
+      row.props.onHoverIn?.();
+    }
+  });
+}
+
 function makeHarness({
   platform = "web",
   compact = false,
@@ -566,6 +575,7 @@ module.exports = {
   noopDrag,
   textOf,
   flattenStyle,
+  hoverRows,
   createLoader,
   makeHarness,
 };

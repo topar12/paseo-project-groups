@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { act } = require("react-test-renderer");
-const { createLoader, makeHarness, ref } = require("./helpers/loader.cjs");
+const { createLoader, hoverRows, makeHarness, ref } = require("./helpers/loader.cjs");
 
 const model = createLoader()("client/model.ts");
 
@@ -39,8 +39,15 @@ test("a fold that could not be saved says so, and the row opens again", async (t
     });
     const { root } = harness.mount();
     t.after(() => harness.unmount());
-    const button = (accessibilityLabel) => root.findByProps({ accessibilityRole: "button", accessibilityLabel });
-    return { harness, button, press: (label) => act(async () => button(label).props.onPress()) };
+    const button = (accessibilityLabel) => {
+      hoverRows(root);
+      return root.findByProps({ accessibilityRole: "button", accessibilityLabel });
+    };
+    const press = (label) => {
+      const target = button(label);
+      return act(async () => target.props.onPress());
+    };
+    return { harness, button, press };
   };
 
   // One row, Collapse all and Expand all.

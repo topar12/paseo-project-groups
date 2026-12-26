@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { act } = require("react-test-renderer");
-const { colors, flattenStyle, makeHarness, ref, theme } = require("./helpers/loader.cjs");
+const { colors, flattenStyle, hoverRows, makeHarness, ref, theme } = require("./helpers/loader.cjs");
 const { contrast, over, themes } = require("./helpers/paseo-themes.cjs");
 
 const names = ["plan", "api"];
@@ -35,7 +35,7 @@ function mount(t, themeColors, options = {}) {
   const fill = (label) => [button(label), ...button(label).findAllByType("View")]
     .map((node) => flattenStyle(node.props.style))
     .find((style, index) => style.backgroundColor && (index === 0 || style.position === "absolute"))?.backgroundColor;
-  return { button, fill };
+  return { root, button, fill };
 }
 
 test("the open row is as strong as the app's own, and stronger than related rows, in every theme", (t) => {
@@ -59,7 +59,8 @@ test("a folded row that hides the open workspace takes its place", (t) => {
 
 test("a row's button shows its background under the pointer, also on the open row", (t) => {
   for (const [name, { sidebar, colors: themeColors }] of Object.entries(themes)) {
-    const { button, fill } = mount(t, themeColors);
+    const { root, button, fill } = mount(t, themeColors);
+    hoverRows(root);
     const menu = () => button("Actions for plan");
     assert.equal(menu().props.style({ pressed: false }).backgroundColor, undefined);
     act(() => menu().props.onHoverIn());

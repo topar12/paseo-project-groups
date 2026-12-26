@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { act } = require("react-test-renderer");
-const { makeHarness } = require("./helpers/loader.cjs");
+const { hoverRows, makeHarness } = require("./helpers/loader.cjs");
 
 // The app's key format, so the sidebar can tell the two hosts apart.
 const ref = (kind, hostId, id) => ({ kind, hostId, id, key: JSON.stringify([hostId, id]) });
@@ -21,11 +21,13 @@ function mountSidebar(t, options) {
   const buttons = () =>
     renderer.root.findAll((node) => node.props.accessibilityRole === "button" && typeof node.type === "string")
       .map((node) => node.props.accessibilityLabel);
-  const press = (label) =>
-    act(async () => {
+  const press = (label) => {
+    hoverRows(renderer.root);
+    return act(async () => {
       renderer.root.findAll((node) => node.props.accessibilityLabel === label && node.props.onPress)[0].props.onPress();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
+  };
   const dialogs = () => renderer.root.findAll((node) => node.props.title !== undefined && node.props.onOpenChange);
   return { harness, renderer, buttons, press, dialogs };
 }
@@ -35,6 +37,7 @@ test("a group's + sits after its palette button and lists its projects, even whe
     groups: [{ id: "g1", name: "Work", projects: [alpha.key] }],
     collapsed: ["g:g1"],
   });
+  hoverRows(renderer.root);
   const actions = renderer.root.findAll(
     (node) => node.type?.name === "ActionButton" && node.props.label.endsWith(" Work"),
   );

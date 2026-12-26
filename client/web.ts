@@ -1,4 +1,4 @@
-import { Platform } from "react-native";
+import { Platform, type ViewProps } from "react-native";
 
 /** A Web Animations keyframe: a CSS transform, with optional offset and easing to the next one. */
 export interface TransformKeyframe {
@@ -35,6 +35,46 @@ export function animateOnWeb(
 /** Native pressables retain their normal focus and accessibility behavior. */
 export function sidebarNavProps(dataSet: Record<string, string>) {
   return Platform.OS === "web" ? { dataSet } : {};
+}
+
+/**
+ * Focus on a row or on something in it. `"seen"`: the keyboard put it there. `"held"`: a mouse click
+ * did, or a dialog has taken it over and the app will give it back to the button that opened it.
+ */
+export type RowFocus = "seen" | "held" | null;
+
+interface FocusTarget {
+  matches(selector: string): boolean;
+  closest(selector: string): unknown;
+  contains(other: FocusTarget | null): boolean;
+  ownerDocument: { activeElement: FocusTarget | null };
+}
+
+interface RowFocusEvent {
+  target: FocusTarget;
+  currentTarget: FocusTarget;
+  relatedTarget: FocusTarget | null;
+}
+
+/**
+ * Follows focus in a row. Spread on the View around it, because a Pressable reports only its own
+ * focus and not that of the buttons inside.
+ */
+export function rowFocusProps(onChange: (focus: RowFocus) => void): Pick<ViewProps, "onFocus" | "onBlur"> {
+  if (Platform.OS !== "web") return {};
+  return {
+    onFocus: (event) => {
+      const { target } = event as unknown as RowFocusEvent;
+      onChange(target.matches(":focus-visible") ? "seen" : "held");
+    },
+    onBlur: (event) => {
+      const { target, currentTarget, relatedTarget } = event as unknown as RowFocusEvent;
+      // When the whole window loses focus nothing takes over, and the page returns to this element.
+      const next = relatedTarget ?? target.ownerDocument.activeElement;
+      if (currentTarget.contains(next)) return;
+      onChange(next?.closest('[aria-modal="true"]') ? "held" : null);
+    },
+  };
 }
 
 interface SidebarElement {

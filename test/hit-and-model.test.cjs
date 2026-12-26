@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const React = require("react");
 const { act, create } = require("react-test-renderer");
-const { createLoader, makeHarness, noopDrag, plain, ref, textOf, theme } = require("./helpers/loader.cjs");
+const { createLoader, hoverRows, makeHarness, noopDrag, plain, ref, textOf, theme } = require("./helpers/loader.cjs");
 
 const load = createLoader();
 const hit = load("client/hit.ts");
@@ -308,8 +308,10 @@ test("R8: picking a project's current group in its menu does not move it to the 
   t.after(() => harness.unmount());
 
   // Open Alpha's project menu and pick its current group ("Work") — must be a no-op, not move Alpha after Beta.
-  const openMenu = (name) =>
-    renderer.root.findByProps({ accessibilityLabel: `Actions for ${name}`, accessibilityRole: "button" });
+  const openMenu = (name) => {
+    hoverRows(renderer.root);
+    return renderer.root.findByProps({ accessibilityLabel: `Actions for ${name}`, accessibilityRole: "button" });
+  };
   const press = (node) =>
     act(async () => {
       node.props.onPress();

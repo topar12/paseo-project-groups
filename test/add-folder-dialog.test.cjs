@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { act } = require("react-test-renderer");
-const { makeHarness, plain, textOf } = require("./helpers/loader.cjs");
+const { hoverRows, makeHarness, plain, textOf } = require("./helpers/loader.cjs");
 
 // The app's key format, so the sidebar can tell the two hosts apart.
 const ref = (kind, hostId, id) => ({ kind, hostId, id, key: JSON.stringify([hostId, id]) });
@@ -34,11 +34,13 @@ function mountSidebar(t, answers, search) {
   const renderer = harness.mount();
   t.after(() => harness.unmount());
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-  const press = (label) =>
-    act(async () => {
+  const press = (label) => {
+    hoverRows(renderer.root);
+    return act(async () => {
       renderer.root.find((node) => node.type === "Pressable" && node.props.accessibilityLabel === label).props.onPress();
       await settle();
     });
+  };
   const field = () => renderer.root.findByProps({ accessibilityLabel: "Folder path" });
   const buttons = (label) =>
     renderer.root.findAll((node) => node.type === "Pressable" && node.props.accessibilityLabel === label);

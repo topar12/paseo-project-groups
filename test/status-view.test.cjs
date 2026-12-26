@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { act } = require("react-test-renderer");
-const { createLoader, makeHarness, ref } = require("./helpers/loader.cjs");
+const { createLoader, hoverRows, makeHarness, ref } = require("./helpers/loader.cjs");
 
 const project = (id, displayName) => ({
   ref: ref("project", "host-a", id), hostId: "host-a", displayName, rootPath: `/${id}`, iconRevision: null,
@@ -19,13 +19,17 @@ function mount(t, workspaces, options = {}) {
   const harness = makeHarness({ locale: "en", mode: "status", projects: [api, web, docs], workspaces, ...options });
   const renderer = harness.mount();
   t.after(() => harness.unmount());
-  const button = (label) => renderer.root.findByProps({ accessibilityLabel: label, accessibilityRole: "button" });
+  const button = (label) => {
+    hoverRows(renderer.root);
+    return renderer.root.findByProps({ accessibilityLabel: label, accessibilityRole: "button" });
+  };
   return {
     harness,
     renderer,
     button,
     async press(label) {
-      act(() => button(label).props.onPress());
+      const target = button(label);
+      act(() => target.props.onPress());
       await act(() => new Promise(setImmediate));
     },
     /** Section, project and workspace rows in screen order. An open row is "-", a folded one "+". */
