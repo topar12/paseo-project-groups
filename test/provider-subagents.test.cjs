@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { act } = require("react-test-renderer");
+const React = require("react");
+const { act, create } = require("react-test-renderer");
 const { createLoader, makeHarness, ref, plain, textOf, flattenStyle } = require("./helpers/loader.cjs");
 
 const project = ref("project", "host-a", "project");
@@ -312,4 +313,61 @@ test("the workspace row returns to the owner of a focused provider panel even af
     assert.deepEqual(harness.openedWorkspaces, [workspace], "a file tab keeps ordinary workspace navigation");
     assert.deepEqual(harness.openedAgents, [parent]);
   }
+});
+
+test("subagents stay in place while an agent starts or stops, and finished ones do not come back", async (t) => {
+  // The real query library: how it moves from one key to the next is what this test is about.
+  const query = require("@tanstack/react-query");
+  const peer = ref("agent", "host-a", "peer");
+  const requests = [];
+  const load = createLoader({
+    "@tanstack/react-query": query,
+    "@getpaseo/plugin/client": {
+      useRpc: () => ({ parents }) => new Promise((resolve) => {
+        requests.push({ ids: parents.map((item) => item.id), answer: (subagents) => resolve({ subagents }) });
+      }),
+    },
+  });
+  const { useProviderSubagents } = load("client/provider-subagents.ts");
+  const client = new query.QueryClient();
+  let rendered = [];
+  const Probe = ({ live, idle }) => {
+    const list = useProviderSubagents([{ key: "live", items: live }, { key: "idle", items: idle }]);
+    rendered = Array.from(list, (item) => item.id);
+    return null;
+  };
+  const element = (live, idle) =>
+    React.createElement(query.QueryClientProvider, { client }, React.createElement(Probe, { live, idle }));
+  let renderer;
+  const show = (live, idle) => act(async () => {
+    if (renderer) renderer.update(element(live, idle));
+    else renderer = create(element(live, idle));
+  });
+  const answer = (ids, ...subagents) => act(async () => {
+    const index = requests.findIndex((request) => request.ids.join() === ids.join());
+    requests.splice(index, 1)[0].answer(subagents);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  });
+  t.after(() => act(() => renderer.unmount()));
+  const marks = { ...rows[0], id: "marks" };
+  const survey = { ...rows[0], id: "survey", parentAgentId: peer.id };
+
+  await show([parent, peer], []);
+  assert.deepEqual(rendered, []);
+  await answer(["main", "peer"], marks, survey);
+  assert.deepEqual(rendered, ["marks", "survey"]);
+
+  // The parent of marks stops: it leaves one list for the other, and neither has an answer yet.
+  await show([peer], [parent]);
+  assert.deepEqual(rendered.toSorted(), ["marks", "survey"], "before any answer");
+  await answer(["peer"], survey);
+  assert.deepEqual(rendered.toSorted(), ["marks", "survey"], "after the first of two answers");
+  await answer(["main"]);
+  assert.deepEqual(rendered, ["survey"]);
+
+  // It starts again with the same two parents as at first, but without its old subagent.
+  await show([parent, peer], []);
+  assert.deepEqual(rendered, ["survey"]);
+  await answer(["main", "peer"], survey);
+  assert.deepEqual(rendered, ["survey"]);
 });
