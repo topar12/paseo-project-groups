@@ -63,7 +63,7 @@ test("a group's ⋯ menu offers icon and color, rename and delete", async (t) =>
   assert.equal(dialog().props.title, "Work");
   assert.deepEqual(
     dialog().findAll((node) => node.type === "Pressable").map((node) => node.props.accessibilityLabel),
-    ["Change icon and color", "Rename", "Delete group"],
+    ["Change icon and color", "Rename", "Move up", "Move down", "Delete group"],
   );
 
   await press("Rename");
