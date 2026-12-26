@@ -1006,7 +1006,7 @@ export function WorkspaceMenuDialog({
                   });
                   if (!result.done) throw new Error(t("workspace.markOtherHost"));
                 },
-                workspace.status === "done" ? t("workspace.markUnread") : t("workspace.markRead"),
+                workspace.status === "done" ? t("workspace.markedUnread") : t("workspace.markedRead"),
                 t("workspace.markFailed"),
               )
             }
