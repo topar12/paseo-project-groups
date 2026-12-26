@@ -2,7 +2,7 @@
   "name": "paseo-project-groups",
   "private": true,
   "version": "1.11.2",
-  "description": "Group projects, track running subagents and open their work directly from the Paseo sidebar.",
+  "description": "Group projects in the sidebar, and follow running agents and subagents across them.",
   "license": "MIT",
   "repository": {
     "type": "git",

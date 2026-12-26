@@ -4,7 +4,7 @@ Group projects by what you’re working on, see which agents are running, and op
 
 [View on Paseo](https://paseo.sh/plugins/topar12/project-groups) · [English](OVERVIEW.md) · [한국어](OVERVIEW.ko.md) · [简体中文](OVERVIEW.zh-CN.md) · [Español](OVERVIEW.es.md)
 
-![Project groups in Paseo with a checkout task, two running subagents and a linked API workspace](assets/thumbnail.png)
+![Group projects. Follow agents. A Launch week group with two projects joined by a line, and a running cat](assets/thumbnail.png)
 
 ## Get started
 
@@ -12,7 +12,7 @@ Requires **Paseo 0.16 or later** on both the app and the daemon, with plugins en
 
 1. Install **Project groups** from Paseo’s **Plugins** page, or run the command below.
 2. Open **Settings → Sidebar** and set **View** to **Project groups**.
-3. Click **New group**, name it, then drag a project onto it. On touchscreens, press and hold before dragging.
+3. Click the folder button (**New group**) at the top of the sidebar, name the group, then drag a project onto it. On touchscreens, press and hold before dragging.
 
 ```sh
 paseo plugin add topar12/project-groups
@@ -31,7 +31,7 @@ Installing the plugin adds a view. Select it on the device you’re using. You c
 
 The screenshots use sample projects and conversations. In **Launch checkout v2**, two subagents check the mobile layout and payment flow in `orbit-web`. Follow the pink line to related work in `orbit-api` and `orbit-ios`.
 
-![Example Paseo workspace with a release group, live agents and connections across three projects](assets/screenshot-sidebar.png)
+![One launch, three projects: the sidebar beside a chat, with running subagents and lines between related workspaces](assets/screenshot-sidebar.png)
 
 | In the sidebar | What you can do |
 | --- | --- |
@@ -53,7 +53,7 @@ Open **Display → Settings…** at the top of the sidebar. The preview responds
 | [Drag and drop](assets/screenshot-drag.png) | [Colors and icons](assets/screenshot-colors.png) |
 | ![Move a project to a new group](assets/screenshot-drag.png) | ![Choose a group color and search for icons](assets/screenshot-colors.png) |
 
-[See the agent tree](assets/screenshot-relations.png) · [Choose what each row shows](assets/screenshot-display.png) · [Keyboard shortcuts and full guide](OVERVIEW.md)
+[See the agent tree](assets/screenshot-relations.png) · [Choose what each row shows](assets/screenshot-display.png) · [See what needs you first](assets/screenshot-status.png) · [Keyboard shortcuts and full guide](OVERVIEW.md)
 
 ## Data and updates
 
@@ -64,6 +64,16 @@ The host running the plugin saves group membership, order, nesting, colors, icon
 ```sh
 paseo plugin update project-groups
 ```
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. **By status**, pull request links and the colors of the connection lines all came from contributors.
+
+- [Open an issue](https://github.com/topar12/paseo-project-groups/issues) before a pull request, so we can agree on the change first.
+- Keep each pull request to one issue. A bug fix needs a test that fails without it.
+- New interface text goes in English, Korean, Simplified Chinese and Spanish. If you don’t speak one of them, a draft is fine.
+
+[AGENTS.md](AGENTS.md) has the workflow and a map of the code.
 
 ## Development
 
