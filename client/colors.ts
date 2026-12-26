@@ -11,6 +11,7 @@ export function isDark(theme: Theme): boolean {
   return luminance > 128;
 }
 
+/** Convert `#RRGGBB` to `rgba(r, g, b, alpha)` so translucent strokes never dilute opaque halos. */
 export function withAlpha(hex: string, alpha: number): string {
   const clean = hex.startsWith("#") ? hex.slice(1) : hex;
   if (clean.length !== 6) return hex;

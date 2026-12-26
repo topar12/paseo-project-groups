@@ -118,7 +118,6 @@ export function familyColor(parentKey: string): string {
   return FAMILY_PALETTE[(hash >>> 0) % FAMILY_PALETTE.length];
 }
 
-/** Convert `#RRGGBB` to `rgba(r, g, b, alpha)` so translucent strokes never dilute opaque halos. */
 type FrameHandle = { kind: "raf"; id: number } | { kind: "timer"; id: ReturnType<typeof setTimeout> };
 
 function scheduleFrame(callback: () => void): FrameHandle {
