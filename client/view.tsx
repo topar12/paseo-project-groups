@@ -112,6 +112,7 @@ import {
   createRelationshipHoverStore,
   type RelationshipActions,
 } from "./relationships";
+import { useStore, type Store } from "./store";
 import { bindSidebarKeys } from "./web";
 
 const UNGROUPED_KEY = "u";
@@ -154,8 +155,9 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function DropIndicator({ hit, theme }: { hit: Hit; theme: Theme }) {
-  const indicator = hit.indicator;
+function DropIndicator({ store, theme }: { store: Store<Hit | null>; theme: Theme }) {
+  const indicator = useStore(store)?.indicator;
+  if (!indicator) return null;
   if (indicator.kind === "line") {
     return (
       <View
@@ -1706,7 +1708,7 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
                   theme={view.theme}
                 />
               </View>
-              {drag.hit ? <DropIndicator hit={drag.hit} theme={view.theme} /> : null}
+              <DropIndicator store={drag.hit} theme={view.theme} />
             </ScrollView>
             {drag.subject ? (
               <Ghost
