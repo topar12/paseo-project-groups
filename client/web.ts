@@ -77,6 +77,29 @@ export function rowFocusProps(onChange: (focus: RowFocus) => void): Pick<ViewPro
   };
 }
 
+interface MenuEvent {
+  nativeEvent: { pointerType?: string };
+  preventDefault(): void;
+  stopPropagation(): void;
+}
+
+/**
+ * Opens a row's menu with the right mouse button, or with the menu key while the row has focus.
+ * Spread on the View around the row. A long press in a phone's browser asks for a menu as well, but
+ * on a row that starts a drag.
+ */
+export function rowMenuProps(open: () => void): object {
+  if (Platform.OS !== "web") return {};
+  return {
+    onContextMenu: (event: MenuEvent) => {
+      if (event.nativeEvent.pointerType === "touch") return;
+      event.preventDefault();
+      event.stopPropagation();
+      open();
+    },
+  };
+}
+
 interface TextElement {
   textContent: string | null;
   scrollWidth: number;

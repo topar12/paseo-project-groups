@@ -56,7 +56,7 @@ import {
   type WorkspaceTabs,
 } from "./rows";
 import { createStore } from "./store";
-import { sidebarNavProps } from "./web";
+import { rowMenuProps, sidebarNavProps } from "./web";
 
 /** Narrow external store isolating hover highlight updates from the rest of the sidebar tree. */
 export interface RelationshipHoverStore {
@@ -162,6 +162,7 @@ export interface RelationshipActions extends HighlightSource {
   open(agent: AgentRef): void;
   /** `running` asks before archiving, because archiving stops the run. */
   archive(agent: AgentRef, options: { name: string; running: boolean }): void;
+  menu(workspace: WorkspaceRef): void;
   register(key: string, node: View | null): void;
   refresh(): void;
   refreshSync(): void;
@@ -452,6 +453,8 @@ function AgentName({ title, detail, theme, selected, hovered, color, small = fal
 interface AgentRowActions {
   open(): void;
   archive(options: { name: string; running: boolean }): void;
+  /** Opens the workspace's menu. */
+  menu(): void;
 }
 
 /** The part of an agent row that draws. Like `WorkspaceRowContent`, it takes only what it shows. */
@@ -540,6 +543,7 @@ const AgentRowContent = memo(function AgentRowContent({
   return (
     <View
       {...hover.focusProps}
+      {...(onlyAgent ? rowMenuProps(() => actions.current.menu()) : null)}
       style={[
         styles.rounded,
         active
@@ -668,6 +672,7 @@ function AgentRow({
   const actions = useLatest<AgentRowActions>({
     open: () => sidebar.open(agent),
     archive: (options) => sidebar.archive(agent, options),
+    menu: () => (info ? sidebar.menu(info.workspace) : undefined),
   });
   if (!info) return null;
   const onlyAgent = (sidebar.model.byWorkspace.get(info.workspace.key)?.length ?? 0) === 1;
