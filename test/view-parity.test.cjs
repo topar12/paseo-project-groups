@@ -761,7 +761,9 @@ test("only single-line workspace rows gain breathing room", (t) => {
 });
 
 test("French check summaries use status colors in both themes and stay outside the link", (t) => {
-  const { MetaLine } = makeHarness({ locale: "fr-FR" }).load("client/rows.tsx");
+  const { load } = makeHarness({ locale: "fr-FR" });
+  const { MetaLine } = load("client/rows.tsx");
+  const { TranslationProvider } = load("client/i18n.ts");
   for (const colors of [theme.colors, {
     ...theme.colors, foreground: "#eeeeee", surface0: "#191919",
     statusSuccess: "#6cb17b", statusDanger: "#d8847b", statusWarning: "#c09664",
@@ -774,10 +776,10 @@ test("French check summaries use status colors in both themes and stay outside t
     ]) {
       let renderer;
       act(() => {
-        renderer = create(React.createElement(MetaLine, {
+        renderer = create(React.createElement(TranslationProvider, null, React.createElement(MetaLine, {
           hostId: "host-a", branch: null, labels: [], theme: { colors },
           pr: { number: 4936, url: "https://github.com/team/app/pull/4936", state: "open", checks },
-        }));
+        })));
       });
       t.after(() => act(() => renderer.unmount()));
       const link = renderer.root.findByProps({ accessibilityRole: "link" });

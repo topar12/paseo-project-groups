@@ -170,9 +170,20 @@ export function useSettingsSaver<Schema extends ZodType>(
   return useSettingsQueue(state).saver;
 }
 
+/**
+ * A document's values, null until they are ready. The app parses them again on every render; this
+ * keeps the first ones of each revision, so equal values do not make the whole list draw again.
+ */
+export function useSettingsValues<Schema extends ZodType>(state: SettingsState<Schema>): output<Schema> | null {
+  const revision = state.status === "ready" ? state.revision : null;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => (state.status === "ready" ? state.values : null), [revision]);
+}
+
 /** Drafts keep queued operations visible until the last save settles. */
 export function useOptimisticSettings<Schema extends ZodType>(state: SettingsState<Schema>) {
   const { latest, saver } = useSettingsQueue(state);
+  const values = useSettingsValues(state);
   const [draft, setDraft] = useState<output<Schema> | null>(null);
   const save = useCallback(async (transform: SettingsTransform<output<Schema>>) => {
     const current = latest.current;
@@ -184,5 +195,5 @@ export function useOptimisticSettings<Schema extends ZodType>(state: SettingsSta
       if (!saver.busy()) setDraft(null);
     }
   }, [latest, saver]);
-  return { values: draft ?? (state.status === "ready" ? state.values : null), save };
+  return { values: draft ?? values, save };
 }

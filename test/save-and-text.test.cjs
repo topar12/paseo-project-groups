@@ -1,5 +1,7 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
+const React = require("react");
+const { act, create } = require("react-test-renderer");
 const { createLoader } = require("./helpers/loader.cjs");
 
 const load = createLoader();
@@ -28,7 +30,7 @@ test("the fallback for engines without Intl.Segmenter splits the same way", () =
   }
 });
 
-const { createSettingsSaver, stableJson } = load("client/save.ts");
+const { createSettingsSaver, stableJson, useSettingsValues } = load("client/save.ts");
 
 /**
  * A settings document that behaves like Paseo's: a save against an old revision fails, and the
@@ -93,6 +95,24 @@ test("a change from another client is never overwritten", async () => {
   const second = saver.save({ collapsed: ["mine", "next"] });
   assert.deepEqual(await Promise.all([first, second]), [true, false]);
   assert.deepEqual(store.stored(), { collapsed: ["from-phone"] });
+});
+
+test("a document's values stay the same object until its revision changes", (t) => {
+  const seen = [];
+  const Reader = ({ state }) => {
+    seen.push(useSettingsValues(state));
+    return null;
+  };
+  // Like the app, which parses the stored document again on every render.
+  const show = (revision, name) => React.createElement(Reader, { state: { status: "ready", revision, values: { name } } });
+  let renderer;
+  act(() => { renderer = create(show("r1", "a")); });
+  t.after(() => act(() => renderer.unmount()));
+  act(() => renderer.update(show("r1", "a")));
+  act(() => renderer.update(show("r2", "b")));
+  act(() => renderer.update(React.createElement(Reader, { state: { status: "loading" } })));
+  assert.equal(seen[1], seen[0]);
+  assert.deepEqual(seen.slice(2), [{ name: "b" }, null]);
 });
 
 test("documents compare equal whatever their key order", () => {

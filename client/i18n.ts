@@ -1,5 +1,5 @@
 import { useSettings, useTranslation } from "@getpaseo/plugin/client";
-import { useMemo } from "react";
+import { createContext, createElement, useContext, useMemo, type ReactNode } from "react";
 import { appearanceDocument } from "../shared/settings";
 import { messages, RESOURCES, type Language } from "./messages";
 
@@ -66,7 +66,18 @@ export function useLanguage(): Language {
   return appLanguage.startsWith("ko") ? "ko" : "en";
 }
 
-export function useT(): Translate {
+const TranslateContext = createContext<Translate | null>(null);
+/** The app can mount a dialog outside the React tree of the surface that opened it. Its text comes from here. */
+let latest: Translate = translator("en");
+
+/** Reads the language once for a whole surface. A row that read it itself would parse the settings on every render. */
+export function TranslationProvider({ children }: { children?: ReactNode }) {
   const language = useLanguage();
-  return useMemo(() => translator(language), [language]);
+  const t = useMemo(() => translator(language), [language]);
+  latest = t;
+  return createElement(TranslateContext.Provider, { value: t }, children);
+}
+
+export function useT(): Translate {
+  return useContext(TranslateContext) ?? latest;
 }

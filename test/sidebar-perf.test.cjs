@@ -121,6 +121,7 @@ function createPerfHarness({
 } = {}) {
   const workspaceHookCounts = new Map();
   const labelQueryCalls = [];
+  let settingsReads = 0;
 
   const projectMap = new Map(projects.map((p) => [p.ref.key, p]));
   const workspaceMap = new Map(workspaces.map((w) => [w.ref.key, w]));
@@ -129,6 +130,7 @@ function createPerfHarness({
   const sdkClient = {
     useTranslation: () => ({ locale: "en" }),
     useSettings: (doc) => {
+      settingsReads += 1;
       if (doc.id === "groups") return readySettings("g1", { groups, parents });
       if (doc.id === "layout") return readySettings("l1", { collapsed });
       if (doc.id === "decorations") return readySettings("d1", { groups: {}, projects: {}, workspaces: {} });
@@ -184,7 +186,14 @@ function createPerfHarness({
     },
     globals,
   );
-  const { GroupsView } = load("client/view.tsx");
+  let SidebarView;
+  load("index.client.tsx").default({
+    addSettingsScreen: () => () => {},
+    addSidebarView: ({ Component }) => {
+      SidebarView = Component;
+      return () => {};
+    },
+  });
 
   const viewProps = {
     theme,
@@ -221,7 +230,7 @@ function createPerfHarness({
     load,
     mount() {
       act(() => {
-        renderer = create(React.createElement(GroupsView, viewProps), { createNodeMock });
+        renderer = create(React.createElement(SidebarView, viewProps), { createNodeMock });
       });
       return renderer;
     },
@@ -234,8 +243,21 @@ function createPerfHarness({
     },
     workspaceHookCounts,
     labelQueryCalls,
+    settingsReads: () => settingsReads,
   };
 }
+
+test("the settings are read for the view, not again in every row", () => {
+  const readsWith = (count) => {
+    const project = makeProject("host-a", "p1", "Main");
+    const workspaces = Array.from({ length: count }, (_, i) => makeWorkspace("host-a", `w${i}`, project.ref));
+    const harness = createPerfHarness({ projects: [project], workspaces });
+    harness.mount();
+    harness.unmount();
+    return harness.settingsReads();
+  };
+  assert.equal(readsWith(40), readsWith(1));
+});
 
 test("hovering a related workspace isolates re-renders from unrelated rows, avoids adjacent-row flicker, and cleans up on unmount", () => {
   const p1 = makeProject("host-a", "p1", "Main");

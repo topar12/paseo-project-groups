@@ -101,7 +101,7 @@ import {
   type WorkspaceDrag,
   type WorkspaceOrderState,
 } from "./rows";
-import { useOptimisticSettings, useSettingsSaver, type SettingsTransform } from "./save";
+import { useOptimisticSettings, useSettingsSaver, useSettingsValues, type SettingsTransform } from "./save";
 import { agentRelationships, foldFamilies, relationshipFamilies } from "./relationship-model";
 import { useRelationshipRail } from "./relationship-rail";
 import {
@@ -414,13 +414,10 @@ function useHeld<T>(value: T, hold: boolean): T {
 }
 
 export function GroupsView(view: PluginSidebarViewProps) {
-  const appearance = useSettings(appearanceDocument);
-  const look = useMemo(
-    () => lookFrom(appearance.status === "ready" ? appearance.values : DEFAULT_APPEARANCE),
-    [appearance],
-  );
+  const appearance = useSettingsValues(useSettings(appearanceDocument));
+  const look = useMemo(() => lookFrom(appearance ?? DEFAULT_APPEARANCE), [appearance]);
   const hosts = useHosts();
-  const prHosts = appearance.status === "ready" && appearance.values.showPullRequests
+  const prHosts = appearance?.showPullRequests
     ? hosts.filter((host) => host.status === "online").map((host) => host.serverId)
     : [];
   const pullRequests = usePullRequests(prHosts, look.showBackground);
