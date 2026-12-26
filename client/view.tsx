@@ -115,7 +115,7 @@ import {
   type RelationshipActions,
 } from "./relationships";
 import { useStore, type Store } from "./store";
-import { addTooltips, bindSidebarKeys } from "./web";
+import { addTooltips, bindSidebarKeys, currentProps } from "./web";
 
 const UNGROUPED_KEY = "u";
 const WEB = Platform.OS === "web";
@@ -308,6 +308,7 @@ function ModeButton({ label, selected, theme, onPress }: {
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected }}
+      {...currentProps(selected)}
       hitSlop={4}
       onPress={onPress}
       onHoverIn={() => setHovered(true)}

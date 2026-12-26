@@ -31,7 +31,7 @@ import { usePullRequest, type CheckSummary, type PullRequest } from "./pull-requ
 import { ProjectIcon } from "./project-icon";
 import { RAIL_CONTENT_INSET } from "./relationship-rail";
 import { isPet, RunningSpinner } from "./running-spinner";
-import { rowFocusProps, rowMenuProps, sidebarNavProps, type RowFocus } from "./web";
+import { currentProps, rowFocusProps, rowMenuProps, sidebarNavProps, type RowFocus } from "./web";
 import type { ProjectGroup } from "../shared/settings";
 
 type Theme = PluginSidebarViewProps["theme"];
@@ -519,6 +519,7 @@ export function GroupHeader({
         accessibilityRole="button"
         accessibilityLabel={t(collapsed ? "common.expand" : "common.collapse", { name: group.name })}
         accessibilityState={{ expanded: !collapsed }}
+        aria-expanded={!collapsed}
           {...sidebarNavProps({ pgNav: "" })}
           accessibilityHint={t("group.dragHint")}
         onPress={toggle}
@@ -665,6 +666,7 @@ export function UngroupedHeader({
         accessibilityRole="button"
         accessibilityLabel={t(collapsed ? "common.expand" : "common.collapse", { name: title })}
         accessibilityState={{ expanded: !collapsed }}
+        aria-expanded={!collapsed}
         {...sidebarNavProps({ pgNav: "" })}
         onPress={toggle}
         onHoverIn={() => relation?.onHover(true)}
@@ -718,6 +720,7 @@ export function StatusHeader({
       accessibilityRole="button"
       accessibilityLabel={t(collapsed ? "common.expand" : "common.collapse", { name: title })}
       accessibilityState={{ expanded: !collapsed }}
+      aria-expanded={!collapsed}
       {...sidebarNavProps({ pgNav: "" })}
       onPress={onToggle}
       onHoverIn={() => relation?.onHover(true)}
@@ -1191,6 +1194,7 @@ const WorkspaceRowContent = memo(function WorkspaceRowContent({
         {...sidebarNavProps({ pgNav: "", ...(agentKey ? { pgAgent: agentKey } : {}) })}
         accessibilityRole="button"
         accessibilityState={{ selected: active }}
+        {...currentProps(active)}
         accessibilityLabel={
           workspace.indicatorLabel
             ? t("workspace.openWithStatus", { name: workspace.title, status: workspace.indicatorLabel })
@@ -1567,6 +1571,7 @@ const ProjectHeading = memo(function ProjectHeading({
         accessibilityRole="button"
         accessibilityLabel={expandable ? t(collapsed ? "common.expand" : "common.collapse", { name }) : name}
         accessibilityState={expandable ? { expanded: !collapsed } : undefined}
+        aria-expanded={expandable ? !collapsed : undefined}
         {...sidebarNavProps({ pgNav: "" })}
         accessibilityHint={draggable ? t("project.dragHint") : undefined}
         onPress={expandable ? toggle : undefined}
