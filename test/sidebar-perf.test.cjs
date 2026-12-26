@@ -54,6 +54,13 @@ function queryItems(list, query = {}) {
   return [...grouped.entries()].map(([key, items]) => ({ key, title: null, color: null, items }));
 }
 
+/** The app's list hooks and TanStack Query's `useQueries` return the same object until the content changes. */
+function useKept(value) {
+  const kept = React.useRef(value);
+  if (JSON.stringify(value) !== JSON.stringify(kept.current)) kept.current = value;
+  return kept.current;
+}
+
 function makeProject(hostId, id, displayName = id) {
   return {
     ref: ref("project", hostId, id),
@@ -113,6 +120,7 @@ function createPerfHarness({
   groups = [],
   parents = {},
   collapsed = [],
+  mode = "project",
   appearance = {},
   activeWorkspace = null,
   activeAgent = null,
@@ -122,6 +130,7 @@ function createPerfHarness({
   const workspaceHookCounts = new Map();
   const labelQueryCalls = [];
   let settingsReads = 0;
+  let layout = { revision: 1, values: { collapsed, mode } };
 
   const projectMap = new Map(projects.map((p) => [p.ref.key, p]));
   const workspaceMap = new Map(workspaces.map((w) => [w.ref.key, w]));
@@ -132,14 +141,20 @@ function createPerfHarness({
     useSettings: (doc) => {
       settingsReads += 1;
       if (doc.id === "groups") return readySettings("g1", { groups, parents });
-      if (doc.id === "layout") return readySettings("l1", { collapsed });
+      if (doc.id === "layout") {
+        return readySettings(`l${layout.revision}`, { ...layout.values }, async (values) => {
+          layout = { revision: layout.revision + 1, values };
+          show();
+          return true;
+        });
+      }
       if (doc.id === "decorations") return readySettings("d1", { groups: {}, projects: {}, workspaces: {} });
       return readySettings("a1", doc.schema.parse(appearance));
     },
     useHosts: () => [{ serverId: "host-a", label: "Local Mac", status: "online" }],
-    useProjects: (query) => queryItems(projects, query),
-    useWorkspaces: (query) => queryItems(workspaces, query),
-    useAgents: (query) => queryItems(agents, query),
+    useProjects: (query) => useKept(queryItems(projects, query)),
+    useWorkspaces: (query) => useKept(queryItems(workspaces, query)),
+    useAgents: (query) => useKept(queryItems(agents, query)),
     useProject: (projectRef, selector) => {
       const snap = projectMap.get(projectRef.key) ?? null;
       return snap && selector ? selector(snap) : snap;
@@ -176,6 +191,7 @@ function createPerfHarness({
       }
       return { data: undefined, isLoading: false, refetch: async () => {} };
     },
+    useQueries: ({ combine }) => useKept(combine([])),
     useQueryClient: () => ({ invalidateQueries: async () => {} }),
   };
 
@@ -226,6 +242,10 @@ function createPerfHarness({
   };
 
   let renderer;
+  const show = (props = {}) => {
+    Object.assign(viewProps, props);
+    renderer.update(React.createElement(SidebarView, viewProps));
+  };
   return {
     load,
     mount() {
@@ -234,6 +254,14 @@ function createPerfHarness({
       });
       return renderer;
     },
+    /** The app draws the view again, with these props changed. */
+    show: (props) => act(() => show(props)),
+    press: (label) =>
+      act(async () => {
+        renderer.root.findByProps({ accessibilityRole: "button", accessibilityLabel: label }).props.onPress();
+      }),
+    /** Titles of the workspace rows drawn since `resetCounts`. */
+    drawn: () => workspaces.filter(({ ref: { key } }) => workspaceHookCounts.has(key)).map(({ title }) => title),
     unmount() {
       if (renderer) act(() => renderer.unmount());
     },
@@ -257,6 +285,62 @@ test("the settings are read for the view, not again in every row", () => {
     return harness.settingsReads();
   };
   assert.equal(readsWith(40), readsWith(1));
+});
+
+/** Four projects with ten workspaces each. "Workspace 11" and "Workspace 31" are children of "Workspace 1". */
+function fourProjects(t, options) {
+  const projects = ["Alpha", "Beta", "Gamma", "Delta"].map((name) => makeProject("host-a", name.toLowerCase(), name));
+  const workspaces = Array.from({ length: 40 }, (_, i) =>
+    makeWorkspace("host-a", `w${i}`, projects[Math.floor(i / 10)].ref, { title: `Workspace ${i}` }));
+  const parent = makeAgent("host-a", "a1", workspaces[1].ref, null, { title: "Workspace 1" });
+  const agents = workspaces.map((item, i) =>
+    i === 1 ? parent : makeAgent("host-a", `a${i}`, item.ref, i === 11 || i === 31 ? parent.ref : null, { title: item.title }));
+  const harness = createPerfHarness({ projects, workspaces, agents, activeWorkspace: workspaces[5].ref, ...options });
+  const { root } = harness.mount();
+  t.after(() => harness.unmount());
+  harness.resetCounts();
+  const active = (i) => ({ workspace: workspaces[i].ref, agent: null });
+  return { harness, root, active };
+}
+
+for (const mode of ["project", "relation"]) {
+  test(`opening another workspace draws only the rows that look different (${mode})`, (t) => {
+    const { harness, active } = fourProjects(t, { mode });
+    harness.show({ active: active(22) });
+    assert.deepEqual(harness.drawn(), ["Workspace 5", "Workspace 22"]);
+    harness.resetCounts();
+    // An open parent highlights its children too.
+    harness.show({ active: active(1) });
+    assert.deepEqual(harness.drawn(), ["Workspace 1", "Workspace 11", "Workspace 22", "Workspace 31"]);
+  });
+
+  test(`an equal theme in a new object draws no row (${mode})`, (t) => {
+    const { harness } = fourProjects(t, { mode });
+    harness.show({ theme: { colors: { ...theme.colors } } });
+    assert.deepEqual(harness.drawn(), []);
+    harness.show({ theme: { colors: { ...theme.colors, foreground: "#000000" } } });
+    assert.equal(harness.drawn().length, 40);
+  });
+
+  test(`a row that was not drawn again still does what the latest props say (${mode})`, async (t) => {
+    const { harness } = fourProjects(t, { mode });
+    const opened = [];
+    const open = (reference) => opened.push(reference.id);
+    harness.show({ navigation: { openWorkspace: open, openAgent: open, openTerminal() {}, openProject: open } });
+    assert.deepEqual(harness.drawn(), []);
+    await harness.press("Open Workspace 7");
+    await harness.press("Open Workspace 11");
+    assert.deepEqual(opened, mode === "project" ? ["w7", "a11"] : ["a7", "a11"]);
+  });
+}
+
+test("folding a project leaves the rows of the other projects alone", async (t) => {
+  const { harness } = fourProjects(t);
+  await harness.press("Collapse Beta");
+  // The line to "Workspace 11" now ends at the folded project; no row changes its look.
+  assert.deepEqual(harness.drawn(), []);
+  await harness.press("Expand Beta");
+  assert.deepEqual(harness.drawn(), Array.from({ length: 10 }, (_, i) => `Workspace ${i + 10}`));
 });
 
 test("hovering a related workspace isolates re-renders from unrelated rows, avoids adjacent-row flicker, and cleans up on unmount", () => {

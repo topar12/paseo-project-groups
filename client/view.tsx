@@ -413,7 +413,18 @@ function useHeld<T>(value: T, hold: boolean): T {
   return held.current;
 }
 
-export function GroupsView(view: PluginSidebarViewProps) {
+/**
+ * The view props, the same object until one of them changes. The app passes an equal theme as a new
+ * object whenever it draws the view again, for example when a toast opens.
+ */
+function useSteadyView({ theme: given, layout, active, navigation, dismiss }: PluginSidebarViewProps): PluginSidebarViewProps {
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const theme = useMemo(() => given, [JSON.stringify(given)]);
+  return useMemo(() => ({ theme, layout, active, navigation, dismiss }), [theme, layout, active, navigation, dismiss]);
+}
+
+export function GroupsView(props: PluginSidebarViewProps) {
+  const view = useSteadyView(props);
   const appearance = useSettingsValues(useSettings(appearanceDocument));
   const look = useMemo(() => lookFrom(appearance ?? DEFAULT_APPEARANCE), [appearance]);
   const hosts = useHosts();

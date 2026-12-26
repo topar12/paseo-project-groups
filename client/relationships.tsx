@@ -9,6 +9,7 @@ import {
 import { Icon } from "@getpaseo/plugin/client/ui";
 import type { PluginAgentSnapshot } from "@getpaseo/plugin";
 import {
+  memo,
   useCallback,
   useContext,
   useEffect,
@@ -42,11 +43,13 @@ import {
   isBusyIndicator,
   statusSlotWidth,
   useHover,
+  useLatest,
   useRowStyles,
   useRowWorkspace,
   useWorkspaceMeta,
   workspaceRowHeight,
   type FoldRelation,
+  type Latest,
   type WorkspaceDrag,
   type WorkspaceTabs,
 } from "./rows";
@@ -466,14 +469,26 @@ function AgentName({ title, detail, theme, selected, hovered, color, small = fal
   );
 }
 
-function AgentRowContent({
+/** What an agent row does when it is pressed. */
+interface AgentRowActions {
+  open(): void;
+  archive(options: { name: string; running: boolean }): void;
+}
+
+/** The part of an agent row that draws. Like `WorkspaceRowContent`, it takes only what it shows. */
+const AgentRowContent = memo(function AgentRowContent({
   agent,
   workspaceRef,
+  onlyAgent,
   title: agentTitle,
   detail,
   indicator: agentStatus,
+  active,
+  highlighted,
   indent,
-  sidebar,
+  theme,
+  layout,
+  hoverStore,
   last,
   branchDepth,
   guides,
@@ -481,56 +496,58 @@ function AgentRowContent({
   treeBase,
   stem,
   hostLabel,
+  actions,
 }: {
   agent: AgentRef;
   workspaceRef: WorkspaceRef;
+  /** The agent is the only one in its workspace, so the row stands for both. */
+  onlyAgent: boolean;
   title: string | null;
   detail?: string;
   indicator: Indicator;
+  active: boolean;
+  highlighted: boolean;
   indent: number;
-  sidebar: RelationshipActions;
+  theme: PluginSidebarViewProps["theme"];
+  layout: PluginSidebarViewProps["layout"];
+  hoverStore: RelationshipHoverStore;
   last: boolean;
   branchDepth: number;
   guides: readonly boolean[];
   treeStep: number;
   treeBase: number;
   stem: boolean;
-  hostLabel?: string | null;
+  hostLabel: string | null;
+  actions: Latest<AgentRowActions>;
 }) {
   const look = useLook();
   const workspace = useRowWorkspace(workspaceRef, true);
-  const { view, model, hoverStore } = sidebar;
-  const theme = view.theme;
   const onHover = useCallback(
     (hovering: boolean) => (hovering ? hoverStore.hover(agent.key) : hoverStore.unhover(agent.key)),
     [agent.key, hoverStore],
   );
-  const hover = useHover(view.layout, onHover);
+  const hover = useHover(layout, onHover);
   const t = useT();
   const styles = useRowStyles(theme);
   const workspaceColor = useDecorations().get("workspaces", workspaceRef.key).color;
 
-  const singleRoot = (model.byWorkspace.get(workspaceRef.key)?.length ?? 0) === 1;
   // Single-agent workspaces follow the Branch title setting and custom workspace color like By project.
   const title =
-    (look.workspaceTitle === "branch" && singleRoot && workspace?.branch ? workspace.branch : null) ??
+    (look.workspaceTitle === "branch" && onlyAgent && workspace?.branch ? workspace.branch : null) ??
     agentTitle ??
     workspace?.title ??
     agent.id;
-  const nameColor = singleRoot ? workspaceColor : undefined;
-  const active = isAgentSelected(sidebar, agent, singleRoot ? workspaceRef : undefined);
+  const nameColor = onlyAgent ? workspaceColor : undefined;
   // A workspace's only agent shows the workspace status, as By project does, which also counts
   // subagents working in that workspace's tabs.
-  const status = singleRoot && workspace ? workspace.indicator : agentStatus;
-  const statusLabel = singleRoot ? workspace?.indicatorLabel : null;
+  const status = onlyAgent && workspace ? workspace.indicator : agentStatus;
+  const statusLabel = onlyAgent ? workspace?.indicatorLabel : null;
   const running = status === "running";
   const indicator = indicatorColor(status, theme);
   const meta = useWorkspaceMeta(workspaceRef, workspace, { project: null, title });
   const showDiff = look.trailing === "diff" && ((workspace?.additions ?? 0) > 0 || (workspace?.deletions ?? 0) > 0);
   const showTimestamp = look.trailing === "timestamp" && !!workspace?.enteredAt;
-  const highlighted = useHighlight(sidebar, (families) => isInFamilies(families, agent.key));
   useEffect(() => () => hoverStore.unhover(agent.key), [agent.key, hoverStore]);
-  const agentKeys = useMemo(() => [agent.key], [agent.key]);
   const openLabel = statusLabel
     ? t("workspace.openWithStatus", { name: title, status: statusLabel })
     : t("workspace.open", { name: title });
@@ -542,106 +559,104 @@ function AgentRowContent({
   const at = treeAnchor(look, { indent, padTop, gap: 5, indicator: status });
 
   return (
-    <RelationAnchor agentKeys={agentKeys} sidebar={sidebar}>
-      <View
-        {...hover.focusProps}
-        style={[
-          styles.rounded,
-          active
-            ? styles.selected
-            : highlighted
-              ? { backgroundColor: relatedFill(theme) }
-              : null,
-          {
-            flexDirection: "row",
-            alignItems: "center",
-            paddingLeft: indent,
-            paddingRight: 8,
-            gap: 5,
-          },
-        ]}
+    <View
+      {...hover.focusProps}
+      style={[
+        styles.rounded,
+        active
+          ? styles.selected
+          : highlighted
+            ? { backgroundColor: relatedFill(theme) }
+            : null,
+        {
+          flexDirection: "row",
+          alignItems: "center",
+          paddingLeft: indent,
+          paddingRight: 8,
+          gap: 5,
+        },
+      ]}
+    >
+      <TreeGuides
+        depth={branchDepth}
+        last={last}
+        guides={guides}
+        step={treeStep}
+        baseIndent={treeBase}
+        theme={theme}
+        emphasized={active || hover.hovered || highlighted}
+        rowGap={RELATION_ROW_GAP}
+        at={at}
+        stem={stem}
+      />
+      <Pressable
+        {...sidebarNavProps({ pgNav: "", pgAgent: agent.key })}
+        accessibilityRole="button"
+        accessibilityState={{ selected: active }}
+        accessibilityLabel={openLabel}
+        accessibilityHint={detail}
+        onPress={() => actions.current.open()}
+        onHoverIn={hover.onHoverIn}
+        onHoverOut={hover.onHoverOut}
+        style={{
+          flex: 1,
+          flexDirection: "row",
+          minWidth: 0,
+          alignItems: "flex-start",
+          minHeight: height,
+          paddingTop: padTop,
+          paddingBottom: padTop,
+          gap: 5,
+        }}
       >
-        <TreeGuides
-          depth={branchDepth}
-          last={last}
-          guides={guides}
-          step={treeStep}
-          baseIndent={treeBase}
-          theme={theme}
-          emphasized={active || hover.hovered || highlighted}
-          rowGap={RELATION_ROW_GAP}
-          at={at}
-          stem={stem}
-        />
-        <Pressable
-          {...sidebarNavProps({ pgNav: "", pgAgent: agent.key })}
-          accessibilityRole="button"
-          accessibilityState={{ selected: active }}
-          accessibilityLabel={openLabel}
-          accessibilityHint={detail}
-          onPress={() => sidebar.open(agent)}
-          onHoverIn={hover.onHoverIn}
-          onHoverOut={hover.onHoverOut}
-          style={{
-            flex: 1,
-            flexDirection: "row",
-            minWidth: 0,
-            alignItems: "flex-start",
-            minHeight: height,
-            paddingTop: padTop,
-            paddingBottom: padTop,
-            gap: 5,
-          }}
-        >
-          {look.showStatusDots ? (
-            <View style={{ height: look.line, justifyContent: "center" }}>
-              <StatusDot inTree theme={theme} color={indicator} running={running} />
-            </View>
-          ) : null}
-          <View style={{ flex: 1, minWidth: 0, gap: hasDetails ? 1 : 0 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 }}>
-              <AgentName title={title} detail={detail} theme={theme} selected={active} hovered={hover.hovered} color={nameColor} />
-              {showDiff && workspace ? (
-                <Text selectable={false} numberOfLines={1} style={[styles.detail, { flexShrink: 0 }]}>
-                  <Text style={{ color: theme.colors.statusSuccess }}>+{workspace.additions}</Text>{" "}
-                  <Text style={{ color: theme.colors.statusDanger }}>−{workspace.deletions}</Text>
-                </Text>
-              ) : showTimestamp && workspace?.enteredAt ? (
-                <TimeAgo iso={workspace.enteredAt} style={[styles.detail, { flexShrink: 0 }]} />
-              ) : null}
-            </View>
-            {workspace?.project ? (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0 }}>
-                <Icon name="Folder" size={Math.max(9, look.small - 1)} color={theme.colors.foregroundMuted} />
-                <Text selectable={false} numberOfLines={2} style={[styles.detail, { flexShrink: 1, minWidth: 0 }]}>
-                  {workspace.project}
-                </Text>
-                {hostLabel ? <RelationHostTag label={hostLabel} theme={theme} /> : null}
-              </View>
-            ) : null}
-            {meta && <MetaLine {...meta} theme={theme} />}
+        {look.showStatusDots ? (
+          <View style={{ height: look.line, justifyContent: "center" }}>
+            <StatusDot inTree theme={theme} color={indicator} running={running} />
           </View>
-          {hover.canHover ? (
-            // Centered on the title line, like the dot, so it stays beside the name on tall rows.
-            <View style={{ height: look.line, justifyContent: "center" }}>
-              <RowActions {...hover.actions} detail={null} slots={1} iconSize={look.icon}>
-                <ActionButton
-                  icon="Archive"
-                  label={t("relation.archive", { name: title })}
-                  color={theme.colors.foregroundMuted}
-                  size={look.icon}
-                  theme={theme}
-                  onPress={() => sidebar.archive(agent, { name: title, running: isBusyIndicator(agentStatus) })}
-                  onHoverIn={hover.onHoverIn}
-                />
-              </RowActions>
+        ) : null}
+        <View style={{ flex: 1, minWidth: 0, gap: hasDetails ? 1 : 0 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 }}>
+            <AgentName title={title} detail={detail} theme={theme} selected={active} hovered={hover.hovered} color={nameColor} />
+            {showDiff && workspace ? (
+              <Text selectable={false} numberOfLines={1} style={[styles.detail, { flexShrink: 0 }]}>
+                <Text style={{ color: theme.colors.statusSuccess }}>+{workspace.additions}</Text>{" "}
+                <Text style={{ color: theme.colors.statusDanger }}>−{workspace.deletions}</Text>
+              </Text>
+            ) : showTimestamp && workspace?.enteredAt ? (
+              <TimeAgo iso={workspace.enteredAt} style={[styles.detail, { flexShrink: 0 }]} />
+            ) : null}
+          </View>
+          {workspace?.project ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0 }}>
+              <Icon name="Folder" size={Math.max(9, look.small - 1)} color={theme.colors.foregroundMuted} />
+              <Text selectable={false} numberOfLines={2} style={[styles.detail, { flexShrink: 1, minWidth: 0 }]}>
+                {workspace.project}
+              </Text>
+              {hostLabel ? <RelationHostTag label={hostLabel} theme={theme} /> : null}
             </View>
           ) : null}
-        </Pressable>
-      </View>
-    </RelationAnchor>
+          {meta && <MetaLine {...meta} theme={theme} />}
+        </View>
+        {hover.canHover ? (
+          // Centered on the title line, like the dot, so it stays beside the name on tall rows.
+          <View style={{ height: look.line, justifyContent: "center" }}>
+            <RowActions {...hover.actions} detail={null} slots={1} iconSize={look.icon}>
+              <ActionButton
+                icon="Archive"
+                label={t("relation.archive", { name: title })}
+                color={theme.colors.foregroundMuted}
+                size={look.icon}
+                theme={theme}
+                onPress={() => actions.current.archive({ name: title, running: isBusyIndicator(agentStatus) })}
+                onHoverIn={hover.onHoverIn}
+              />
+            </RowActions>
+          </View>
+        ) : null}
+      </Pressable>
+    </View>
   );
-}
+});
 
 function AgentRow({
   agent,
@@ -672,24 +687,39 @@ function AgentRow({
     workspace: item.workspace,
     indicator: agentIndicator(item),
   }));
+  const highlighted = useHighlight(sidebar, (families) => isInFamilies(families, agent.key));
+  const agentKeys = useMemo(() => [agent.key], [agent.key]);
+  const actions = useLatest<AgentRowActions>({
+    open: () => sidebar.open(agent),
+    archive: (options) => sidebar.archive(agent, options),
+  });
   if (!info) return null;
+  const onlyAgent = (sidebar.model.byWorkspace.get(info.workspace.key)?.length ?? 0) === 1;
   return (
-    <AgentRowContent
-      agent={agent}
-      workspaceRef={info.workspace}
-      title={info.title}
-      detail={info.detail}
-      indicator={info.indicator}
-      indent={indent}
-      sidebar={sidebar}
-      last={last}
-      branchDepth={branchDepth}
-      guides={guides}
-      treeStep={treeStep}
-      treeBase={treeBase}
-      stem={stem}
-      hostLabel={hostLabel ? hostLabel(info.workspace.hostId) : null}
-    />
+    <RelationAnchor agentKeys={agentKeys} sidebar={sidebar}>
+      <AgentRowContent
+        agent={agent}
+        workspaceRef={info.workspace}
+        onlyAgent={onlyAgent}
+        title={info.title}
+        detail={info.detail}
+        indicator={info.indicator}
+        active={isAgentSelected(sidebar, agent, onlyAgent ? info.workspace : undefined)}
+        highlighted={highlighted}
+        indent={indent}
+        theme={sidebar.view.theme}
+        layout={sidebar.view.layout}
+        hoverStore={sidebar.hoverStore}
+        last={last}
+        branchDepth={branchDepth}
+        guides={guides}
+        treeStep={treeStep}
+        treeBase={treeBase}
+        stem={stem}
+        hostLabel={hostLabel ? hostLabel(info.workspace.hostId) : null}
+        actions={actions}
+      />
+    </RelationAnchor>
   );
 }
 
@@ -945,6 +975,13 @@ function RelatedWorkspaceRow({
     candidates[0]!;
   const count = showRelations ? model.children.get(primary.key)?.length ?? 0 : 0;
   const highlighted = showRelations && highlightedKey !== null;
+  const familyHex = relationColor ?? familyColor(primary.key);
+  const badge = useMemo(
+    () => count > 0
+      ? <ChildBadge count={count} familyHex={familyHex} highlighted={highlighted} theme={view.theme} />
+      : null,
+    [count, familyHex, highlighted, view.theme],
+  );
 
   return (
     <RelationAnchor agentKeys={relatedKeys} rowIndex={rowIndex} sidebar={sidebar}>
@@ -963,15 +1000,7 @@ function RelatedWorkspaceRow({
           highlighted,
           open: singleRoot ? () => sidebar.open(primary) : () => view.navigation.openWorkspace(reference),
           onHover: (hover) => (hover ? sidebar.hoverStore.hover(primary.key) : sidebar.hoverStore.unhover(primary.key)),
-          trailing:
-            count > 0 ? (
-              <ChildBadge
-                count={count}
-                familyHex={relationColor ?? familyColor(primary.key)}
-                highlighted={highlighted}
-                theme={view.theme}
-              />
-            ) : null,
+          trailing: badge,
         }}
       />
     </RelationAnchor>
