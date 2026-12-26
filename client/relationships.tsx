@@ -53,6 +53,7 @@ import {
   type WorkspaceDrag,
   type WorkspaceTabs,
 } from "./rows";
+import { createStore } from "./store";
 import { sidebarNavProps } from "./web";
 
 /** Narrow external store isolating hover highlight updates from the rest of the sidebar tree. */
@@ -65,25 +66,16 @@ export interface RelationshipHoverStore {
 }
 
 export function createRelationshipHoverStore(): RelationshipHoverStore {
-  let current: string | null = null;
-  const listeners = new Set<() => void>();
-  const emit = (next: string | null) => {
-    if (next === current) return;
-    current = next;
-    for (const listener of listeners) listener();
-  };
+  const { get, set, subscribe } = createStore<string | null>(null);
   return {
-    getSnapshot: () => current,
-    hover: (key: string) => emit(key),
+    getSnapshot: get,
+    hover: set,
     // Guard against adjacent-row ordering where B.onHoverIn fires before A.onHoverOut.
-    unhover: (key: string) => {
-      if (current === key) emit(null);
+    unhover: (key) => {
+      if (get() === key) set(null);
     },
-    clear: () => emit(null),
-    subscribe: (listener: () => void) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
+    clear: () => set(null),
+    subscribe,
   };
 }
 

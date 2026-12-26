@@ -18,6 +18,7 @@ import {
 } from "react-native";
 import { hitTest, sameHit, type Hit, type MeasuredSlot, type Slot } from "./hit";
 import type { DragSubject, DropTarget } from "./model";
+import { createStore, type Store } from "./store";
 
 /** Pointer distance from the viewport edge where auto-scroll starts. */
 const EDGE = 48;
@@ -63,8 +64,11 @@ export interface DragView {
   /** Spread on the View that wraps the whole list so moves anywhere in it continue the drag. */
   surfaceHandlers: GestureResponderHandlers;
   subject: DragSubject | null;
-  /** The hit with its indicator converted to scroll-content coordinates. */
-  hit: Hit | null;
+  /**
+   * The hit with its indicator converted to scroll-content coordinates. A store, because it changes
+   * with nearly every row the pointer passes and only the indicator shows it.
+   */
+  hit: Store<Hit | null>;
   scrollLocked: boolean;
   ghostY: Animated.Value;
 }
@@ -84,7 +88,7 @@ export function useDragController(
   onDrop: (subject: DragSubject, target: DropTarget) => void,
 ): DragView {
   const [subject, setSubject] = useState<DragSubject | null>(null);
-  const [hit, setHit] = useState<Hit | null>(null);
+  const [hit] = useState(() => createStore<Hit | null>(null));
   const [scrollLocked, setScrollLocked] = useState(false);
   const ghostY = useRef(new Animated.Value(0)).current;
   const onDropRef = useRef(onDrop);
@@ -130,7 +134,7 @@ export function useDragController(
       const next = hitTest(active, measured, y);
       if (sameHit(next, current)) return;
       current = next;
-      setHit(toContent(next));
+      hit.set(toContent(next));
     };
 
     const stopScrolling = () => {
@@ -171,7 +175,7 @@ export function useDragController(
       measured = [];
       measuring = true;
       setSubject(next);
-      setHit(null);
+      hit.set(null);
       // A browser ends the row press, which unlocks scrolling, just before this grant. Lock
       // again so the list does not scroll under a finger that is dragging.
       if (!mousePress) setScrollLocked(true);
@@ -227,7 +231,7 @@ export function useDragController(
       measuring = false;
       if (dropped) droppedAt = Date.now();
       setSubject(null);
-      setHit(null);
+      hit.set(null);
       setScrollLocked(false);
       if (commit && dropped && target) onDropRef.current(dropped, target);
     };
@@ -306,7 +310,7 @@ export function useDragController(
       cancel: () => end(false),
       notePointer,
     };
-  }, [ghostY, scroll, viewport]);
+  }, [ghostY, hit, scroll, viewport]);
 
   useEffect(() => {
     // pointerdown fires before the touch or mouse events the responder system reads.
