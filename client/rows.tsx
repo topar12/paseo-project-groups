@@ -193,53 +193,116 @@ export function ActionButton({
   );
 }
 
+/** Space between a name and what follows it. */
+const NAME_GAP = 6;
+
 /**
- * Row buttons exist only while they show, so Tab never stops on a button nobody can see. `held`
- * keeps them, unseen, for focus to come back to. The detail (count or +/−) keeps its place in the
- * layout; the buttons float over it. `slots` reserves room for the buttons when the detail is short.
+ * Style of the name in a `NameLine`: it takes the line, and keeps room for about six letters before
+ * what follows it gives way. `beside` is the width of what always stays next to the name.
  */
-export function RowActions({
+export const nameBox = (look: Look, beside = 0) =>
+  ({ flexGrow: 1, flexShrink: 1, flexBasis: look.text * 4 + beside, minWidth: 0 }) as const;
+
+/**
+ * Something at the end of a wrapping line, drawn whole or not at all: a cut count reads as another
+ * one. What the line has no room for goes to a second line, where this has no height.
+ */
+function IfRoom({ align = "center", style, children }: { align?: "center" | "flex-start"; style?: object; children: ReactNode }) {
+  return (
+    <View style={[{ alignSelf: "stretch", alignItems: "flex-end", justifyContent: align, overflow: "hidden" }, style]}>
+      <View style={{ height: 0, flexDirection: "row", alignItems: align }}>{children}</View>
+    </View>
+  );
+}
+
+/**
+ * A row from its name to its end. The name comes first: `detail` (a count, changed lines or a time)
+ * and then `badge` leave the line when the name would get too short.
+ *
+ * The buttons show in the detail's place, and take room from the name only while they show. They
+ * exist only then, so Tab never stops on a button nobody can see. `held` keeps them, unseen, for
+ * focus to come back to. Touch layouts show the detail and the buttons side by side.
+ */
+export function NameLine({
   show,
   held,
-  detail,
+  touch = false,
+  detail = null,
+  badge = null,
+  buttons,
   slots,
   iconSize,
-  touch = false,
+  reserve,
+  line,
   children,
 }: {
   show: boolean;
   held: boolean;
-  detail: ReactNode;
+  touch?: boolean;
+  detail?: ReactNode;
+  badge?: ReactNode;
+  buttons: ReactNode;
+  /** How many buttons there are. */
   slots: number;
   iconSize: number;
-  touch?: boolean;
+  /**
+   * Keeps the buttons' room free while they are hidden, so that showing them moves nothing: "fit"
+   * as long as the name has its room, "always" for a button before them or a line that could wrap.
+   */
+  reserve?: "fit" | "always";
+  /** Height of the name's own line, when it can have more lines below it. */
+  line?: number;
+  /** One element with the `nameBox` style. */
   children: ReactNode;
 }) {
-  const button = iconSize + 2 * buttonPadding(touch);
+  const width = slots * (iconSize + 2 * buttonPadding(touch)) + Math.max(0, slots - 1) * buttonGap(touch);
+  const room = slots > 0 ? width + NAME_GAP : 0;
+  const open = touch || show || reserve === "always";
+  const align = line === undefined ? "center" : "flex-start";
   return (
     <View
       style={{
-        minWidth: slots * button + Math.max(0, slots - 1) * buttonGap(touch),
-        minHeight: button,
-        alignItems: "flex-end",
-        justifyContent: "center",
+        flexGrow: 1,
+        flexShrink: 1,
+        // Beside an icon it takes what is left; above other lines it is as tall as its content.
+        flexBasis: line === undefined ? 0 : "auto",
+        minWidth: 0,
+        flexDirection: "row",
+        flexWrap: "wrap",
+        alignItems: align,
+        columnGap: NAME_GAP,
+        paddingRight: open ? room : 0,
       }}
     >
-      {detail !== null ? <View style={{ opacity: show ? 0 : 1 }}>{detail}</View> : null}
+      {children}
+      {badge !== null ? <IfRoom>{badge}</IfRoom> : null}
+      {detail !== null || (reserve === "fit" && !touch) ? (
+        // Reaches into the buttons' room, except on touch layouts.
+        <IfRoom
+          align={align}
+          style={touch ? undefined : {
+            minWidth: open || reserve ? width : 0,
+            marginRight: open ? -room : 0,
+            opacity: show ? 0 : 1,
+          }}
+        >
+          {detail}
+        </IfRoom>
+      ) : null}
       {show || held ? (
         <View
           style={{
             position: "absolute",
             right: 0,
             top: 0,
-            bottom: 0,
+            ...(line === undefined ? { bottom: 0 } : { height: line }),
             flexDirection: "row",
             alignItems: "center",
             gap: buttonGap(touch),
             opacity: show ? 1 : 0,
           }}
         >
-          {children}
+          {buttons}
         </View>
       ) : null}
     </View>
@@ -258,7 +321,7 @@ const CANNOT_HOVER = (() => {
 /**
  * When a row shows its buttons: under the pointer, or while keyboard focus is in the row. Wherever
  * hover cannot happen (narrow layouts, the native apps, touch-only browsers such as a tablet) they
- * always show. `focusProps` go on the View around the row, `actions` on its RowActions.
+ * always show. `focusProps` go on the View around the row, `actions` on its NameLine.
  */
 export function useHover(
   layout: PluginSidebarViewProps["layout"],
@@ -474,14 +537,7 @@ export function GroupHeader({
             </Pressable>
           ) : null}
         </Badged>
-        <Text
-          selectable={false}
-          numberOfLines={1}
-          style={[styles.groupName, decoration.color ? { color: decoration.color } : null]}
-        >
-          {group.name}
-        </Text>
-        <RowActions
+        <NameLine
           {...hover.actions}
           slots={touch ? 2 : 4}
           iconSize={look.icon}
@@ -490,36 +546,50 @@ export function GroupHeader({
               {count}
             </Text>
           }
-        >
-          {touch ? null : (
-            <ActionButton {...button} icon="Palette" label={t("group.decorate", { name: group.name })} onPress={decorate} />
-          )}
-          <ActionButton {...button} icon="Plus" label={t("project.newWorkspace", { name: group.name })} onPress={create} />
-          {touch ? (
-            <ActionButton
-              {...button}
-              icon="Ellipsis"
-              label={t("project.actions", { name: group.name })}
-              onPress={() => onMenu(group.id)}
-            />
-          ) : (
+          buttons={
             <>
-              <ActionButton {...button} icon="Pencil" label={t("group.rename", { name: group.name })} onPress={beginRename} />
-              <ActionButton
-                {...button}
-                icon="Trash2"
-                label={t("group.delete", { name: group.name })}
-                onPress={() => onDelete(group.id)}
-              />
+              {touch ? null : (
+                <ActionButton {...button} icon="Palette" label={t("group.decorate", { name: group.name })} onPress={decorate} />
+              )}
+              <ActionButton {...button} icon="Plus" label={t("project.newWorkspace", { name: group.name })} onPress={create} />
+              {touch ? (
+                <ActionButton
+                  {...button}
+                  icon="Ellipsis"
+                  label={t("project.actions", { name: group.name })}
+                  onPress={() => onMenu(group.id)}
+                />
+              ) : (
+                <>
+                  <ActionButton {...button} icon="Pencil" label={t("group.rename", { name: group.name })} onPress={beginRename} />
+                  <ActionButton
+                    {...button}
+                    icon="Trash2"
+                    label={t("group.delete", { name: group.name })}
+                    onPress={() => onDelete(group.id)}
+                  />
+                </>
+              )}
             </>
-          )}
-        </RowActions>
+          }
+        >
+          <Text
+            selectable={false}
+            numberOfLines={1}
+            style={[styles.groupName, decoration.color ? { color: decoration.color } : null]}
+          >
+            {group.name}
+          </Text>
+        </NameLine>
       </Pressable>
     </View>
   );
 }
 
-/** A small host name after a project name, so projects of different hosts can be told apart. */
+/**
+ * A small host name after a project name, so projects of different hosts can be told apart. It is
+ * cut before the name is, down to its first letter.
+ */
 export function HostTag({ label, theme }: { label: string; theme: Theme }) {
   const look = useLook();
   return (
@@ -527,7 +597,8 @@ export function HostTag({ label, theme }: { label: string; theme: Theme }) {
       selectable={false}
       numberOfLines={1}
       style={{
-        flexShrink: 0,
+        flexShrink: 1000,
+        minWidth: 28,
         maxWidth: 96,
         color: theme.colors.foregroundMuted,
         fontSize: Math.max(9, look.small - 1),
@@ -884,6 +955,9 @@ export interface WorkspaceTabs {
   toggle(): void;
 }
 
+/** Roughly the width of `TabDisclosure`, with the space before it. */
+const TAB_TOGGLE_WIDTH = 40;
+
 export function TabDisclosure({ tabs, name, theme }: {
   tabs: Omit<WorkspaceTabs, "selected">;
   name: string;
@@ -934,6 +1008,25 @@ export function useRowWorkspace(reference: WorkspaceRef, showProject: boolean) {
 // Add two points above and below just the single-line workspace title.
 export function workspaceRowHeight(look: Look, hasDetails: boolean) {
   return hasDetails ? look.row : look.row + 4;
+}
+
+/** What ends a workspace's row, from the Row details setting: its changed lines, its time or nothing. */
+export function workspaceDetail(
+  workspace: { additions: number; deletions: number; enteredAt?: string | null },
+  look: Look,
+  theme: Theme,
+  style: object,
+): ReactNode {
+  if (look.trailing === "diff" && (workspace.additions || workspace.deletions)) {
+    return (
+      <Text selectable={false} numberOfLines={1} style={style}>
+        <Text style={{ color: theme.colors.statusSuccess }}>+{workspace.additions}</Text>{" "}
+        <Text style={{ color: theme.colors.statusDanger }}>−{workspace.deletions}</Text>
+      </Text>
+    );
+  }
+  if (look.trailing === "timestamp" && workspace.enteredAt) return <TimeAgo iso={workspace.enteredAt} style={style} />;
+  return null;
 }
 
 /** What a row does when it is pressed or hovered. */
@@ -1057,15 +1150,6 @@ const WorkspaceRowContent = memo(function WorkspaceRowContent({
   );
   if (!workspace) return null;
   const color = indicatorColor(workspace.indicator, theme);
-  const trailing =
-    look.trailing === "diff" && (workspace.additions || workspace.deletions) ? (
-      <Text selectable={false} numberOfLines={1} style={styles.detail}>
-        <Text style={{ color: theme.colors.statusSuccess }}>+{workspace.additions}</Text>{" "}
-        <Text style={{ color: theme.colors.statusDanger }}>−{workspace.deletions}</Text>
-      </Text>
-    ) : look.trailing === "timestamp" && workspace.enteredAt ? (
-      <TimeAgo iso={workspace.enteredAt} style={styles.detail} />
-    ) : null;
   const { flex: _fill, ...titleStyle } = styles.workspaceName;
   const canArchive = archivable && hover.canHover;
   const button = {
@@ -1075,6 +1159,23 @@ const WorkspaceRowContent = memo(function WorkspaceRowContent({
     touch: !hover.canHover,
     onHoverIn: hover.onHoverIn,
   };
+  const name = (
+    // As tall as the badge, which adds no height of its own.
+    <View style={{ ...nameBox(look), minHeight: look.row - 4, justifyContent: "center", paddingVertical: meta ? 3 : 0 }}>
+      <Text
+        selectable={false}
+        numberOfLines={1}
+        style={[
+          titleStyle,
+          nameColor ? { color: nameColor } : null,
+          active || hover.hovered ? { opacity: 1 } : null,
+        ]}
+      >
+        {workspace.title}
+      </Text>
+      {meta && <MetaLine {...meta} theme={theme} />}
+    </View>
+  );
   return (
     <View {...handle?.pressCapture} {...hover.focusProps}>
       <Pressable
@@ -1106,44 +1207,44 @@ const WorkspaceRowContent = memo(function WorkspaceRowContent({
             leftRoom={look.showRelations ? ROUNDED_INSET + indent - RAIL_CONTENT_INSET : undefined}
           />
         ) : null}
-        <View style={{ flex: 1, minWidth: 0, paddingVertical: meta ? 3 : 0 }}>
-          <Text
-            selectable={false}
-            numberOfLines={1}
-            style={[
-              titleStyle,
-              nameColor ? { color: nameColor } : null,
-              active || hover.hovered ? { opacity: 1 } : null,
-            ]}
-          >
-            {workspace.title}
-          </Text>
-          {meta && <MetaLine {...meta} theme={theme} />}
-        </View>
-        {tabCount === undefined ? null : (
-          <TabDisclosure
-            tabs={{ count: tabCount, expanded: tabsExpanded, toggle: () => actions.current.toggleTabs() }}
-            name={workspace.title}
-            theme={theme}
-          />
-        )}
-        {relationBadge}
-        <RowActions {...hover.actions} slots={canArchive ? 2 : 1} iconSize={look.icon} detail={trailing}>
-          {canArchive ? (
-            <ActionButton
-              {...button}
-              icon="Archive"
-              label={t("workspace.archiveNamed", { name: workspace.title })}
-              onPress={() => actions.current.archive(workspace.worktree || isBusyIndicator(workspace.indicator))}
-            />
-          ) : null}
-          <ActionButton
-            {...button}
-            icon="Ellipsis"
-            label={t("workspace.actions", { name: workspace.title })}
-            onPress={() => actions.current.menu()}
-          />
-        </RowActions>
+        <NameLine
+          {...hover.actions}
+          slots={canArchive ? 2 : 1}
+          iconSize={look.icon}
+          badge={relationBadge}
+          detail={workspaceDetail(workspace, look, theme, styles.detail)}
+          // Archive must never take the tab toggle's place under the pointer.
+          reserve={tabCount !== undefined ? "always" : relationBadge ? "fit" : undefined}
+          buttons={
+            <>
+              {canArchive ? (
+                <ActionButton
+                  {...button}
+                  icon="Archive"
+                  label={t("workspace.archiveNamed", { name: workspace.title })}
+                  onPress={() => actions.current.archive(workspace.worktree || isBusyIndicator(workspace.indicator))}
+                />
+              ) : null}
+              <ActionButton
+                {...button}
+                icon="Ellipsis"
+                label={t("workspace.actions", { name: workspace.title })}
+                onPress={() => actions.current.menu()}
+              />
+            </>
+          }
+        >
+          {tabCount === undefined ? name : (
+            <View style={{ ...nameBox(look, TAB_TOGGLE_WIDTH), flexDirection: "row", alignItems: "center", gap: NAME_GAP }}>
+              {name}
+              <TabDisclosure
+                tabs={{ count: tabCount, expanded: tabsExpanded, toggle: () => actions.current.toggleTabs() }}
+                name={workspace.title}
+                theme={theme}
+              />
+            </View>
+          )}
+        </NameLine>
       </Pressable>
     </View>
   );
@@ -1498,17 +1599,7 @@ const ProjectHeading = memo(function ProjectHeading({
             </Pressable>
           ) : null}
         </Badged>
-        <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 }}>
-          <Text
-            selectable={false}
-            numberOfLines={1}
-            style={[nameText, decoration.color ? { color: decoration.color } : null]}
-          >
-            {name}
-          </Text>
-          {hostLabel ? <HostTag label={hostLabel} theme={theme} /> : null}
-        </View>
-        <RowActions
+        <NameLine
           {...hover.actions}
           slots={hover.canHover ? 3 : 2}
           iconSize={look.icon}
@@ -1519,14 +1610,28 @@ const ProjectHeading = memo(function ProjectHeading({
               </Text>
             ) : null
           }
+          buttons={
+            <>
+              {/* Touch layouts reach icon and color through the ⋯ menu, which already offers it. */}
+              {hover.canHover ? (
+                <ActionButton {...button} icon="Palette" label={t("group.decorate", { name })} onPress={decorate} />
+              ) : null}
+              <ActionButton {...button} icon="Plus" label={t("project.newWorkspace", { name })} onPress={() => actions.current.create()} />
+              <ActionButton {...button} icon="Ellipsis" label={t("project.actions", { name })} onPress={() => actions.current.menu()} />
+            </>
+          }
         >
-          {/* Touch layouts reach icon and color through the ⋯ menu, which already offers it. */}
-          {hover.canHover ? (
-            <ActionButton {...button} icon="Palette" label={t("group.decorate", { name })} onPress={decorate} />
-          ) : null}
-          <ActionButton {...button} icon="Plus" label={t("project.newWorkspace", { name })} onPress={() => actions.current.create()} />
-          <ActionButton {...button} icon="Ellipsis" label={t("project.actions", { name })} onPress={() => actions.current.menu()} />
-        </RowActions>
+          <View style={{ ...nameBox(look), flexDirection: "row", alignItems: "center", gap: NAME_GAP }}>
+            <Text
+              selectable={false}
+              numberOfLines={1}
+              style={[nameText, decoration.color ? { color: decoration.color } : null]}
+            >
+              {name}
+            </Text>
+            {hostLabel ? <HostTag label={hostLabel} theme={theme} /> : null}
+          </View>
+        </NameLine>
       </Pressable>
     </View>
   );

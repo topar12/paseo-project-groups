@@ -25,6 +25,7 @@ contributor's own setup and is never committed.
 - `client/model.ts`: pure helpers (groups, moves, sub-projects, sorting, By status sections).
 - `client/colors.ts`: row fills and readable text, worked out from the theme for every Paseo theme.
 - `client/drag.tsx` + `client/hit.ts`: drag and drop and drop targets.
+- `client/store.ts`: values that change often (drop target, hovered family). Only their readers draw again.
 - `client/relationship-model.ts`, `client/relationships.tsx`, `client/relationship-rail.tsx`:
   parent and child agents, By relation rows and lines.
 - `client/display-menu.tsx`, `client/look.tsx`: display options. `client/settings-screen.tsx`:

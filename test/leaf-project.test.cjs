@@ -355,15 +355,16 @@ test("all-pinned project row places Pin icon in chevron slot, keeps title contai
     assert.notEqual(iconIndex, -1, `${layoutMode.label}: project icon button is present`);
     assert.ok(pinSlotIndex < iconIndex, `${layoutMode.label}: Pin slot appears before project icon`);
 
-    const titleContainerIndex = directChildren.findIndex(
-      (child) =>
-        child.type === "View" &&
-        child.children.some((sub) => sub && typeof sub === "object" && sub.type === "Text" && textOf(sub) === "pd-openweb"),
-    );
-    assert.notEqual(titleContainerIndex, -1, `${layoutMode.label}: title container is present`);
-    assert.ok(iconIndex < titleContainerIndex, `${layoutMode.label}: project icon appears before title container`);
+    const titleContainer = row.findAll(
+      (node) =>
+        node.type === "View" &&
+        node.children.some((sub) => sub && typeof sub === "object" && sub.type === "Text" && textOf(sub) === "pd-openweb"),
+    )[0];
+    assert.ok(titleContainer, `${layoutMode.label}: title container is present`);
+    let titleSlot = titleContainer;
+    while (titleSlot.parent !== row) titleSlot = titleSlot.parent;
+    assert.ok(iconIndex < directChildren.indexOf(titleSlot), `${layoutMode.label}: project icon appears before title container`);
 
-    const titleContainer = directChildren[titleContainerIndex];
     assert.equal(
       titleContainer.findAll((node) => node.type === "Icon" && node.props.name === "Pin").length,
       0,
@@ -378,7 +379,7 @@ test("all-pinned project row places Pin icon in chevron slot, keeps title contai
       `${layoutMode.label}: title container holds only project name and HostTag without extra count`,
     );
 
-    // Ensure Pin slot stays visible on both wide web and compact/touch (not inside RowActions.detail or opacity: 0).
+    // Ensure Pin slot stays visible on both wide web and compact/touch (not inside a detail that hides with opacity: 0).
     let parent = pinSlot.parent;
     while (parent && parent !== row) {
       assert.notEqual(flattenStyle(parent.props.style).opacity, 0, `${layoutMode.label}: Pin slot must stay visible`);
