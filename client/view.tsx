@@ -1426,13 +1426,14 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
       foldedFamilies,
       open: openAgent,
       archive: archiveAgent,
+      menu: openWorkspaceMenu,
       register,
       refresh,
       refreshSync,
     }),
     [
-      activeAgentKey, archiveAgent, foldedAgents, foldedFamilies, hoverStore, openAgent, refresh, refreshSync, register,
-      relationships, view,
+      activeAgentKey, archiveAgent, foldedAgents, foldedFamilies, hoverStore, openAgent, openWorkspaceMenu, refresh,
+      refreshSync, register, relationships, view,
     ],
   );
   const draggedWorkspace = drag.subject?.kind === "workspace" ? drag.subject.key : null;

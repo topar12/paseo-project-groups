@@ -31,7 +31,7 @@ import { usePullRequest, type CheckSummary, type PullRequest } from "./pull-requ
 import { ProjectIcon } from "./project-icon";
 import { RAIL_CONTENT_INSET } from "./relationship-rail";
 import { isPet, RunningSpinner } from "./running-spinner";
-import { rowFocusProps, sidebarNavProps, type RowFocus } from "./web";
+import { rowFocusProps, rowMenuProps, sidebarNavProps, type RowFocus } from "./web";
 import type { ProjectGroup } from "../shared/settings";
 
 type Theme = PluginSidebarViewProps["theme"];
@@ -454,7 +454,7 @@ export function GroupHeader({
   onDelete: (id: string) => void;
   /** Opens the group's project list, or the new folder dialog for an empty group. */
   onNewWorkspace: (id: string) => void;
-  /** Touch layouts keep icon and color, rename and delete in this menu. */
+  /** Icon and color, rename and delete, for touch layouts and a right-click. */
   onMenu: (id: string) => void;
   relation?: FoldRelation;
 }) {
@@ -508,7 +508,13 @@ export function GroupHeader({
   }
 
   return (
-    <View ref={slotRef} {...handle.pressCapture} {...hover.focusProps} style={dragging ? { opacity: 0.4 } : undefined}>
+    <View
+      ref={slotRef}
+      {...handle.pressCapture}
+      {...hover.focusProps}
+      {...rowMenuProps(() => onMenu(group.id))}
+      style={dragging ? { opacity: 0.4 } : undefined}
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t(collapsed ? "common.expand" : "common.collapse", { name: group.name })}
@@ -1180,7 +1186,7 @@ const WorkspaceRowContent = memo(function WorkspaceRowContent({
     </View>
   );
   return (
-    <View {...handle?.pressCapture} {...hover.focusProps}>
+    <View {...handle?.pressCapture} {...hover.focusProps} {...rowMenuProps(() => actions.current.menu())}>
       <Pressable
         {...sidebarNavProps({ pgNav: "", ...(agentKey ? { pgAgent: agentKey } : {}) })}
         accessibilityRole="button"
@@ -1556,7 +1562,7 @@ const ProjectHeading = memo(function ProjectHeading({
   );
   const button = { color: muted, size: look.icon, theme, touch: !hover.canHover, onHoverIn: hover.onHoverIn };
   return (
-    <View {...handle?.pressCapture} {...hover.focusProps}>
+    <View {...handle?.pressCapture} {...hover.focusProps} {...rowMenuProps(() => actions.current.menu())}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={expandable ? t(collapsed ? "common.expand" : "common.collapse", { name }) : name}
