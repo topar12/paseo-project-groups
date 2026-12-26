@@ -120,6 +120,23 @@ test("every kind of folded row takes part in the highlight, in both directions",
   }
 });
 
+test("the highlight of a folded row stays behind its arrow", (t) => {
+  // react-native-web positions every View but not the svg of an Icon, so a View drawn before the arrow covers it.
+  for (const [folded, options] of [
+    ["Expand Shop", { groups: [shop], collapsed: ["g:shop"] }],
+    ["Expand guide-app", { collapsed: [`p:${projectRefs.guide.key}`] }],
+    ["Expand Ungrouped", { collapsed: ["u"], activeWorkspace: workspaceRefs.alone }],
+    ["Expand Working", { mode: "status", collapsed: ["s:running"] }],
+  ]) {
+    const { row, hover } = mount(t, options);
+    hover(folded);
+    const [fill] = row(folded).findAll((node) =>
+      node.type === "View" && [fills.open, fills.related].includes(flattenStyle(node.props.style)?.backgroundColor));
+    assert.equal(fill?.props.style.zIndex, -1, folded);
+    assert.equal(row(folded).findAll((node) => node.type === "Icon")[0].props.name, "ChevronRight", folded);
+  }
+});
+
 test("an open row is never highlighted, and folding it under the pointer highlights at once", async (t) => {
   const { harness, hover, press, lit } = mount(t, { groups: [shop] });
   hover("Collapse Shop");
