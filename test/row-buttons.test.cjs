@@ -71,6 +71,19 @@ test("a group's ⋯ menu offers icon and color, rename and delete", async (t) =>
   assert.equal(renderer.root.findByProps({ placeholder: "Group name" }).props.defaultValue, "Work");
 });
 
+test("a project's ⋯ menu lists its own actions before the groups, and Remove project last", async (t) => {
+  const { press, dialog } = mountSidebar(t, { compact: true });
+  await press("Actions for Alpha");
+  assert.deepEqual(
+    dialog().findAll((node) => node.type === "Pressable").map((node) => node.props.accessibilityLabel),
+    [
+      "New workspace", "Rename", "Change icon and color", "Project settings", "Copy path",
+      "Work", "Empty", "Ungrouped",
+      "Remove project",
+    ],
+  );
+});
+
 test("Delete group in the ⋯ menu asks first when the group holds projects", async (t) => {
   const { press, dialog } = mountSidebar(t, { compact: true });
   await press("Actions for Work");

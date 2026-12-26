@@ -293,6 +293,34 @@ export function ProjectMenuDialog({
   return (
     <Modal title={name} open onOpenChange={closeOnDismiss(onClose)}>
       <Modal.Content contentContainerStyle={{ padding: 8, gap: 8 }}>
+        <View style={{ gap: 2 }}>
+          <MenuRow label={t("project.newWorkspaceItem")} icon="Plus" theme={theme} onPress={onNewWorkspace} />
+          <MenuRow
+            label={t("project.rename")}
+            icon="Pencil"
+            theme={theme}
+            onPress={() => onRename(name)}
+            disabled={rename !== "available" || !project}
+          />
+          {rename === "otherHost" ? <MenuHint text={t("project.renameOtherHost")} theme={theme} /> : null}
+          <MenuRow
+            label={t("project.decorateItem")}
+            icon="Palette"
+            theme={theme}
+            onPress={() => onDecorate(name)}
+          />
+          {onOpenSettings ? (
+            <MenuRow label={t("project.openSettings")} icon="Settings" theme={theme} onPress={onOpenSettings} />
+          ) : null}
+          <MenuRow
+            label={t("project.copyPath")}
+            icon="Copy"
+            theme={theme}
+            onPress={copyPath}
+            disabled={!project}
+          />
+        </View>
+        {/* These lists grow with the sidebar, so they come after what is needed most. */}
         <MenuSection title={t("project.moveToGroup")} theme={theme}>
           {groups.map((group) => (
             <MenuRow
@@ -320,34 +348,9 @@ export function ProjectMenuDialog({
           onChoose={onChooseParent}
           onUnnest={onUnnest}
         />
-        <MenuSection title={t("project.actionsSection")} theme={theme}>
-          <MenuRow label={t("project.newWorkspaceItem")} icon="Plus" theme={theme} onPress={onNewWorkspace} />
-          {onOpenSettings ? (
-            <MenuRow label={t("project.openSettings")} icon="Settings" theme={theme} onPress={onOpenSettings} />
-          ) : null}
-          <MenuRow
-            label={t("project.rename")}
-            icon="Pencil"
-            theme={theme}
-            onPress={() => onRename(name)}
-            disabled={rename !== "available" || !project}
-          />
-          {rename === "otherHost" ? <MenuHint text={t("project.renameOtherHost")} theme={theme} /> : null}
-          <MenuRow
-            label={t("project.decorateItem")}
-            icon="Palette"
-            theme={theme}
-            onPress={() => onDecorate(name)}
-          />
-          <MenuRow
-            label={t("project.copyPath")}
-            icon="Copy"
-            theme={theme}
-            onPress={copyPath}
-            disabled={!project}
-          />
+        <View style={{ borderTopWidth: 1, borderTopColor: theme.colors.border, paddingTop: 8 }}>
           <MenuRow label={t("project.remove")} icon="Trash2" theme={theme} onPress={onRemove} danger />
-        </MenuSection>
+        </View>
       </Modal.Content>
     </Modal>
   );
