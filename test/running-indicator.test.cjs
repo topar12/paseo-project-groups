@@ -389,6 +389,7 @@ test("line choices update both examples, persist independently of running color,
   assert.equal(example().borderLeftWidth, 3);
   await act(async () => {});
   act(() => renderer.root.findByType("SettingsAction").props.onPress());
+  press("Reset");
   assert.equal(example().borderLeftWidth, 2);
   await act(async () => {});
   assert.equal(saves.at(-1).language, "en");
