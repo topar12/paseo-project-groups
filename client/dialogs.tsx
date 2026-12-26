@@ -1282,3 +1282,23 @@ export function DeleteGroupDialog({
     </Modal>
   );
 }
+
+/** Asks before the look settings of this device go back to their defaults, which cannot be undone. */
+export function ResetAppearanceDialog({ theme, onConfirm, onClose }: {
+  theme: Theme;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  const t = useT();
+  return (
+    <Modal title={t("settings.resetTitle")} open onOpenChange={closeOnDismiss(onClose)}>
+      <Modal.Content>
+        <Body theme={theme}>{t("settings.resetBody")}</Body>
+        <Buttons>
+          <DialogButton label={t("common.cancel")} theme={theme} onPress={onClose} />
+          <DialogButton label={t("settings.resetAction")} theme={theme} kind="danger" onPress={onConfirm} />
+        </Buttons>
+      </Modal.Content>
+    </Modal>
+  );
+}

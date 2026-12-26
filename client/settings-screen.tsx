@@ -25,11 +25,12 @@ import {
   type RunningIndicator,
 } from "../shared/settings";
 import { PALETTE, Swatch } from "./decor";
+import { ResetAppearanceDialog } from "./dialogs";
 import { useT } from "./i18n";
 import { LANE_STEP, RAIL_CONTENT_INSET, RAIL_ELBOW_INSET, RelationshipRail } from "./relationship-rail";
 import { appFontSize, DEFAULT_APPEARANCE, LookContext, lookFrom, useLook } from "./look";
 import { SubagentLine } from "./relationships";
-import { Badged, canHover, HostTag, PullRequestDetails, rowStyles, StatusDot, TabDisclosure, workspaceRowHeight } from "./rows";
+import { Badged, canHover, ProjectName, PullRequestDetails, rowStyles, StatusDot, TabDisclosure, workspaceRowHeight } from "./rows";
 import { isPet, RunningSpinner } from "./running-spinner";
 import { LabelChip } from "./labels";
 import { useSettingsSaver } from "./save";
@@ -313,8 +314,7 @@ function Preview({ values, theme, compact, touch, showTabs }: {
         <View style={[styles.row, { paddingLeft: look.projectIndent }]}>
           <Icon name="ChevronDown" size={look.icon - 1} color={muted} />
           {look.showProjectIcons ? <Icon name="Folder" size={look.icon} color={muted} /> : null}
-          <Text style={styles.projectName}>my-app</Text>
-          {look.showHostTags && <HostTag label="Mac" theme={theme} />}
+          <ProjectName name="my-app" host={look.showHostTags ? "Mac" : null} theme={theme} />
         </View>
         <View style={[styles.row, styles.rounded, styles.selected, {
           paddingLeft: look.workspaceIndent - 4, minHeight: workspaceRowHeight(look, hasDetails),
@@ -384,8 +384,7 @@ function Preview({ values, theme, compact, touch, showTabs }: {
           <Badged status={folded("needs_input")} theme={theme} reserve={look.showFoldedStatus}>
             {look.showProjectIcons ? <Icon name="Folder" size={look.icon} color={muted} /> : null}
           </Badged>
-          <Text style={styles.projectName}>api-server</Text>
-          {look.showHostTags && <HostTag label="Linux" theme={theme} />}
+          <ProjectName name="api-server" host={look.showHostTags ? "Linux" : null} theme={theme} />
           <Text style={styles.detail}>3</Text>
         </View>
         <View style={{ height: look.groupGap }} />
@@ -404,6 +403,7 @@ function Preview({ values, theme, compact, touch, showTabs }: {
 
 export function AppearanceSettings({ theme, layout }: PluginSurfaceProps) {
   const [tab, setTab] = useState<Tab>("activity");
+  const [resetting, setResetting] = useState(false);
   const compact = layout.compact;
   // The preview shows the rows of the sidebar on this device.
   const touch = !canHover(layout);
@@ -651,11 +651,21 @@ export function AppearanceSettings({ theme, layout }: PluginSurfaceProps) {
           <SettingsAction
             label={t("settings.resetLabel")}
             actionLabel={t("settings.resetAction")}
-            // Keep the chosen language; reset only covers the look.
-            onPress={() => update({ ...DEFAULT_APPEARANCE, language: values.language })}
+            onPress={() => setResetting(true)}
           />
         </SettingsCard>
       </SettingsSection>
+      {resetting ? (
+        <ResetAppearanceDialog
+          theme={theme}
+          onClose={() => setResetting(false)}
+          onConfirm={() => {
+            setResetting(false);
+            // Keep the chosen language; reset only covers the look.
+            update({ ...DEFAULT_APPEARANCE, language: values.language });
+          }}
+        />
+      ) : null}
     </View>
   );
 }

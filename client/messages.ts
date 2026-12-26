@@ -308,14 +308,15 @@ const en = {
     },
     foldedStatus: "Status on folded rows",
     foldedStatusHint: "A folded project or group shows its most urgent workspace status on its icon.",
-    diffStats: "Changed lines (+/−)",
     pinnedSection: "Pinned section",
     pinnedSectionHint: "When off, pinned workspaces appear under their own projects.",
     relations: "Lines between workspaces",
     relationsHint: "In By project and By status, show links between workspaces, child counts and highlighting. Branches under a workspace remain visible.",
-    reset: "Reset",
     resetLabel: "Reset appearance to defaults",
     resetAction: "Reset",
+    resetTitle: "Reset appearance to defaults?",
+    resetBody:
+      "Text size, spacing, colors and what the rows show go back to the defaults on this device. The language stays. Groups keep their colors and icons.",
   },
 };
 
@@ -612,14 +613,15 @@ const ko = {
     },
     foldedStatus: "접힌 줄에 상태 표시",
     foldedStatusHint: "접힌 프로젝트나 그룹의 아이콘에 가장 급한 워크스페이스 상태를 표시합니다.",
-    diffStats: "변경 줄 수 (+/−)",
     pinnedSection: "‘고정됨’ 구역",
     pinnedSectionHint: "끄면 고정한 워크스페이스가 자기 프로젝트 아래에 나옵니다.",
     relations: "워크스페이스 사이의 선",
     relationsHint: "끄면 ‘프로젝트별’과 ‘상태별’에서 워크스페이스 사이의 선과 하위 에이전트 수를 숨깁니다. 내부 가지선은 그대로 보입니다.",
-    reset: "초기화",
     resetLabel: "언어를 제외한 모든 보기 설정 초기화",
-    resetAction: "되돌리기",
+    resetAction: "초기화",
+    resetTitle: "보기 설정 초기화",
+    resetBody:
+      "이 기기의 글자 크기, 간격, 색, 줄에 표시하는 항목이 기본값으로 돌아갑니다. 언어는 그대로입니다. 그룹에 정한 색과 아이콘도 바뀌지 않습니다.",
   },
 };
 
@@ -920,14 +922,14 @@ const zhCN = {
     },
     foldedStatus: "折叠行的状态",
     foldedStatusHint: "折叠的项目或分组在图标上显示最紧急的工作区状态。",
-    diffStats: "变更行数（+/−）",
     pinnedSection: "置顶区域",
     pinnedSectionHint: "关闭后，置顶工作区显示在所属项目下。",
     relations: "跨工作区连线",
     relationsHint: "在“按项目”和“按状态”视图中显示跨工作区连线、子 Agent 数量和高亮。关闭后保留工作区内的分支线。",
-    reset: "重置",
     resetLabel: "恢复默认外观",
     resetAction: "重置",
+    resetTitle: "恢复默认外观？",
+    resetBody: "此设备上的字号、间距、颜色和行内显示的内容将恢复默认。语言保持不变，分组的颜色和图标也会保留。",
   },
 };
 
@@ -1239,14 +1241,15 @@ const es = {
     },
     foldedStatus: "Estado en filas contraídas",
     foldedStatusHint: "El ícono de un proyecto o grupo contraído muestra el estado más urgente de sus espacios de trabajo.",
-    diffStats: "Líneas modificadas (+/−)",
     pinnedSection: "Sección de fijados",
     pinnedSectionHint: "Si la desactivas, los espacios fijados aparecen en sus propios proyectos.",
     relations: "Líneas entre espacios",
     relationsHint: "En las vistas por proyecto y por estado, muestra las conexiones entre espacios, el número de hijos y el resaltado. Las ramas internas siguen visibles.",
-    reset: "Restablecer",
     resetLabel: "Restaurar la apariencia predeterminada",
     resetAction: "Restablecer",
+    resetTitle: "¿Restaurar la apariencia predeterminada?",
+    resetBody:
+      "El tamaño del texto, el espaciado, los colores y lo que muestran las filas vuelven a los valores predeterminados en este dispositivo. El idioma no cambia. Los grupos conservan sus colores e íconos.",
   },
 };
 

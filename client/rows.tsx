@@ -612,6 +612,27 @@ export function HostTag({ label, theme }: { label: string; theme: Theme }) {
   );
 }
 
+/** A project's name with its host's tag right after it. */
+export function ProjectName({ name, color, host, theme }: {
+  name: string;
+  color?: string | null;
+  host?: string | null;
+  theme: Theme;
+}) {
+  const look = useLook();
+  // The name shrinks to fit next to the host tag instead of filling the row, which would push the
+  // tag to the far edge. `flex: 0` would collapse it on web, so drop `flex` altogether.
+  const { flex: _fill, ...text } = useRowStyles(theme).projectName;
+  return (
+    <View style={{ ...nameBox(look), flexDirection: "row", alignItems: "center", gap: NAME_GAP }}>
+      <Text selectable={false} numberOfLines={1} style={[{ ...text, flexShrink: 1 }, color ? { color } : null]}>
+        {name}
+      </Text>
+      {host ? <HostTag label={host} theme={theme} /> : null}
+    </View>
+  );
+}
+
 export function UngroupedHeader({
   projects,
   count,
@@ -1530,10 +1551,6 @@ const ProjectHeading = memo(function ProjectHeading({
   const look = useLook();
   const styles = useRowStyles(theme);
   const controller = useDrag();
-  // The name shrinks to fit next to the host tag instead of filling the row, which would push the
-  // tag to the far edge. `flex: 0` would collapse it on web, so drop `flex` altogether.
-  const { flex: _fill, ...nameBase } = styles.projectName;
-  const nameText = { ...nameBase, flexShrink: 1 };
   const onHover = useCallback((hovered: boolean) => actions.current.onHover(hovered), [actions]);
   const hover = useHover(layout, onHover);
   const muted = theme.colors.foregroundMuted;
@@ -1621,16 +1638,7 @@ const ProjectHeading = memo(function ProjectHeading({
             </>
           }
         >
-          <View style={{ ...nameBox(look), flexDirection: "row", alignItems: "center", gap: NAME_GAP }}>
-            <Text
-              selectable={false}
-              numberOfLines={1}
-              style={[nameText, color ? { color } : null]}
-            >
-              {name}
-            </Text>
-            {hostLabel ? <HostTag label={hostLabel} theme={theme} /> : null}
-          </View>
+          <ProjectName name={name} color={color} host={hostLabel} theme={theme} />
         </NameLine>
       </Pressable>
     </View>
