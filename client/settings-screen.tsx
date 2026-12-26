@@ -29,7 +29,7 @@ import { useT } from "./i18n";
 import { LANE_STEP, RAIL_CONTENT_INSET, RAIL_ELBOW_INSET, RelationshipRail } from "./relationship-rail";
 import { DEFAULT_APPEARANCE, LookContext, lookFrom, useLook } from "./look";
 import { SubagentLine } from "./relationships";
-import { Badged, HostTag, PullRequestDetails, rowStyles, StatusDot, TabDisclosure, workspaceRowHeight } from "./rows";
+import { Badged, canHover, HostTag, PullRequestDetails, rowStyles, StatusDot, TabDisclosure, workspaceRowHeight } from "./rows";
 import { isPet, RunningSpinner } from "./running-spinner";
 import { LabelChip } from "./labels";
 import { useSettingsSaver } from "./save";
@@ -230,7 +230,7 @@ function LinePreview({ theme, compact }: { theme: Theme; compact: boolean }) {
   const look = useLook();
   const styles = rowStyles(theme, look);
   const top = look.row / 2;
-  const bottom = top + 3 * look.row;
+  const bottom = top + look.row + 2 * look.tabRow;
   const indent = look.showRelations ? LANE_STEP + RAIL_ELBOW_INSET + 14 : 14;
   const sample = (name: string) => (
     <View style={[styles.row, { height: look.row, paddingLeft: indent }]}>
@@ -274,15 +274,16 @@ function LinePreview({ theme, compact }: { theme: Theme; compact: boolean }) {
 }
 
 /** A sample of the sidebar drawn with the chosen values. */
-function Preview({ values, theme, compact, showTabs }: {
+function Preview({ values, theme, compact, touch, showTabs }: {
   values: AppearanceValues;
   theme: Theme;
   compact: boolean;
+  touch: boolean;
   showTabs: boolean;
 }) {
   const [expanded, setExpanded] = useState(true);
   const t = useT();
-  const look = useMemo(() => lookFrom(values), [values]);
+  const look = useMemo(() => lookFrom(values, touch), [values, touch]);
   const styles = useMemo(() => rowStyles(theme, look), [theme, look]);
   const muted = theme.colors.foregroundMuted;
   const dot = (color: string, running = false) =>
@@ -404,6 +405,8 @@ function Preview({ values, theme, compact, showTabs }: {
 export function AppearanceSettings({ theme, layout }: PluginSurfaceProps) {
   const [tab, setTab] = useState<Tab>("activity");
   const compact = layout.compact;
+  // The preview shows the rows of the sidebar on this device.
+  const touch = !canHover(layout);
   const settings = useSettings(appearanceDocument);
   const saver = useSettingsSaver(settings);
   const t = useT();
@@ -448,11 +451,11 @@ export function AppearanceSettings({ theme, layout }: PluginSurfaceProps) {
         <View style={compact ? undefined : { flexBasis: 272, flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
           <SettingsSection title={t("settings.preview")}>
             {tab === "lines" ? (
-              <LookContext.Provider value={lookFrom(values)}>
+              <LookContext.Provider value={lookFrom(values, touch)}>
                 <LinePreview theme={theme} compact={compact} />
               </LookContext.Provider>
             ) : (
-              <Preview values={values} theme={theme} compact={compact} showTabs={tab === "workspaces"} />
+              <Preview values={values} theme={theme} compact={compact} touch={touch} showTabs={tab === "workspaces"} />
             )}
           </SettingsSection>
         </View>

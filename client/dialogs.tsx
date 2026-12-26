@@ -13,6 +13,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { textOn } from "./colors";
 import { useT } from "./i18n";
+import { DIALOG } from "./look";
 import { labelColors, labelKey, useLabelCatalog } from "./labels";
 import { groupOfProject, projectKeyOf, type Parents } from "./model";
 import { isBusyIndicator } from "./rows";
@@ -58,7 +59,7 @@ function MenuRow({
         flexDirection: "row",
         alignItems: "center",
         gap: 8,
-        minHeight: 36,
+        minHeight: DIALOG.row,
         paddingHorizontal: 10,
         borderRadius: 6,
         opacity: disabled ? 0.5 : 1,
@@ -121,7 +122,7 @@ function DialogButton({
       onPress={onPress}
       style={{
         paddingHorizontal: 12,
-        paddingVertical: 8,
+        paddingVertical: DIALOG.buttonPadding,
         borderRadius: 6,
         backgroundColor: background,
         opacity: disabled ? 0.6 : 1,
@@ -1064,7 +1065,7 @@ function WorkspaceLabelsDialog({
                   flexDirection: "row",
                   alignItems: "center",
                   gap: 8,
-                  minHeight: 36,
+                  minHeight: DIALOG.row,
                   paddingHorizontal: 10,
                   borderRadius: 6,
                   opacity: busy ? 0.6 : 1,

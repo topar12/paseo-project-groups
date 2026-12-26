@@ -52,7 +52,7 @@ test("on touch layouts, rows keep only + and ⋯, with larger, pressable buttons
   assert.deepEqual(icons(" Empty"), ["Plus", "Ellipsis"]);
   assert.deepEqual(icons(" Alpha"), ["Plus", "Ellipsis"]);
   const style = pressable("Actions for Work").props.style;
-  assert.equal(style({ pressed: false }).padding, 5);
+  assert.ok(style({ pressed: false }).paddingVertical > 3);
   assert.equal(style({ pressed: false }).backgroundColor, undefined);
   assert.equal(style({ pressed: true }).backgroundColor, fills.open);
 });

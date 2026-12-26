@@ -15,7 +15,7 @@ import { ink, isDark, openFill, relatedFill, sidebarGround } from "./colors";
 import { useDrag, useDragHandle, useDragSlot, useOptionalDragHandle, useOptionalDragSlot } from "./drag";
 import { DecorIcon, useDecorations } from "./decor";
 import { useT } from "./i18n";
-import { useLook, type Look } from "./look";
+import { FINGER, useLook, type Look } from "./look";
 import { LabelChip, labelKey, useLabelCatalog } from "./labels";
 import {
   compactTimeAgo,
@@ -142,10 +142,12 @@ export function useRowStyles(theme: Theme) {
   return useMemo(() => rowStyles(theme, look), [theme, look]);
 }
 
-/** Padding around a row button's icon. Touch layouts get more room for a finger. */
-const buttonPadding = (touch: boolean) => (touch ? 5 : 3);
+/** Room around a row button's icon. A finger gets more, mostly above and below, where a row has it to spare. */
+const buttonPadding = (touch: boolean) => (touch ? { x: 8, y: 10 } : { x: 3, y: 3 });
 /** Space between row buttons, so one button's background never touches the next. */
-const buttonGap = (touch: boolean) => (touch ? 8 : 2);
+const BUTTON_GAP = 2;
+/** How far the buttons reach into the padding at a row's end, so that a finger's room costs the name nothing. */
+const buttonReach = (touch: boolean) => (touch ? 6 : 0);
 
 export function ActionButton({
   icon,
@@ -169,6 +171,7 @@ export function ActionButton({
   onHoverIn: () => void;
 }) {
   const [hovered, setHovered] = useState(false);
+  const { x, y } = buttonPadding(touch);
   return (
     <Pressable
       accessibilityRole="button"
@@ -183,7 +186,8 @@ export function ActionButton({
       // Only the button under the pointer or finger stands out, so the row's own highlight keeps
       // meaning the open workspace and related agents.
       style={({ pressed }: { pressed: boolean }) => ({
-        padding: buttonPadding(touch),
+        paddingHorizontal: x,
+        paddingVertical: y,
         borderRadius: 5,
         backgroundColor: hovered || pressed ? openFill(theme) : undefined,
       })}
@@ -255,7 +259,8 @@ export function NameLine({
   /** One element with the `nameBox` style. */
   children: ReactNode;
 }) {
-  const width = slots * (iconSize + 2 * buttonPadding(touch)) + Math.max(0, slots - 1) * buttonGap(touch);
+  const reach = buttonReach(touch);
+  const width = slots > 0 ? slots * (iconSize + 2 * buttonPadding(touch).x) + (slots - 1) * BUTTON_GAP - reach : 0;
   const room = slots > 0 ? width + NAME_GAP : 0;
   const open = touch || show || reserve === "always";
   const align = line === undefined ? "center" : "flex-start";
@@ -293,12 +298,12 @@ export function NameLine({
         <View
           style={{
             position: "absolute",
-            right: 0,
+            right: -reach,
             top: 0,
             ...(line === undefined ? { bottom: 0 } : { height: line }),
             flexDirection: "row",
             alignItems: "center",
-            gap: buttonGap(touch),
+            gap: BUTTON_GAP,
             opacity: show ? 1 : 0,
           }}
         >
@@ -308,15 +313,6 @@ export function NameLine({
     </View>
   );
 }
-
-/**
- * True when the browser's main pointer cannot hover, as on phones and tablets. Called on the
- * global object itself because a detached `matchMedia` throws in browsers.
- */
-const CANNOT_HOVER = (() => {
-  const target = globalThis as { matchMedia?: (query: string) => { matches: boolean } };
-  return typeof target.matchMedia === "function" && target.matchMedia("(hover: none)").matches;
-})();
 
 /**
  * When a row shows its buttons: under the pointer, or while keyboard focus is in the row. Wherever
@@ -355,7 +351,7 @@ export function useHover(
  * as Archive are left out there: those layouts show row buttons all the time.
  */
 export function canHover(layout: PluginSidebarViewProps["layout"]): boolean {
-  return !layout.compact && layout.platform === "web" && !CANNOT_HOVER;
+  return !layout.compact && layout.platform === "web" && !FINGER;
 }
 
 /** Always holds what the latest render passed. Handlers read it when they run, so a new one does not draw a row again. */
@@ -1008,7 +1004,7 @@ export function useRowWorkspace(reference: WorkspaceRef, showProject: boolean) {
 
 // Add two points above and below just the single-line workspace title.
 export function workspaceRowHeight(look: Look, hasDetails: boolean) {
-  return hasDetails ? look.row : look.row + 4;
+  return hasDetails || look.touch ? look.row : look.row + 4;
 }
 
 /** What ends a workspace's row, from the Row details setting: its changed lines, its time or nothing. */
