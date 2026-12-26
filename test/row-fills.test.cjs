@@ -1,8 +1,10 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { act } = require("react-test-renderer");
-const { colors, flattenStyle, hoverRows, makeHarness, ref, theme } = require("./helpers/loader.cjs");
+const { colors, createLoader, flattenStyle, hoverRows, makeHarness, ref, theme } = require("./helpers/loader.cjs");
 const { contrast, over, themes } = require("./helpers/paseo-themes.cjs");
+
+const { PALETTE } = createLoader()("client/decor.tsx");
 
 const names = ["plan", "api"];
 const [projectRefs, workspaceRefs, agentRefs] = ["project", "workspace", "agent"].map((kind) =>
@@ -89,4 +91,69 @@ test("a text color that cannot be thinned never becomes a row's fill", () => {
   assert.equal(colors.openFill(odd), theme.colors.border);
   assert.equal(colors.relatedFill(odd), theme.colors.border);
   assert.deepEqual({ ...colors.chipColors(odd) }, { text: theme.colors.foregroundMuted, ground: theme.colors.border });
+});
+
+/** What each palette color looks like as text, on a plain row and on one with a fill behind it. */
+test("a picked color is readable text in every theme, also on the open row", () => {
+  for (const [name, { sidebar, selected, colors: themeColors }] of Object.entries(themes)) {
+    for (const { name: hue, color } of PALETTE) {
+      const plain = contrast(colors.ink({ colors: themeColors }, color), sidebar);
+      const open = contrast(colors.ink({ colors: themeColors }, color, { filled: true }), selected);
+      assert.ok(plain >= 4.45, `${name}: ${hue} ${plain}`);
+      assert.ok(open >= 4.4, `${name}: ${hue} on the open row ${open}`);
+    }
+  }
+});
+
+test("a picked color that already reads keeps its exact value", () => {
+  const teal = PALETTE.find(({ name }) => name === "teal").color;
+  assert.equal(colors.ink(themes.dark, teal), teal);
+  assert.notEqual(colors.ink(themes.light, teal), teal);
+  assert.equal(colors.ink(themes.light, "rgb(1, 2, 3)"), "rgb(1, 2, 3)", "nothing to measure");
+});
+
+test("the sidebar shows picked colors as readable text", (t) => {
+  const yellow = PALETTE.find(({ name }) => name === "yellow").color;
+  const picked = (key) => ({ [key]: { color: yellow, icon: null } });
+  for (const mode of ["project", "relation"]) {
+    const { button } = mount(t, themes.light.colors, {
+      mode, groups: [{ id: "g1", name: "Work", projects: names.map((name) => projectRefs[name].key) }],
+      decorations: { groups: picked("g1"), projects: picked(projectRefs.api.key), workspaces: picked(workspaceRefs.api.key) },
+    });
+    const name = (label, text) => {
+      const node = button(label).findAll((item) => item.type === "Text" && item.children[0] === text)[0];
+      const style = flattenStyle(node.props.style);
+      assert.notEqual(style.color, theme.colors.foreground, `${label}: has its color`);
+      assert.equal(style.opacity ?? 1, 1, `${label}: the color is not thinned`);
+      return contrast(style.color, themes.light.sidebar);
+    };
+    const rows = mode === "project"
+      ? [["Collapse Work", "Work"], ["Collapse api-app", "api-app"], ["Open api", "api"]]
+      : [["Open api", "api"]];
+    for (const [label, text] of rows) assert.ok(name(label, text) >= 4.45, `${mode}, ${label}: ${name(label, text)}`);
+  }
+});
+
+test("a delete button's text is readable in every theme", (t) => {
+  for (const [name, { colors: themeColors }] of Object.entries(themes)) {
+    const { root, button } = mount(t, themeColors, { compact: true, groups: [{ id: "g1", name: "Work", projects: [projectRefs.api.key] }] });
+    act(() => button("Actions for Work").props.onPress());
+    act(() => button("Delete group").props.onPress());
+    const remove = root.findAll((node) => node.type?.name === "DialogButton" && node.props.kind === "danger")[0];
+    const fill = flattenStyle(remove.findByType("Pressable").props.style).backgroundColor;
+    const text = flattenStyle(remove.findByType("Text").props.style).color;
+    assert.ok(contrast(text, fill) >= 4.5, `${name}: ${contrast(text, fill)}`);
+  }
+});
+
+test("the number of child agents is readable on its pill in every theme", (t) => {
+  for (const [name, { selected, colors: themeColors }] of Object.entries(themes)) {
+    for (const relationColor of [null, ...PALETTE.map(({ color }) => color)]) {
+      const { button } = mount(t, themeColors, { appearance: { relationColor } });
+      const pill = button("Open plan").findAll((node) => node.type === "View" && node.props.accessibilityLabel === "1 child agent")[0];
+      const ground = over(flattenStyle(pill.props.style).backgroundColor, selected);
+      const text = flattenStyle(pill.findByType("Text").props.style).color;
+      assert.ok(contrast(text, ground) >= 4.4, `${name}, ${relationColor}: ${contrast(text, ground)}`);
+    }
+  }
 });

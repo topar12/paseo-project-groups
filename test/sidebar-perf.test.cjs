@@ -3,6 +3,7 @@ const test = require("node:test");
 const React = require("react");
 const { act, create } = require("react-test-renderer");
 const {
+  colors,
   createLoader,
   fills,
   flattenStyle,
@@ -603,6 +604,8 @@ test("multi-root workspace switches highlight and ChildBadge on child hover with
   });
 
   const { familyColor } = harness.load("client/relationship-rail.tsx");
+  /** The number on a highlighted badge: the family's color, made readable on the pill. */
+  const numberColor = (key) => colors.ink(theme, familyColor(key), { filled: true, tint: 0.12 });
   const renderer = harness.mount();
   const findRow = (title) =>
     renderer.root.find(
@@ -617,7 +620,7 @@ test("multi-root workspace switches highlight and ChildBadge on child hover with
   assert.equal(textOf(findBadge(multiRowInitial)), "1");
   assert.equal(
     flattenStyle(findBadge(multiRowInitial).find((n) => n.type === "Text").props.style).color,
-    familyColor(rootB.ref.key),
+    numberColor(rootB.ref.key),
   );
 
   harness.resetCounts();
@@ -635,7 +638,7 @@ test("multi-root workspace switches highlight and ChildBadge on child hover with
   assert.equal(textOf(findBadge(multiRowAfterHoverA)), "2");
   assert.equal(
     flattenStyle(findBadge(multiRowAfterHoverA).find((n) => n.type === "Text").props.style).color,
-    familyColor(rootA.ref.key),
+    numberColor(rootA.ref.key),
   );
 
   // Unrelated standalone and unrelated family rows must not re-render.
@@ -666,7 +669,7 @@ test("multi-root workspace switches highlight and ChildBadge on child hover with
   assert.equal(textOf(findBadge(multiRowRestored)), "1");
   assert.equal(
     flattenStyle(findBadge(multiRowRestored).find((n) => n.type === "Text").props.style).color,
-    familyColor(rootB.ref.key),
+    numberColor(rootB.ref.key),
   );
 
   harness.unmount();

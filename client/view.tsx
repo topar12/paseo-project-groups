@@ -28,7 +28,7 @@ import {
   type ProjectGroup,
   type ViewMode,
 } from "../shared/settings";
-import { openFill, relatedFill } from "./colors";
+import { ink, openFill, relatedFill } from "./colors";
 import {
   DecorateDialog,
   DecorationsContext,
@@ -202,6 +202,7 @@ function Ghost({ subject, reference, y, theme }: {
     subject.kind === "group" ? "groups" : subject.kind === "workspace" ? "workspaces" : "projects",
     subject.kind === "group" ? subject.id : subject.key,
   );
+  const color = decoration.color && ink(theme, decoration.color, { filled: true });
   return (
     <Animated.View
       style={{
@@ -232,21 +233,21 @@ function Ghost({ subject, reference, y, theme }: {
         <ProjectIcon
           reference={reference}
           icon={decoration.icon}
-          color={decoration.color ?? theme.colors.foregroundMuted}
+          color={color ?? theme.colors.foregroundMuted}
           size={look.icon}
         />
       ) : (
         <DecorIcon
           icon={decoration.icon}
           fallback={subject.kind === "group" ? "Layers" : subject.kind === "workspace" ? "AppWindow" : "Folder"}
-          color={decoration.color ?? theme.colors.foregroundMuted}
+          color={color ?? theme.colors.foregroundMuted}
           size={look.icon}
         />
       )}
       <Text
         numberOfLines={1}
         style={{
-          color: decoration.color ?? theme.colors.foreground,
+          color: color ?? theme.colors.foreground,
           fontSize: look.text,
           lineHeight: look.line,
         }}
