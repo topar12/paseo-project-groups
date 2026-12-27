@@ -26,9 +26,10 @@ function mount(t, workspaces, options = {}) {
   t.after(() => harness.unmount());
   const measure = () => {
     for (const clip of root.findAllByType("AnimatedView").filter((node) => node.props["aria-hidden"])) {
-      act(() => clip.children[0].props.onLayout({
-        nativeEvent: { layout: { width: 280, height: 140 } },
-      }));
+      const rows = clip.children[0];
+      // The clip starts at a height of 0. Phones give rows in its flow that height too.
+      const height = flattenStyle(rows.props.style).position === "absolute" ? 140 : 0;
+      act(() => rows.props.onLayout({ nativeEvent: { layout: { width: 280, height } } }));
     }
   };
   return {

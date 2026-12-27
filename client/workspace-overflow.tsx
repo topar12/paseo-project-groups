@@ -77,7 +77,9 @@ export function WorkspaceOverflow({ project, count, expanded, onChange, sidebar,
         >
           <View
             ref={(node) => { if (node && "inert" in node) node.inert = !expanded; }}
-            style={{ flexShrink: 0 }}
+            // Phones measure what is inside a height of 0 as 0, so the rows are taken out of the flow
+            // while the list moves.
+            style={motion ? { position: "absolute", top: 0, left: 0, right: 0 } : undefined}
             onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
           >
             <ClippedRows.Provider value={!expanded}>{children()}</ClippedRows.Provider>
