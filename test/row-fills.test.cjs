@@ -140,9 +140,26 @@ test("a delete button's text is readable in every theme", (t) => {
     act(() => button("Actions for Work").props.onPress());
     act(() => button("Delete group").props.onPress());
     const remove = root.findAll((node) => node.type?.name === "DialogButton" && node.props.kind === "danger")[0];
-    const fill = flattenStyle(remove.findByType("Pressable").props.style).backgroundColor;
+    const fill = remove.findByType("Pressable").props.style({ pressed: false }).backgroundColor;
     const text = flattenStyle(remove.findByType("Text").props.style).color;
     assert.ok(contrast(text, fill) >= 4.5, `${name}: ${contrast(text, fill)}`);
+  }
+});
+
+test("a plain dialog button stands out from the dialog, and its text is readable, in every theme", (t) => {
+  for (const [name, { colors: themeColors }] of Object.entries(themes)) {
+    const { root, button } = mount(t, themeColors, { compact: true, groups: [{ id: "g1", name: "Work", projects: [projectRefs.api.key] }] });
+    act(() => button("Actions for Work").props.onPress());
+    act(() => button("Delete group").props.onPress());
+    const cancel = root.findAll((node) => node.type?.name === "DialogButton" && node.props.label === "Cancel")[0];
+    const fill = cancel.findByType("Pressable").props.style({ pressed: false }).backgroundColor;
+    const text = flattenStyle(cancel.findByType("Text").props.style).color;
+    // Paseo draws dialogs on one of these two.
+    for (const ground of [themeColors.surface0, themeColors.surface1]) {
+      const seen = over(fill, ground);
+      assert.ok(contrast(seen, ground) >= 1.2, `${name}, fill: ${contrast(seen, ground)}`);
+      assert.ok(contrast(text, seen) >= 4.5, `${name}, text: ${contrast(text, seen)}`);
+    }
   }
 });
 

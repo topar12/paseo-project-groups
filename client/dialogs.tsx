@@ -11,7 +11,7 @@ import {
 import { Icon, Modal, ScrollView, TextInput, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
-import { textOn } from "./colors";
+import { DialogButton } from "./dialog-button";
 import { useT } from "./i18n";
 import { DIALOG } from "./look";
 import { labelColors, labelKey, useLabelCatalog } from "./labels";
@@ -141,46 +141,6 @@ function MenuSection({ title, theme, children }: { title: string; theme: Theme; 
       </Text>
       {children}
     </View>
-  );
-}
-
-function DialogButton({
-  label,
-  theme,
-  onPress,
-  kind = "plain",
-  disabled = false,
-}: {
-  label: string;
-  theme: Theme;
-  onPress: () => void;
-  kind?: "plain" | "danger" | "primary";
-  disabled?: boolean;
-}) {
-  const background =
-    kind === "danger"
-      ? theme.colors.statusDanger
-      : kind === "primary"
-        ? theme.colors.accent
-        : theme.colors.surface2;
-  const color =
-    kind === "danger" ? textOn(theme, background) : kind === "primary" ? theme.colors.accentForeground : theme.colors.foreground;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      disabled={disabled}
-      onPress={onPress}
-      style={{
-        paddingHorizontal: 12,
-        paddingVertical: DIALOG.buttonPadding,
-        borderRadius: 6,
-        backgroundColor: background,
-        opacity: disabled ? 0.6 : 1,
-      }}
-    >
-      <Text style={{ color, fontSize: 13 }}>{label}</Text>
-    </Pressable>
   );
 }
 

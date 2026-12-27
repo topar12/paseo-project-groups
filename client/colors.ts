@@ -95,6 +95,9 @@ const openTarget = (theme: Theme) => (isDark(theme) ? 1.245 : 1.35);
 export const openFill = (theme: Theme) => fillWith(theme, openTarget(theme));
 export const relatedFill = (theme: Theme) => fillWith(theme, isDark(theme) ? 1.11 : 1.15);
 
+/** The app's own neutral button fill (`surface3`), which plugins do not get: text color thinned by about as much. */
+export const buttonFill = (theme: Theme) => withAlpha(theme.colors.foreground, isDark(theme) ? 0.18 : 0.12);
+
 /** A chip without a color of its own: a ground that shows in every theme, and text to read on it. */
 export function chipColors(theme: Theme): { text: string; ground: string } {
   const { foreground, foregroundMuted } = theme.colors;

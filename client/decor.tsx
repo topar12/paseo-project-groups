@@ -4,8 +4,8 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { Decoration, DecorationKind, DecorationsValues } from "../shared/settings";
 import { ink } from "./colors";
+import { DialogButton } from "./dialog-button";
 import { useT } from "./i18n";
-import { DIALOG } from "./look";
 import { searchIcons } from "./lucide-names";
 import { firstGraphemes } from "./text";
 import { currentProps } from "./web";
@@ -373,43 +373,19 @@ export function DecorateDialog({
         ) : null}
 
         <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("decorate.reset")}
-            onPress={() => {
-              clearEmojiField();
-              setDraft({ color: null, icon: null });
-            }}
-            style={{ paddingHorizontal: 12, paddingVertical: DIALOG.buttonPadding, borderRadius: 6, marginRight: "auto" }}
-          >
-            <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13 }}>{t("decorate.reset")}</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("common.cancel")}
-            onPress={onClose}
-            style={{
-              paddingHorizontal: 12,
-              paddingVertical: DIALOG.buttonPadding,
-              borderRadius: 6,
-              backgroundColor: theme.colors.surface2,
-            }}
-          >
-            <Text style={{ color: theme.colors.foreground, fontSize: 13 }}>{t("common.cancel")}</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("common.done")}
-            onPress={() => onSave(draft)}
-            style={{
-              paddingHorizontal: 12,
-              paddingVertical: DIALOG.buttonPadding,
-              borderRadius: 6,
-              backgroundColor: theme.colors.accent,
-            }}
-          >
-            <Text style={{ color: theme.colors.accentForeground, fontSize: 13 }}>{t("common.done")}</Text>
-          </Pressable>
+          <View style={{ marginRight: "auto" }}>
+            <DialogButton
+              label={t("decorate.reset")}
+              theme={theme}
+              kind="quiet"
+              onPress={() => {
+                clearEmojiField();
+                setDraft({ color: null, icon: null });
+              }}
+            />
+          </View>
+          <DialogButton label={t("common.cancel")} theme={theme} onPress={onClose} />
+          <DialogButton label={t("common.done")} theme={theme} kind="primary" onPress={() => onSave(draft)} />
         </View>
       </Modal.Content>
     </Modal>
