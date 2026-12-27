@@ -118,7 +118,7 @@ import {
   type RelationshipActions,
 } from "./relationships";
 import { useStore, type Store } from "./store";
-import { addTooltips, bindSidebarKeys, currentProps } from "./web";
+import { addTooltips, bindSidebarKeys, currentProps, hasFolderWindow, localHost } from "./web";
 
 const UNGROUPED_KEY = "u";
 const WEB = Platform.OS === "web";
@@ -1299,25 +1299,23 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
     },
     [archiveAgentNow],
   );
-  // Ask once a project menu or a group's + list opens, again on the next opening if it failed.
+  // Ask once a project menu or a group's + list opens, again on the next opening if it failed. In the
+  // desktop app ask ahead for both hosts Browse depends on, so that it does not appear late.
   const projectMenuOpen =
     dialog?.kind === "project" || dialog?.kind === "new-workspace" || dialog?.kind === "add-folder";
   const pluginHostKnown = typeof pluginHost === "string";
+  const askAhead = hasFolderWindow();
   useEffect(() => {
-    if (!projectMenuOpen || pluginHostKnown) return;
-    let cancelled = false;
+    if (askAhead) void localHost();
+  }, [askAhead]);
+  useEffect(() => {
+    if (!(projectMenuOpen || askAhead) || pluginHostKnown) return;
+    // The first answer counts, also when a menu opened while it was on its way.
     projectIdsCall({}).then(
-      (daemon) => {
-        if (!cancelled) setPluginHost(daemon.serverId);
-      },
-      () => {
-        if (!cancelled) setPluginHost(null);
-      },
+      (daemon) => setPluginHost(daemon.serverId),
+      () => setPluginHost((known) => known ?? null),
     );
-    return () => {
-      cancelled = true;
-    };
-  }, [pluginHostKnown, projectIdsCall, projectMenuOpen]);
+  }, [askAhead, pluginHostKnown, projectIdsCall, projectMenuOpen]);
 
   const startProjectRename = useCallback((reference: ProjectRef, name: string) => {
     setDialog(null);
@@ -1919,6 +1917,7 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
               const choices = projectsInGroup(dialog.groupId);
               return choices.find((reference) => reference.hostId === pluginHost) ?? choices[0] ?? null;
             })()}
+            hostId={pluginHost ?? null}
             host={multiHost && typeof pluginHost === "string" ? hostLabel(pluginHost) : null}
             theme={view.theme}
             addFolder={addFolderCall}

@@ -255,3 +255,55 @@ export function takeEscape(action: () => void): () => void {
     layer?.remove();
   };
 }
+
+/** Opens the system's folder window at `start`. Resolves to the chosen folder, or null when closed. */
+export type FolderWindow = (start?: string) => Promise<string | null>;
+
+interface DesktopApp {
+  invoke?(command: "desktop_daemon_status"): Promise<{ serverId?: string | null }>;
+  dialog?: {
+    open?(options: { directory: true; createDirectory: true; defaultPath?: string }): Promise<unknown>;
+  };
+}
+
+function desktopApp(): DesktopApp | undefined {
+  return Platform.OS === "web" ? (globalThis as { paseoDesktop?: DesktopApp }).paseoDesktop : undefined;
+}
+
+/** Whether the app around the plugin can open the system's folder window. */
+export const hasFolderWindow = () => typeof desktopApp()?.dialog?.open === "function";
+
+let askedHost: Promise<string | null> | null = null;
+
+/**
+ * The host on the computer the desktop app runs on, or null when the app does not say. The app
+ * starts a program for every answer, which can take seconds on a busy computer. So the answer is
+ * kept, and only a missing one is asked for again.
+ */
+export function localHost(): Promise<string | null> {
+  askedHost ??= askLocalHost()
+    .catch(() => null)
+    .then((host) => {
+      if (!host) askedHost = null;
+      return host;
+    });
+  return askedHost;
+}
+
+async function askLocalHost(): Promise<string | null> {
+  return (await desktopApp()?.invoke?.("desktop_daemon_status"))?.serverId?.trim() || null;
+}
+
+/**
+ * The folder window behind Paseo's own Browse button. It shows the folders of the computer the
+ * desktop app runs on, so there is one only when `hostId` is that computer. Paseo does not offer it
+ * to plugins: whenever something is not as expected, there is none.
+ */
+export async function findFolderWindow(hostId: string): Promise<FolderWindow | null> {
+  if (!hasFolderWindow() || (await localHost()) !== hostId) return null;
+  return async (start) => {
+    const options = { directory: true, createDirectory: true, ...(start ? { defaultPath: start } : {}) } as const;
+    const path = await desktopApp()?.dialog?.open?.(options);
+    return typeof path === "string" && path ? path : null;
+  };
+}

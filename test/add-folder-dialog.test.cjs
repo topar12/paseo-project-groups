@@ -239,6 +239,129 @@ test("› next to a folder lists the folders inside it without typing its name",
   assert.deepEqual(calls, [{ path: "/work/프로젝트/new-app", create: false }]);
 });
 
+// What Paseo's desktop app puts on the page (packages/desktop/src/preload.ts): `chosen` answers its
+// folder window, and `serverId` is the daemon of the computer it runs on.
+function desktopApp(chosen, serverId = "host-a") {
+  const opened = [];
+  const paseoDesktop = {
+    invoke: async (command) => (command === "desktop_daemon_status" ? { serverId, status: "running" } : null),
+    dialog: {
+      open: async (options) => {
+        opened.push(plain(options));
+        return chosen();
+      },
+    },
+  };
+  return { opened, globals: { paseoDesktop } };
+}
+
+test("Browse opens the system's folder window and adds the chosen folder to the group", async (t) => {
+  const { opened, globals } = desktopApp(() => "/work/new-app");
+  const { harness, calls, press, dialogs, open } = mountSidebar(
+    t,
+    [{ status: "added", serverId: "host-a", projectId: "prj-new" }],
+    undefined,
+    { globals },
+  );
+  await open();
+  await press("Browse");
+  // It opens in the folder the field starts with.
+  assert.deepEqual(opened, [{ directory: true, createDirectory: true, defaultPath: "/work/" }]);
+  assert.deepEqual(calls, [{ path: "/work/new-app", create: false }]);
+  assert.equal(dialogs().length, 0);
+  assert.deepEqual(harness.savedGroups.at(-1).groups, [{ id: "g1", name: "Work", projects: [alpha.key, fresh.key] }]);
+  assert.deepEqual(harness.openedProjects.map((item) => item.key), [fresh.key]);
+});
+
+test("closing the folder window adds nothing and leaves the dialog usable", async (t) => {
+  const { globals } = desktopApp(() => null);
+  const { calls, press, button, dialogs, open } = mountSidebar(t, [], undefined, { globals });
+  await open();
+  await press("Browse");
+  assert.deepEqual(calls, []);
+  assert.equal(dialogs().length, 1);
+  assert.equal(button("Browse").props.disabled, false);
+});
+
+test("Browse opens one window at a time, and without a full path where it was last", async (t) => {
+  let close;
+  const { opened, globals } = desktopApp(() => new Promise((resolve) => (close = resolve)));
+  const { press, button, type, open } = mountSidebar(t, [], undefined, { globals });
+  await open();
+  await type("~/code/");
+  await press("Browse");
+  assert.equal(button("Browse").props.disabled, true);
+  // The window does not know that ~ is the home folder.
+  assert.deepEqual(opened, [{ directory: true, createDirectory: true }]);
+  await act(async () => close(null));
+  assert.equal(button("Browse").props.disabled, false);
+});
+
+test("a folder window that fails says so in the dialog", async (t) => {
+  const { globals } = desktopApp(() => Promise.reject("no window"));
+  const { calls, press, button, text, open } = mountSidebar(t, [], undefined, { globals });
+  await open();
+  await press("Browse");
+  assert.match(text(), /Couldn't add the folder\. no window/);
+  assert.equal(button("Browse").props.disabled, false);
+  assert.deepEqual(calls, []);
+});
+
+const without = {
+  "in a browser": {},
+  "when the plugin runs on another computer": desktopApp(() => null, "host-b").globals,
+  "when the desktop app cannot say which computer it is on": {
+    paseoDesktop: { ...desktopApp(() => null).globals.paseoDesktop, invoke: () => Promise.reject(new Error("unknown command")) },
+  },
+  "when the desktop app has no folder window": { paseoDesktop: { invoke: async () => ({ serverId: "host-a" }) } },
+};
+for (const [when, globals] of Object.entries(without)) {
+  test(`there is no Browse button ${when}`, async (t) => {
+    const { button, field, open } = mountSidebar(t, [], undefined, { globals });
+    await open();
+    assert.equal(button("Browse"), undefined);
+    assert.ok(field());
+  });
+}
+
+test("there is no Browse button in the phone apps", async (t) => {
+  const { globals } = desktopApp(() => null);
+  const { button, open } = mountSidebar(t, [], undefined, { globals, platform: "ios" });
+  await open();
+  assert.equal(button("Browse"), undefined);
+});
+
+test("both hosts Browse depends on are asked for once, before the dialog opens", async (t) => {
+  const { globals } = desktopApp(() => null);
+  const asked = [];
+  const { invoke } = globals.paseoDesktop;
+  globals.paseoDesktop.invoke = (command) => (asked.push(command), invoke(command));
+  const projectIds = async () => (asked.push("project.ids"), { serverId: "host-a", projectIds: [] });
+  const { button, press, open } = mountSidebar(t, [], undefined, { globals, rpc: { "project.ids": projectIds } });
+  await act(async () => {});
+  assert.deepEqual(asked, ["desktop_daemon_status", "project.ids"]);
+  for (const time of ["first", "second"]) {
+    await open();
+    assert.ok(button("Browse"), time);
+    await press("Cancel");
+  }
+  assert.equal(asked.length, 2);
+});
+
+test("when the desktop app fails to answer, the next dialog asks again", async (t) => {
+  const { globals } = desktopApp(() => null);
+  const { invoke } = globals.paseoDesktop;
+  let failing = true;
+  globals.paseoDesktop.invoke = (command) => (failing ? Promise.reject(new Error("timed out")) : invoke(command));
+  const { button, press, open } = mountSidebar(t, [], undefined, { globals });
+  await open();
+  assert.equal(button("Browse"), undefined);
+  await press("Cancel");
+  failing = false;
+  await open();
+  assert.ok(button("Browse"));
+});
+
 const other = { id: "g2", name: "Later", projects: [fresh.key] };
 const added = () => [{ status: "added", serverId: "host-a", projectId: "prj-new" }];
 const addTyped = async ({ open, type, press }) => {

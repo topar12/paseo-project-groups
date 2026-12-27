@@ -292,6 +292,7 @@ function makeHarness({
   rowTop,
   themeColors = {},
   fontSize,
+  globals = {},
 } = {}) {
   const workspaceRefCalls = [];
   const openedAgents = [];
@@ -447,7 +448,7 @@ function makeHarness({
       useToast: () => ({ show: (message) => toasts.push(message), error: (message) => toastErrors.push(message) }),
     },
     ...(queryCache ? { "@tanstack/react-query": { useQuery: queryCache } } : {}),
-  });
+  }, globals);
 
   const entry = load("index.client.tsx").default;
   let SidebarComponent = null;

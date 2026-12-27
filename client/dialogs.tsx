@@ -17,7 +17,7 @@ import { DIALOG } from "./look";
 import { labelColors, labelKey, useLabelCatalog } from "./labels";
 import { groupOfProject, projectKeyOf, type Parents } from "./model";
 import { isBusyIndicator } from "./rows";
-import { currentProps } from "./web";
+import { currentProps, findFolderWindow, type FolderWindow } from "./web";
 import { isFullPath, markWorkspaceRpc, type addFolderRpc, type folderSuggestionsRpc } from "../shared/rpc";
 import type { RpcOutput } from "@getpaseo/plugin";
 import type { ProjectGroup } from "../shared/settings";
@@ -434,7 +434,9 @@ export type FolderSearchResult = RpcOutput<typeof folderSuggestionsRpc>;
 
 type AddFolderProps = {
   title: string;
-  /** The host the folder goes to, shown when the sidebar has projects from several hosts. */
+  /** The host the folder goes to, once it is known. */
+  hostId: string | null;
+  /** Its name, shown when the sidebar has projects from several hosts. */
   host: string | null;
   theme: Theme;
   addFolder: (input: { path: string; create: boolean }) => Promise<AddFolderResult>;
@@ -541,6 +543,7 @@ function FolderRow({
 
 function AddFolderForm({
   title,
+  hostId,
   host,
   theme,
   initialPath,
@@ -561,7 +564,18 @@ function AddFolderForm({
   // A missing folder is created only after a second, explicit press.
   const [missing, setMissing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [folderWindow, setFolderWindow] = useState<FolderWindow | null>(null);
+  const [browsing, setBrowsing] = useState(false);
   const text = query.trim();
+
+  useEffect(() => {
+    if (hostId === null) return;
+    let current = true;
+    void findFolderWindow(hostId).then((found) => current && setFolderWindow(() => found));
+    return () => {
+      current = false;
+    };
+  }, [hostId]);
 
   useEffect(() => {
     if (!text) {
@@ -640,6 +654,18 @@ function AddFolderForm({
       },
     );
   };
+  const browse = (open: FolderWindow) => {
+    setBrowsing(true);
+    setMissing(null);
+    setError(null);
+    // The window knows no `~`; without a start it opens where it was last.
+    open(text.startsWith("/") ? text.slice(0, text.lastIndexOf("/") + 1) : undefined)
+      .then(
+        (path) => (path ? run(path, false) : undefined),
+        (reason: unknown) => setError(t("folder.failed", { reason: errorText(reason) })),
+      )
+      .finally(() => setBrowsing(false));
+  };
   const edited = (next: string) => {
     setQuery(next);
     setPicked(null);
@@ -661,30 +687,43 @@ function AddFolderForm({
   return (
     <Modal title={title} open onOpenChange={closeOnDismiss(onClose)}>
       <Modal.Content>
-        <TextInput
-          key={field.key}
-          accessibilityLabel={t("folder.pathLabel")}
-          autoFocus
-          autoCapitalize="none"
-          autoCorrect={false}
-          defaultValue={field.start}
-          onChangeText={edited}
-          // Return only adds; creating a missing folder takes the button.
-          onSubmitEditing={() => (chosen ? run(chosen.path, false) : undefined)}
-          editable={!busy}
-          placeholder={t("folder.search")}
-          placeholderTextColor={theme.colors.foregroundMuted}
-          style={{
-            color: theme.colors.foreground,
-            fontSize: 13,
-            paddingVertical: 8,
-            paddingHorizontal: 10,
-            borderRadius: 6,
-            borderWidth: 1,
-            borderColor: theme.colors.border,
-            backgroundColor: theme.colors.surface1,
-          }}
-        />
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          <TextInput
+            key={field.key}
+            accessibilityLabel={t("folder.pathLabel")}
+            autoFocus
+            autoCapitalize="none"
+            autoCorrect={false}
+            defaultValue={field.start}
+            onChangeText={edited}
+            // Return only adds; creating a missing folder takes the button.
+            onSubmitEditing={() => (chosen ? run(chosen.path, false) : undefined)}
+            editable={!busy}
+            placeholder={t("folder.search")}
+            placeholderTextColor={theme.colors.foregroundMuted}
+            style={{
+              flex: 1,
+              minWidth: 0,
+              color: theme.colors.foreground,
+              fontSize: 13,
+              paddingVertical: 8,
+              paddingHorizontal: 10,
+              borderRadius: 6,
+              borderWidth: 1,
+              borderColor: theme.colors.border,
+              backgroundColor: theme.colors.surface1,
+            }}
+          />
+          {folderWindow ? (
+            <DialogButton
+              icon="FolderOpen"
+              label={t("folder.browse")}
+              theme={theme}
+              onPress={() => browse(folderWindow)}
+              disabled={busy || browsing}
+            />
+          ) : null}
+        </View>
         {rows.length > 0 ? (
           <ScrollView style={{ maxHeight: 240 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
             {rows.map((row) => (

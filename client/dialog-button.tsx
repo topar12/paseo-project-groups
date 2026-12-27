@@ -1,4 +1,5 @@
 import type { PluginSidebarViewProps } from "@getpaseo/plugin/client";
+import { Icon } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text } from "react-native";
 import { buttonFill, textOn } from "./colors";
 import { DIALOG } from "./look";
@@ -11,12 +12,14 @@ export function DialogButton({
   theme,
   onPress,
   kind = "plain",
+  icon,
   disabled = false,
 }: {
   label: string;
   theme: Theme;
   onPress: () => void;
   kind?: "plain" | "danger" | "primary" | "quiet";
+  icon?: string;
   disabled?: boolean;
 }) {
   const { accent, accentForeground, foreground, foregroundMuted, statusDanger } = theme.colors;
@@ -33,6 +36,10 @@ export function DialogButton({
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => ({
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
         paddingHorizontal: 16,
         paddingVertical: DIALOG.buttonPadding,
         borderRadius: 999,
@@ -40,6 +47,7 @@ export function DialogButton({
         opacity: disabled ? 0.6 : pressed ? 0.85 : 1,
       })}
     >
+      {icon ? <Icon name={icon} size={15} color={color} /> : null}
       <Text style={{ color, fontSize: 13, fontWeight: "500" }}>{label}</Text>
     </Pressable>
   );
