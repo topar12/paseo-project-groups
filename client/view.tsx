@@ -20,7 +20,6 @@ import {
   decorationsDocument,
   groupsDocument,
   layoutDocument,
-  VIEW_MODES,
   workspaceOrderDocument,
   type Decoration,
   type DecorationKind,
@@ -412,29 +411,31 @@ function ToolbarRow({
         borderBottomColor: view.theme.colors.border,
       }}
     >
-      <View
-        style={{
-          flexDirection: "row",
-          flexShrink: 1,
-          minWidth: 0,
-          marginLeft: 4,
-          borderRadius: 6,
-          padding: 2,
-          borderWidth: 1,
-          borderColor: view.theme.colors.border,
-          backgroundColor: relatedFill(view.theme),
-        }}
-      >
-        {VIEW_MODES.map((value) => (
-          <ModeButton
-            key={value}
-            label={t(MODE_LABELS[value])}
-            selected={mode === value}
-            theme={view.theme}
-            onPress={() => setMode(value)}
-          />
-        ))}
-      </View>
+      {look.views.length > 1 ? (
+        <View
+          style={{
+            flexDirection: "row",
+            flexShrink: 1,
+            minWidth: 0,
+            marginLeft: 4,
+            borderRadius: 6,
+            padding: 2,
+            borderWidth: 1,
+            borderColor: view.theme.colors.border,
+            backgroundColor: relatedFill(view.theme),
+          }}
+        >
+          {look.views.map((value) => (
+            <ModeButton
+              key={value}
+              label={t(MODE_LABELS[value])}
+              selected={mode === value}
+              theme={view.theme}
+              onPress={() => setMode(value)}
+            />
+          ))}
+        </View>
+      ) : null}
       <View style={{ flexDirection: "row", alignItems: "center", marginLeft: "auto", marginRight: look.touch ? 2 : 6 }}>
         <ActionButton {...button} icon="FolderPlus" label={t("sidebar.newGroup")} onPress={onCreateGroup} />
         {/* The relation tree has no folds. An empty slot of the same width keeps the
@@ -538,7 +539,9 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
   const parents = placement?.parents ?? EMPTY_PARENTS;
   /** Set by a switch in this window, so switching works even while the settings cannot be read. */
   const [pickedMode, setPickedMode] = useState<ViewMode | null>(null);
-  const mode = pickedMode ?? layoutValues?.mode ?? "project";
+  const chosenMode = pickedMode ?? layoutValues?.mode ?? "project";
+  // A view that is turned off stays chosen, so turning it on again brings it back.
+  const mode = look.views.includes(chosenMode) ? chosenMode : "project";
   const byRelation = mode === "relation";
   const byStatus = mode === "status";
   const collapsedList = layoutValues?.collapsed ?? EMPTY_KEYS;
@@ -1116,7 +1119,7 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
   }), [jumpToAgent, relationships, groupsState.status, layoutState.status]);
 
   const switchMode = (next: ViewMode) => {
-    if (next === mode) return;
+    if (next === chosenMode) return;
     cancelProjectRename();
     setPickedMode(next);
     void saveLayout((current) => ({ ...current, mode: next }));

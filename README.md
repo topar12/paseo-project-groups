@@ -45,7 +45,7 @@ All views show running subagents within a workspace, with what each one is doing
 
 ## Make the sidebar yours
 
-Open **Display → Settings…** at the top of the sidebar. The preview responds as you change the running mark, line width, colors and layout.
+Open **Display → Settings…** at the top of the sidebar. The preview responds as you change the running mark, line width, colors and layout. **Display → Show** hides the views you do not use.
 
 | [Activity](assets/screenshot-settings.png) | [Lines](assets/screenshot-lines.png) |
 | --- | --- |

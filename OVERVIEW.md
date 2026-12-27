@@ -10,6 +10,8 @@ Switch to **By relation** to see the chain of agents that started each task. For
 
 Switch to **By status** to see what needs you first. Each project shows once, with all its workspaces, under its most urgent one: Needs input, Failed, Ready to review, Working, Waiting or Done. The latest change comes first. Projects without a workspace to show are left out, and projects cannot be dragged here. The sidebar reopens in the view you used last on that device.
 
+To hide **By relation** or **By status** on a device, turn it off under **Display → Show**. **By project** always stays, because groups are edited there.
+
 ## Turn on the view
 
 Use Paseo 0.16 or later on both the app and the daemon. Enable plugins on the host. The plugin needs no extra account, token or external tool.

@@ -573,6 +573,22 @@ export function AppearanceSettings({ theme, layout }: PluginSurfaceProps) {
                   />
                 </SettingsCard>
               </SettingsSection>
+              <SettingsSection title={t("settings.views")}>
+                <SettingsCard>
+                  <SettingsSwitch
+                    label={t("relation.relationships")}
+                    hint={t("settings.relationViewHint")}
+                    value={values.showRelationView}
+                    onValueChange={(showRelationView) => update({ showRelationView })}
+                  />
+                  <SettingsSwitch
+                    label={t("relation.statuses")}
+                    hint={t("settings.statusViewHint")}
+                    value={values.showStatusView}
+                    onValueChange={(showStatusView) => update({ showStatusView })}
+                  />
+                </SettingsCard>
+              </SettingsSection>
             </>
           )}
           {tab === "workspaces" && (

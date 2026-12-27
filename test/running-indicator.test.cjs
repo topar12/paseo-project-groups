@@ -263,8 +263,8 @@ test("settings tabs expose each control once, keep the preview and do not save o
     assert.ok(controls().includes("Language"));
     seen.push(...controls().filter((name) => name !== "Language"));
   }
-  assert.equal(new Set(seen).size, 18);
-  assert.equal(seen.length, 18);
+  assert.equal(new Set(seen).size, 20);
+  assert.equal(seen.length, 20);
   assert.equal(saves.length, 0);
   act(() => renderer.root.findByProps({ label: "Workspace title" }).props.onValueChange("branch"));
   assert.ok(preview().findAllByType("Text").some((node) => node.props.children === "fix/login"));

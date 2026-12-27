@@ -3,9 +3,11 @@ import { createContext, useContext } from "react";
 import { Platform } from "react-native";
 import {
   appearanceDocument,
+  VIEW_MODES,
   type AppearanceValues,
   type RowTrailing,
   type RunningIndicator,
+  type ViewMode,
   type WorkspaceSort,
   type WorkspaceTitle,
 } from "../shared/settings";
@@ -27,6 +29,8 @@ export interface Look {
   projectIndent: number;
   workspaceIndent: number;
   emptyIndent: number;
+  /** The views to choose from, always with By project. */
+  views: readonly ViewMode[];
   boldGroupNames: boolean;
   showProjectIcons: boolean;
   showHostTags: boolean;
@@ -104,6 +108,9 @@ export function lookFrom(values: AppearanceValues, touch = false, app?: ReturnTy
     projectIndent: indent.project,
     workspaceIndent: indent.workspace,
     emptyIndent: indent.project + 12,
+    views: VIEW_MODES.filter(
+      (view) => view === "project" || (view === "relation" ? values.showRelationView : values.showStatusView),
+    ),
     boldGroupNames: values.boldGroupNames,
     showProjectIcons: values.showProjectIcons,
     showHostTags: values.showHostTags,

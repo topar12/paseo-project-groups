@@ -262,6 +262,21 @@ function DisplayMenu({
           checked={trailing === "timestamp"}
           onPress={() => toggleTrailing("timestamp")}
         />
+        <Separator theme={theme} />
+        <Item
+          {...row}
+          label={t("relation.relationships")}
+          icon="Network"
+          checked={values.showRelationView}
+          onPress={() => update({ showRelationView: !values.showRelationView })}
+        />
+        <Item
+          {...row}
+          label={t("relation.statuses")}
+          icon="CircleDot"
+          checked={values.showStatusView}
+          onPress={() => update({ showStatusView: !values.showStatusView })}
+        />
       </>
     );
   }

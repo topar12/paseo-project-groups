@@ -10,6 +10,8 @@ Cambia a **Por relación** para ver quién inició cada tarea. Por ejemplo, el a
 
 Cambia a **Por estado** para ver primero lo que te necesita. Cada proyecto aparece una vez, con todos sus espacios, bajo el estado del más urgente. El cambio más reciente va primero. Los proyectos sin espacios que mostrar no aparecen, y aquí no se pueden arrastrar proyectos. La barra lateral se abre en la última vista que usaste en ese dispositivo.
 
+Si no usas **Por relación** o **Por estado**, puedes ocultarlas en ese dispositivo desde **Opciones de vista → Mostrar**. **Por proyecto** siempre está, porque ahí se editan los grupos.
+
 ## Activar la vista
 
 Tanto la aplicación como el servicio de Paseo necesitan la versión 0.16 o posterior. Activa los plugins en el host. No necesitas cuentas, credenciales ni herramientas adicionales.

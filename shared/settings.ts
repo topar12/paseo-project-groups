@@ -81,6 +81,9 @@ export const appearanceDocument = defineSettings({
     indent: z.enum(INDENTS).default("normal"),
     /** Extra space between groups, separate from row height. */
     groupSpacing: z.enum(GROUP_SPACINGS).default("small"),
+    /** The other two views in the toolbar's switch. By project is always there: groups are edited in it. */
+    showRelationView: z.boolean().default(true),
+    showStatusView: z.boolean().default(true),
     boldGroupNames: z.boolean().default(true),
     showProjectIcons: z.boolean().default(true),
     /** With several hosts connected, a host name tag after each project in a group. */

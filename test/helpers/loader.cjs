@@ -395,8 +395,8 @@ function makeHarness({
         });
       }
       // Appearance saves are recorded but do not change what renders, so tests that never look
-      // at them keep a fixed appearance.
-      return readySettings("a1", doc.schema.parse(appearance), async (next) => {
+      // at them keep a fixed appearance. A test can change `appearance` itself and call `rerender`.
+      return readySettings(JSON.stringify(appearance), doc.schema.parse(appearance), async (next) => {
         savedAppearances.push(plain(next));
         return true;
       });

@@ -56,3 +56,14 @@ test("a reset of the appearance asks first and keeps the language", async (t) =>
   assert.deepEqual(dialogs(), []);
   assert.deepEqual(saves.map((saved) => ({ ...saved })), [{ ...DEFAULT_APPEARANCE, language: "en" }]);
 });
+
+test("the other views have their own switches on the settings page", async (t) => {
+  const { root, saves } = settingsPage(t, { language: "en" });
+  act(() => root.findAll((node) => node.type === "Pressable" && node.props.accessibilityLabel === "Appearance")[0].props.onPress());
+  for (const [label, key] of [["By relation", "showRelationView"], ["By status", "showStatusView"]]) {
+    const row = root.findAllByType("SettingsSwitch").find((node) => node.props.label === label);
+    assert.equal(row.props.value, true, label);
+    await act(async () => row.props.onValueChange(false));
+    assert.equal(saves.at(-1)[key], false, label);
+  }
+});
