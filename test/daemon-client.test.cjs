@@ -332,3 +332,142 @@ test("a daemon without an owner socket keeps its listener and local credential",
   assert.equal(options.createConnection, undefined);
   assert.equal(options.socketPath, undefined);
 });
+
+const running = (id) => ({ subagents: [{ id: `${id}-1`, parentAgentId: id, title: id, status: "running" }] });
+const agents = (...ids) => ({ parents: ids.map((id) => ({ hostId: "host", id })) });
+const shape = ({ subagents, unread }) => plain({ shown: subagents.map((item) => item.parentAgentId), unread });
+
+test("a parent that never answers costs neither the other parents nor the connection", async () => {
+  const clock = fakeClock();
+  const ids = Array.from({ length: 12 }, (_, index) => `p${index}`);
+  const labels = deferred();
+  let closed = 0;
+  const asked = [];
+  const { pool, workspaces } = fixture(clock.globals, () => fakeClient({
+    close: async () => { closed++; },
+    listWorkspaceLabels: () => labels.promise,
+    listProviderSubagents: (id) => {
+      asked.push(id);
+      return id === "p3" ? new Promise(() => {}) : Promise.resolve(running(id));
+    },
+  }));
+  try {
+    const reading = workspaces.subagents(agents(...ids));
+    await flush();
+    assert.deepEqual(asked, ids, "the others are not held up");
+    clock.advanceBy(3_000);
+    await flush();
+    const labelRead = workspaces.labels(host);
+    const others = ids.filter((id) => id !== "p3");
+    assert.deepEqual(shape(await reading), { shown: others, unread: ["p3"] });
+
+    // The next read neither waits for it nor asks it once more.
+    clock.advanceBy(4_000);
+    asked.length = 0;
+    assert.deepEqual(shape(await workspaces.subagents(agents(...ids))), { shown: others, unread: ["p3"] });
+    assert.deepEqual(asked, others);
+
+    labels.resolve({ labels: [] });
+    assert.deepEqual(plain(await labelRead), { labels: [] });
+    assert.equal(closed, 0);
+  } finally {
+    await pool.close();
+  }
+});
+
+test("many parents without an answer leave the rest for the next read instead of failing this one", async () => {
+  const clock = fakeClock();
+  const slow = Array.from({ length: 20 }, (_, index) => `slow${index}`);
+  let closed = 0;
+  const { pool, workspaces } = fixture(clock.globals, () => fakeClient({
+    close: async () => { closed++; },
+    listProviderSubagents: (id) => id === "last" ? Promise.resolve(running(id)) : new Promise(() => {}),
+  }));
+  const read = async () => {
+    const reading = workspaces.subagents(agents(...slow, "last"));
+    for (let step = 0; step < 4; step++) {
+      await flush();
+      clock.advanceBy(3_000);
+    }
+    return shape(await reading);
+  };
+  try {
+    assert.deepEqual(await read(), { shown: [], unread: [...slow, "last"] });
+    assert.deepEqual(await read(), { shown: ["last"], unread: slow });
+    assert.equal(closed, 0);
+  } finally {
+    await pool.close();
+  }
+});
+
+test("a slow answer is used by the next read, and a failed parent rests longer after every failure", async () => {
+  const clock = fakeClock();
+  const slow = deferred();
+  const asked = [];
+  let broken = true;
+  const { pool, workspaces } = fixture(clock.globals, () => fakeClient({
+    listProviderSubagents: async (id) => {
+      asked.push(id);
+      if (id === "slow") return slow.promise;
+      if (broken) throw new Error("Model is no longer available");
+      return running(id);
+    },
+  }));
+  const read = async (...ids) => shape(await workspaces.subagents(agents(...ids)));
+  try {
+    const first = read("slow");
+    await flush();
+    clock.advanceBy(3_000);
+    assert.deepEqual(await first, { shown: [], unread: ["slow"] });
+    clock.advanceBy(2_000);
+    slow.resolve(running("slow"));
+    await flush();
+    assert.deepEqual(await read("slow"), { shown: ["slow"], unread: [] });
+    assert.deepEqual(asked, ["slow"], "one request for both reads");
+
+    asked.length = 0;
+    for (const rest of [15_000, 30_000, 60_000]) {
+      assert.deepEqual(await read("broken"), { shown: [], unread: ["broken"] });
+      clock.advanceBy(rest - 1);
+      assert.deepEqual(await read("broken"), { shown: [], unread: ["broken"] });
+      clock.advanceBy(1);
+    }
+    assert.equal(asked.length, 3);
+    // Once it is at work again, it does not wait for the long rest after so many failures.
+    await read("broken");
+    clock.advanceBy(15_000);
+    assert.deepEqual(shape(await workspaces.subagents({ ...agents("broken"), live: true })), { shown: [], unread: ["broken"] });
+    assert.equal(asked.length, 5);
+    clock.advanceBy(10 * 60_000);
+    broken = false;
+    assert.deepEqual(await read("broken"), { shown: ["broken"], unread: [] });
+    broken = true;
+    await read("broken");
+    clock.advanceBy(15_000);
+    broken = false;
+    assert.deepEqual(await read("broken"), { shown: ["broken"], unread: [] }, "after an answer it starts over");
+  } finally {
+    await pool.close();
+  }
+});
+
+test("a lost connection is no failure of the parents it was asked for", async () => {
+  const clock = fakeClock();
+  let created = 0;
+  const { pool, workspaces } = fixture(clock.globals, () => {
+    const lost = ++created === 1;
+    return fakeClient({
+      listProviderSubagents: async (id) => {
+        if (lost) throw Object.assign(new Error("Connection lost"), { code: "DAEMON_CONNECTION_LOST" });
+        return running(id);
+      },
+    });
+  });
+  try {
+    await assert.rejects(workspaces.subagents(agents("a", "b")), /Connection lost/);
+    assert.deepEqual(shape(await workspaces.subagents(agents("a", "b"))), { shown: ["a", "b"], unread: [] });
+    assert.equal(created, 2);
+  } finally {
+    await pool.close();
+  }
+});

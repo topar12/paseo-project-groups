@@ -338,16 +338,19 @@ test("the workspace row returns to the owner of a focused provider panel even af
   }
 });
 
-test("subagents stay in place while an agent starts or stops, and finished ones do not come back", async (t) => {
-  // The real query library: how it moves from one key to the next is what this test is about.
+/** The hook with the real query library: how that moves from one key to the next matters here. */
+function mountSubagents(t) {
   const query = require("@tanstack/react-query");
-  const peer = ref("agent", "host-a", "peer");
   const requests = [];
   const load = createLoader({
     "@tanstack/react-query": query,
     "@getpaseo/plugin/client": {
-      useRpc: () => ({ parents }) => new Promise((resolve) => {
-        requests.push({ ids: parents.map((item) => item.id), answer: (subagents) => resolve({ subagents }) });
+      useRpc: () => ({ parents }) => new Promise((resolve, reject) => {
+        requests.push({
+          ids: parents.map((item) => item.id),
+          answer: (subagents, unread) => resolve({ subagents, unread }),
+          fail: () => reject(new Error("No connection")),
+        });
       }),
     },
   });
@@ -362,35 +365,103 @@ test("subagents stay in place while an agent starts or stops, and finished ones 
   const element = (live, idle) =>
     React.createElement(query.QueryClientProvider, { client }, React.createElement(Probe, { live, idle }));
   let renderer;
-  const show = (live, idle) => act(async () => {
-    if (renderer) renderer.update(element(live, idle));
-    else renderer = create(element(live, idle));
-  });
-  const answer = (ids, ...subagents) => act(async () => {
-    const index = requests.findIndex((request) => request.ids.join() === ids.join());
-    requests.splice(index, 1)[0].answer(subagents);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  });
   t.after(() => act(() => renderer.unmount()));
+  const take = (ids) => requests.splice(requests.findIndex((request) => request.ids.join() === ids.join()), 1)[0];
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  // Without a window the query library takes this for a server, where it never asks again by itself.
+  query.environmentManager.setIsServer(() => false);
+  t.after(() => query.environmentManager.setIsServer(() => true));
+  // The query library passes its results on in timers of 0 ms.
+  const settle = async () => {
+    for (let round = 0; round < 3; round++) {
+      await new Promise(setImmediate);
+      t.mock.timers.tick(0);
+    }
+  };
+  return {
+    rendered: () => rendered,
+    /** The parents of every request without an answer. */
+    open: () => requests.map((request) => request.ids),
+    show: (live, idle) => act(async () => {
+      if (renderer) renderer.update(element(live, idle));
+      else renderer = create(element(live, idle));
+      await settle();
+    }),
+    answer: (ids, subagents = [], unread = []) => act(async () => {
+      take(ids).answer(subagents, unread);
+      await settle();
+    }),
+    fail: (ids) => act(async () => {
+      take(ids).fail();
+      await settle();
+    }),
+    tick: (ms) => act(async () => {
+      t.mock.timers.tick(ms);
+      await settle();
+    }),
+  };
+}
+
+test("subagents stay in place while an agent starts or stops, and finished ones do not come back", async (t) => {
+  const peer = ref("agent", "host-a", "peer");
+  const { show, answer, rendered } = mountSubagents(t);
   const marks = { ...rows[0], id: "marks" };
   const survey = { ...rows[0], id: "survey", parentAgentId: peer.id };
 
   await show([parent, peer], []);
-  assert.deepEqual(rendered, []);
-  await answer(["main", "peer"], marks, survey);
-  assert.deepEqual(rendered, ["marks", "survey"]);
+  assert.deepEqual(rendered(), []);
+  await answer(["main", "peer"], [marks, survey]);
+  assert.deepEqual(rendered(), ["marks", "survey"]);
 
   // The parent of marks stops: it leaves one list for the other, and neither has an answer yet.
   await show([peer], [parent]);
-  assert.deepEqual(rendered.toSorted(), ["marks", "survey"], "before any answer");
-  await answer(["peer"], survey);
-  assert.deepEqual(rendered.toSorted(), ["marks", "survey"], "after the first of two answers");
+  assert.deepEqual(rendered().toSorted(), ["marks", "survey"], "before any answer");
+  await answer(["peer"], [survey]);
+  assert.deepEqual(rendered().toSorted(), ["marks", "survey"], "after the first of two answers");
   await answer(["main"]);
-  assert.deepEqual(rendered, ["survey"]);
+  assert.deepEqual(rendered(), ["survey"]);
 
   // It starts again with the same two parents as at first, but without its old subagent.
   await show([parent, peer], []);
-  assert.deepEqual(rendered, ["survey"]);
-  await answer(["main", "peer"], survey);
-  assert.deepEqual(rendered, ["survey"]);
+  assert.deepEqual(rendered(), ["survey"]);
+  await answer(["main", "peer"], [survey]);
+  assert.deepEqual(rendered(), ["survey"]);
+});
+
+test("when an agent starts or stops, only that one is asked again and not every idle one", async (t) => {
+  const [a, b, c] = ["a", "b", "c"].map((id) => ref("agent", "host-a", id));
+  const { show, answer, fail, tick, open, rendered } = mountSubagents(t);
+  const work = (id, agent) => ({ ...rows[0], id, parentAgentId: agent.id });
+
+  await show([], [a, b, c]);
+  assert.deepEqual(open(), [["a", "b", "c"]]);
+  // It starts before the first answer, which the others still wait for.
+  await show([a], [b, c]);
+  assert.deepEqual(open(), [["a", "b", "c"], ["a"]]);
+  await answer(["a", "b", "c"], [work("old", a), work("late", c)]);
+  assert.deepEqual(rendered(), ["late"]);
+  await answer(["a"], [work("new", a)]);
+  assert.deepEqual(rendered(), ["new", "late"]);
+
+  // It stops: b had nothing to show and is left alone. c still has a subagent at work.
+  await show([], [a, b, c]);
+  assert.deepEqual(open(), [["a", "c"]]);
+  await answer(["a", "c"]);
+  assert.deepEqual(rendered(), []);
+  await tick(60_000);
+  assert.deepEqual(open(), [], "nothing left to ask for");
+
+  // Without an answer it is asked again later, and only it.
+  await show([b], [a, c]);
+  await answer(["b"]);
+  await show([], [a, b, c]);
+  await answer(["b"], [], ["b"]);
+  await tick(10_000);
+  assert.deepEqual(open(), [["b"]]);
+  // The whole request can fail too.
+  await fail(["b"]);
+  await tick(1_000);
+  assert.deepEqual(open(), [["b"]]);
+  await answer(["b"], [work("found", b)]);
+  assert.deepEqual(rendered(), ["found"]);
 });

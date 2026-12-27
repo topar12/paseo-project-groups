@@ -126,7 +126,7 @@ export async function createLocalDaemon(load: () => Promise<HostModules> = loadH
   });
 }
 
-type DaemonCall = <T>(send: () => Promise<T>) => Promise<T>;
+export type DaemonCall = <T>(send: () => Promise<T>) => Promise<T>;
 
 type Connection = {
   client: Promise<LocalDaemon>;
@@ -141,9 +141,12 @@ function disconnected(daemon: LocalDaemon | undefined): boolean {
   return status === "disconnected" || status === "disposed";
 }
 
-function isTransportFailure(error: unknown): boolean {
-  if (typeof error !== "object" || error === null || !("code" in error)) return false;
-  return error.code === "DAEMON_CONNECTION_LOST" || error.code === "DAEMON_REQUEST_TIMEOUT";
+function hasCode(error: unknown, code: string): boolean {
+  return typeof error === "object" && error !== null && "code" in error && error.code === code;
+}
+
+export function connectionLost(daemon: LocalDaemon | undefined, error: unknown): boolean {
+  return disconnected(daemon) || hasCode(error, "DAEMON_CONNECTION_LOST");
 }
 
 /** One socket per plugin instance. A retired generation owns its cleanup, even while connecting. */
@@ -214,7 +217,7 @@ export function createDaemonConnection(createClient: () => LocalDaemon | Promise
         checkActive();
         return value;
       }).catch((error) => {
-        if (isTransportFailure(error) || disconnected(connection.daemon)) retire(connection, error);
+        if (connectionLost(connection.daemon, error) || hasCode(error, "DAEMON_REQUEST_TIMEOUT")) retire(connection, error);
         throw error;
       });
       void result.catch(() => {});

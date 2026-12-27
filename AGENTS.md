@@ -35,7 +35,7 @@ contributor's own setup and is never committed.
 - `client/messages.ts` + `client/i18n.ts`: translations.
 - `shared/settings.ts`: daemon-side settings (groups, decorations, manual workspace order).
   Appearance and folding are per device. `server/`: daemon-side actions (project icons, remove
-  project, workspace actions).
+  project, workspace actions). `server/subagent-reader.ts`: time limits and rests per parent agent.
 - Plugin API types: `node_modules/@getpaseo/plugin/dist/client/contracts.d.ts`
   (`PluginSidebarViewProps`) and `client-state.d.ts` (`useWorkspaces`, `useWorkspace`).
 

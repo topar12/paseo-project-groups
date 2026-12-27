@@ -2,6 +2,7 @@ import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
 import type { labelCatalogRpc, markWorkspaceRpc, providerSubagentsRpc, ProviderSubagent } from "../shared/rpc";
 import { readCodexModels } from "./codex-models";
 import type { DaemonConnection } from "./daemon";
+import { createSubagentReader, READ_MS } from "./subagent-reader";
 
 /** The first line of a task, which can be a whole prompt. The sidebar has no room for more. */
 function firstLine(task: string | null | undefined): string | undefined {
@@ -9,41 +10,35 @@ function firstLine(task: string | null | undefined): string | undefined {
 }
 
 export function createWorkspaceActions(connection: DaemonConnection, lookup = readCodexModels) {
+  const readParents = createSubagentReader();
   return {
-    subagents({ parents }: RpcInput<typeof providerSubagentsRpc>): Promise<RpcOutput<typeof providerSubagentsRpc>> {
+    subagents({ parents, live }: RpcInput<typeof providerSubagentsRpc>): Promise<RpcOutput<typeof providerSubagentsRpc>> {
       return connection.run(async (daemon, call) => {
         const hostId = daemon.getLastServerInfoMessage()?.serverId;
         const list = daemon.listProviderSubagents?.bind(daemon);
-        if (!hostId || !list) return { subagents: [] };
+        if (!hostId || !list) return { subagents: [], unread: [] };
         const ids = [...new Set(parents.filter((ref) => ref.hostId === hostId).map((ref) => ref.id))];
         const subagents: ProviderSubagent[] = [];
         const codex: ProviderSubagent[] = [];
-        // Bound concurrent daemon reads when a large sidebar first mounts.
-        for (let start = 0; start < ids.length; start += 6) {
-          const results = await Promise.allSettled(ids.slice(start, start + 6).map((id) => call(() => list(id))));
-          for (const [offset, result] of results.entries()) {
-            if (result.status === "rejected") continue; // A parent can close between listing and reading.
-            for (const child of result.value.subagents) {
-              if (child.status !== "running" || child.parentAgentId !== ids[start + offset]) continue;
-              const item: ProviderSubagent = {
-                hostId, parentAgentId: child.parentAgentId, parentSubagentId: child.parentSubagentId ?? null,
-                id: child.id, title: child.title, status: child.status,
-              };
-              if (child.model) item.model = child.model;
-              if (child.thinkingOptionId) item.thinkingOptionId = child.thinkingOptionId;
-              if (child.subtitle) item.subtitle = child.subtitle;
-              const task = firstLine(child.description);
-              if (task) item.description = task;
-              // omp has no subtitle and writes "scout · model (provider)" in the title.
-              const split = child.provider === "omp" && !item.subtitle ? child.title?.lastIndexOf(" · ") ?? -1 : -1;
-              if (split > 0) {
-                item.title = child.title!.slice(0, split);
-                item.subtitle = child.title!.slice(split + 3);
-              }
-              subagents.push(item);
-              if (child.provider === "codex" && (!item.model || !item.thinkingOptionId)) codex.push(item);
-            }
+        const { running, unread } = await readParents(ids, live, daemon, call, list);
+        for (const child of running) {
+          const item: ProviderSubagent = {
+            hostId, parentAgentId: child.parentAgentId, parentSubagentId: child.parentSubagentId ?? null,
+            id: child.id, title: child.title, status: child.status,
+          };
+          if (child.model) item.model = child.model;
+          if (child.thinkingOptionId) item.thinkingOptionId = child.thinkingOptionId;
+          if (child.subtitle) item.subtitle = child.subtitle;
+          const task = firstLine(child.description);
+          if (task) item.description = task;
+          // omp has no subtitle and writes "scout · model (provider)" in the title.
+          const split = child.provider === "omp" && !item.subtitle ? child.title?.lastIndexOf(" · ") ?? -1 : -1;
+          if (split > 0) {
+            item.title = child.title!.slice(0, split);
+            item.subtitle = child.title!.slice(split + 3);
           }
+          subagents.push(item);
+          if (child.provider === "codex" && (!item.model || !item.thinkingOptionId)) codex.push(item);
         }
         if (codex.length) {
           const models = lookup(codex.map((worker) => worker.id));
@@ -53,8 +48,8 @@ export function createWorkspaceActions(connection: DaemonConnection, lookup = re
             if (info?.thinkingOptionId) worker.thinkingOptionId ??= info.thinkingOptionId;
           }
         }
-        return { subagents };
-      });
+        return { subagents, unread };
+      }, { timeoutMs: READ_MS });
     },
 
     labels({ hostId }: RpcInput<typeof labelCatalogRpc>): Promise<RpcOutput<typeof labelCatalogRpc>> {

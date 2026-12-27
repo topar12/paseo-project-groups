@@ -136,6 +136,14 @@ const providerSubagent = z.object({
 export type ProviderSubagent = z.infer<typeof providerSubagent>;
 export const providerSubagentsRpc = defineRpc({
   name: "agents.subagents",
-  input: z.object({ parents: z.array(z.object({ hostId: z.string().min(1), id: z.string().min(1) })) }),
-  output: z.object({ subagents: z.array(providerSubagent) }),
+  input: z.object({
+    parents: z.array(z.object({ hostId: z.string().min(1), id: z.string().min(1) })),
+    /** Whether these agents are at work. */
+    live: z.boolean(),
+  }),
+  output: z.object({
+    subagents: z.array(providerSubagent),
+    /** Ids of the parents that have not answered yet: worth asking for again later. */
+    unread: z.array(z.string()),
+  }),
 });
