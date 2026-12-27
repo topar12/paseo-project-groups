@@ -1218,6 +1218,28 @@ export function GroupMenuDialog({
   );
 }
 
+/** Asks before a folder added to one group takes its project out of another. */
+export function MoveProjectDialog({ from, to, theme, onConfirm, onClose }: {
+  from: string;
+  to: string;
+  theme: Theme;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  const t = useT();
+  return (
+    <Modal title={t("folder.takenTitle")} open onOpenChange={closeOnDismiss(onClose)}>
+      <Modal.Content>
+        <Body theme={theme}>{t("folder.takenBody", { from, to })}</Body>
+        <Buttons>
+          <DialogButton label={t("common.cancel")} theme={theme} onPress={onClose} />
+          <DialogButton label={t("folder.takenConfirm")} theme={theme} kind="primary" onPress={onConfirm} />
+        </Buttons>
+      </Modal.Content>
+    </Modal>
+  );
+}
+
 export function DeleteGroupDialog({
   group,
   theme,

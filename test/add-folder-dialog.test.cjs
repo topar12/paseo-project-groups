@@ -16,7 +16,8 @@ const projects = [
 ];
 
 // `search` answers the folder search; without it the daemon cannot search, as before Paseo had it.
-function mountSidebar(t, answers, search) {
+// `options` go to the harness.
+function mountSidebar(t, answers, search, options = {}) {
   const calls = [];
   const harness = makeHarness({
     locale: "en",
@@ -30,6 +31,7 @@ function mountSidebar(t, answers, search) {
       },
       ...(search ? { "project.folder-suggestions": search } : {}),
     },
+    ...options,
   });
   const renderer = harness.mount();
   t.after(() => harness.unmount());
@@ -235,4 +237,64 @@ test("› next to a folder lists the folders inside it without typing its name",
   await press("new-app, /work/프로젝트/new-app");
   await press("Add");
   assert.deepEqual(calls, [{ path: "/work/프로젝트/new-app", create: false }]);
+});
+
+const other = { id: "g2", name: "Later", projects: [fresh.key] };
+const added = () => [{ status: "added", serverId: "host-a", projectId: "prj-new" }];
+const addTyped = async ({ open, type, press }) => {
+  await open();
+  await type("/work/new-app");
+  await press("Add");
+};
+
+test("a folder that is a project of another group moves only after a question", async (t) => {
+  const groups = [{ id: "g1", name: "Work", projects: [alpha.key] }, other];
+  const sidebar = mountSidebar(t, added(), undefined, { groups });
+  const { harness, press, text, dialogs } = sidebar;
+  await addTyped(sidebar);
+  assert.equal(dialogs().length, 1);
+  assert.equal(dialogs()[0].props.title, "Already in another group");
+  assert.match(text(), /This folder's project is in “Later”\. A project can be in only one group\. Move it to “Work”\?/);
+  assert.deepEqual(harness.savedGroups, []);
+  assert.deepEqual(harness.openedProjects, []);
+
+  await press("Move");
+  assert.equal(dialogs().length, 0);
+  assert.deepEqual(harness.savedGroups.at(-1).groups, [
+    { id: "g1", name: "Work", projects: [alpha.key, fresh.key] },
+    { id: "g2", name: "Later", projects: [] },
+  ]);
+  assert.deepEqual(harness.openedProjects.map((item) => item.key), [fresh.key]);
+});
+
+test("Cancel leaves the project in its group", async (t) => {
+  const groups = [{ id: "g1", name: "Work", projects: [alpha.key] }, other];
+  const sidebar = mountSidebar(t, added(), undefined, { groups });
+  await addTyped(sidebar);
+  await sidebar.press("Cancel");
+  assert.equal(sidebar.dialogs().length, 0);
+  assert.deepEqual(sidebar.harness.savedGroups, []);
+  assert.deepEqual(sidebar.harness.openedProjects, []);
+});
+
+test("a sub-project counts as in its parent's group", async (t) => {
+  // new-app is under Remote, which is in Later: adding it to Work asks.
+  const elsewhere = mountSidebar(t, added(), undefined, {
+    groups: [{ id: "g1", name: "Work", projects: [alpha.key] }, { ...other, projects: [remote.key] }],
+    parents: { [fresh.key]: remote.key },
+  });
+  await addTyped(elsewhere);
+  assert.match(elsewhere.text(), /This folder's project is in “Later”/);
+  await elsewhere.press("Move");
+  assert.deepEqual(elsewhere.harness.savedGroups.at(-1), {
+    groups: [{ id: "g1", name: "Work", projects: [alpha.key, fresh.key] }, { ...other, projects: [remote.key] }],
+    parents: {},
+  });
+
+  // Under a project of the same group it stays where it is and opens.
+  const here = mountSidebar(t, added(), undefined, { parents: { [fresh.key]: alpha.key } });
+  await addTyped(here);
+  assert.equal(here.dialogs().length, 0);
+  assert.deepEqual(here.harness.savedGroups, []);
+  assert.deepEqual(here.harness.openedProjects.map((item) => item.key), [fresh.key]);
 });

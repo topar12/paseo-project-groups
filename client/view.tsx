@@ -44,6 +44,7 @@ import {
   ArchiveAgentDialog,
   DeleteGroupDialog,
   GroupMenuDialog,
+  MoveProjectDialog,
   NewWorkspaceDialog,
   ProjectMenuDialog,
   RemoveProjectDialog,
@@ -152,6 +153,7 @@ type Dialog =
   | { kind: "delete-group"; group: ProjectGroup }
   | { kind: "new-workspace"; groupId: string; name: string }
   | { kind: "add-folder"; groupId: string; name: string }
+  | { kind: "move-project"; key: string; from: string; groupId: string; name: string }
   | { kind: "group"; group: ProjectGroup }
   | { kind: "decorate"; target: DecorateTarget };
 
@@ -1222,20 +1224,31 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
     const timer = setTimeout(() => setOpening(null), 15_000);
     return () => clearTimeout(timer);
   }, [byKey, opening, view.navigation]);
-  const addedFolder = useCallback(
-    (groupId: string, serverId: string, projectId: string) => {
+  const startInGroup = useCallback(
+    (groupId: string, key: string) => {
       setDialog(null);
-      const key = JSON.stringify([serverId, projectId]);
       void savePlacement(({ groups, parents }) => {
         if (!groups.some((group) => group.id === groupId)) return null;
-        // A folder that already was a project in this group keeps its place.
-        if (!(key in parents) && groupOfProject(groups, key) === groupId) return null;
+        // A folder that already was a project in this group, or under one, keeps its place.
+        if (groupOfProject(groups, parents[key] ?? key) === groupId) return null;
         return placeProject(groups, parents, key, { kind: "into-group", groupId });
       });
       reveal([`g:${groupId}`]);
       setOpening(key);
     },
     [reveal, savePlacement],
+  );
+  // Paseo has one project per folder, and a project is in one group. A folder that is a project of
+  // another group already would leave that group, so ask first.
+  const addedFolder = useCallback(
+    (target: { groupId: string; name: string }, serverId: string, projectId: string) => {
+      const key = JSON.stringify([serverId, projectId]);
+      const current = groupOfProject(groups, parents[key] ?? key);
+      const from = current === target.groupId ? undefined : groups.find((group) => group.id === current);
+      if (from) setDialog({ kind: "move-project", key, from: from.name, groupId: target.groupId, name: target.name });
+      else startInGroup(target.groupId, key);
+    },
+    [groups, parents, startInGroup],
   );
   const openWorkspaceMenu = useCallback(
     (reference: WorkspaceRef) => setDialog({ kind: "workspace", reference }),
@@ -1910,7 +1923,16 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
             theme={view.theme}
             addFolder={addFolderCall}
             searchFolders={searchFoldersCall}
-            onAdded={(serverId, projectId) => addedFolder(dialog.groupId, serverId, projectId)}
+            onAdded={(serverId, projectId) => addedFolder(dialog, serverId, projectId)}
+            onClose={closeDialog}
+          />
+        ) : null}
+        {dialog?.kind === "move-project" ? (
+          <MoveProjectDialog
+            from={dialog.from}
+            to={dialog.name}
+            theme={view.theme}
+            onConfirm={() => startInGroup(dialog.groupId, dialog.key)}
             onClose={closeDialog}
           />
         ) : null}
