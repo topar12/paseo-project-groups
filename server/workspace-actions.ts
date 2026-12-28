@@ -8,13 +8,8 @@ import type {
   ProviderSubagent,
 } from "../shared/rpc";
 import { readCodexModels } from "./codex-models";
-import type { DaemonConnection } from "./daemon";
-import { createSubagentReader, READ_MS } from "./subagent-reader";
-
-/** The first line of a task, which can be a whole prompt. The sidebar has no room for more. */
-function firstLine(task: string | null | undefined): string | undefined {
-  return task?.split("\n").map((line) => line.trim()).find(Boolean)?.slice(0, 200);
-}
+import { createSubagentReader, READ_MS, subagentRow } from "../shared/subagent-reader";
+import { connectionLost, type DaemonConnection } from "./daemon";
 
 function records(value: unknown): Record<string, unknown>[] {
   if (!Array.isArray(value)) return [];
@@ -61,27 +56,25 @@ export function createWorkspaceActions(connection: DaemonConnection, lookup = re
       return connection.run(async (daemon, call) => {
         const hostId = daemon.getLastServerInfoMessage()?.serverId;
         const list = daemon.listProviderSubagents?.bind(daemon);
-        if (!hostId || !list) return { subagents: [], unread: [] };
+        if (!hostId || !list) return { hostId: hostId ?? null, subagents: [], unread: [] };
         const ids = [...new Set(parents.filter((ref) => ref.hostId === hostId).map((ref) => ref.id))];
         const subagents: ProviderSubagent[] = [];
         const codex: ProviderSubagent[] = [];
-        const { running, unread } = await readParents(ids, live, daemon, call, list);
+        /** Set once the connection takes no more requests: those parents were never asked. */
+        let refused = false;
+        const { running, unread } = await readParents(ids, live, {
+          key: daemon,
+          list: (id) => {
+            let sent = false;
+            return call(() => {
+              sent = true;
+              return list(id);
+            }).finally(() => { if (!sent) refused = true; });
+          },
+          lost: (error) => refused || connectionLost(daemon, error),
+        });
         for (const child of running) {
-          const item: ProviderSubagent = {
-            hostId, parentAgentId: child.parentAgentId, parentSubagentId: child.parentSubagentId ?? null,
-            id: child.id, title: child.title, status: child.status,
-          };
-          if (child.model) item.model = child.model;
-          if (child.thinkingOptionId) item.thinkingOptionId = child.thinkingOptionId;
-          if (child.subtitle) item.subtitle = child.subtitle;
-          const task = firstLine(child.description);
-          if (task) item.description = task;
-          // omp has no subtitle and writes "scout · model (provider)" in the title.
-          const split = child.provider === "omp" && !item.subtitle ? child.title?.lastIndexOf(" · ") ?? -1 : -1;
-          if (split > 0) {
-            item.title = child.title!.slice(0, split);
-            item.subtitle = child.title!.slice(split + 3);
-          }
+          const item = subagentRow(hostId, child);
           subagents.push(item);
           if (child.provider === "codex" && (!item.model || !item.thinkingOptionId)) codex.push(item);
         }
@@ -93,7 +86,7 @@ export function createWorkspaceActions(connection: DaemonConnection, lookup = re
             if (info?.thinkingOptionId) worker.thinkingOptionId ??= info.thinkingOptionId;
           }
         }
-        return { subagents, unread };
+        return { hostId, subagents, unread };
       }, { timeoutMs: READ_MS });
     },
 

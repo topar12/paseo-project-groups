@@ -1,5 +1,5 @@
 import type { AgentRef, WorkspaceRef } from "@getpaseo/plugin/client";
-import type { ProviderSubagent } from "../shared/rpc";
+import type { SidebarSubagent } from "./provider-subagents";
 
 interface AgentGroup {
   readonly key: string;
@@ -28,7 +28,7 @@ export function sameWorkspaceRef(
 export function agentRelationships(
   groups: readonly AgentGroup[],
   mode: "project" | "relation" = "project",
-  providerRows: readonly ProviderSubagent[] = [],
+  providerRows: readonly SidebarSubagent[] = [],
 ) {
   const rawAgents = new Map<string, AgentRef>();
   const workspaces = new Map<string, string>();
@@ -56,7 +56,7 @@ export function agentRelationships(
 
   // Provider ids are scoped to a real Paseo parent. These local row references
   // never go to useAgent or navigation.openAgent; only their owner can open.
-  const providers = new Map<string, ProviderSubagent & { owner: AgentRef }>();
+  const providers = new Map<string, SidebarSubagent & { owner: AgentRef }>();
   if (providerRows.length) {
     const parentKey = (host: string, id: string) => JSON.stringify([host, id]);
     const owners = new Map([...rawAgents.values()].map((agent) => [parentKey(agent.hostId, agent.id), agent]));

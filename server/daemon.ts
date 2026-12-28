@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import type { ProviderSubagent } from "../shared/rpc";
+import type { ListedSubagent } from "../shared/subagent-reader";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { connect } from "node:net";
@@ -33,16 +33,7 @@ export interface LocalDaemon {
       models?: unknown;
     }[];
   }>;
-  listProviderSubagents?(parentAgentId: string): Promise<{
-    subagents: readonly (Omit<ProviderSubagent, "hostId" | "parentSubagentId" | "description" | "model" | "thinkingOptionId" | "subtitle"> & {
-      parentSubagentId?: string | null;
-      provider?: string;
-      description?: string | null;
-      model?: string | null;
-      thinkingOptionId?: string | null;
-      subtitle?: string | null;
-    })[];
-  }>;
+  listProviderSubagents?(parentAgentId: string): Promise<{ subagents: readonly ListedSubagent[] }>;
   listProjects(): Promise<{ projects?: unknown }>;
   getProjectIcon(projectId: string): Promise<{ icon: DaemonIcon | null; error?: string | null }>;
   removeProject(projectId: string): Promise<{ removedWorkspaceIds?: readonly string[] }>;

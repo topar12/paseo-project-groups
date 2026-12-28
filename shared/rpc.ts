@@ -161,6 +161,8 @@ export const providerSubagentsRpc = defineRpc({
     live: z.boolean(),
   }),
   output: z.object({
+    /** The daemon's own host. It answers for no other. */
+    hostId: z.string().nullable(),
     subagents: z.array(providerSubagent),
     /** Ids of the parents that have not answered yet: worth asking for again later. */
     unread: z.array(z.string()),

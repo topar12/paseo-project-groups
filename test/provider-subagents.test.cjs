@@ -25,8 +25,8 @@ function providerHarness(workspaceLayout, getRows = () => rows) {
     agents: [{ ref: parent, workspace, parentAgent: null, id: parent.id, hostId: parent.hostId,
       title: "Parent", status: "running", background: false, provider: "codex" }],
     // Supply the same list the provider RPC returns through the query cache.
-    queryCache: ({ queryKey, enabled }) => ({
-      data: enabled && queryKey[1] === "provider-subagents" ? { subagents: getRows() } : undefined,
+    queryCache: ({ queryKey }) => ({
+      data: queryKey[1] === "provider-subagents" ? { subagents: getRows() } : undefined,
     }),
   });
 }
@@ -39,6 +39,17 @@ test("older apps without the panel API label and open the real parent", (t) => {
   act(() => button.props.onPress());
   assert.deepEqual(harness.openedAgents, [parent]);
   assert.deepEqual(harness.openedWorkspaces, []);
+});
+
+test("a subagent of another host opens the real parent, because its panel opens only on the plugin's host", (t) => {
+  const opened = [];
+  const harness = providerHarness((id) => ({ open: (input) => opened.push([id, input]) }),
+    () => rows.map((row) => ({ ...row, otherHost: true })));
+  const renderer = harness.mount();
+  t.after(() => harness.unmount());
+  act(() => renderer.root.findByProps({ accessibilityLabel: "Open parent conversation for Marks" }).props.onPress());
+  assert.deepEqual(harness.openedAgents.map((agent) => agent.id), [parent.id]);
+  assert.deepEqual(opened, []);
 });
 
 test("an unavailable subagent shows a message without switching to another conversation", (t) => {
@@ -311,8 +322,8 @@ test("the workspace row returns to the owner of a focused provider panel even af
         projectDisplayName: "App", labels: [], indicator: "done", pinnedAt: null, background: false }],
       agents: [other, parent].map((ref) => ({ ref, workspace, parentAgent: null, id: ref.id, hostId: ref.hostId,
         title: ref.id, status: "idle", background: false, provider: "codex" })),
-      queryCache: ({ queryKey, enabled }) => ({
-        data: enabled && queryKey[1] === "provider-subagents" ? { subagents: completed ? [] : rows } : undefined,
+      queryCache: ({ queryKey }) => ({
+        data: queryKey[1] === "provider-subagents" ? { subagents: completed ? [] : rows } : undefined,
       }),
       workspaceLayout: (id) => ({
         get: () => ({
@@ -339,26 +350,34 @@ test("the workspace row returns to the owner of a focused provider panel even af
 });
 
 /** The hook with the real query library: how that moves from one key to the next matters here. */
-function mountSubagents(t) {
+/** `hosts` are the other hosts that the app is connected to: host id -> its Paseo API. */
+function mountSubagents(t, hosts = {}) {
   const query = require("@tanstack/react-query");
   const requests = [];
+  const rpc = ({ parents }) => new Promise((resolve, reject) => {
+    requests.push({
+      ids: Array.from(parents, (item) => item.id),
+      answer: (subagents, unread) => resolve({ hostId: "host-a", subagents, unread }),
+      fail: () => reject(new Error("No connection")),
+    });
+  });
   const load = createLoader({
     "@tanstack/react-query": query,
     "@getpaseo/plugin/client": {
-      useRpc: () => ({ parents }) => new Promise((resolve, reject) => {
-        requests.push({
-          ids: parents.map((item) => item.id),
-          answer: (subagents, unread) => resolve({ subagents, unread }),
-          fail: () => reject(new Error("No connection")),
-        });
-      }),
+      // The app returns the same function on every render too.
+      useRpc: () => rpc,
+      getPaseoClient: (hostId) => {
+        if (!hosts[hostId]) throw new Error(`Paseo host is disconnected: ${hostId}`);
+        return hosts[hostId];
+      },
     },
   });
   const { useProviderSubagents } = load("client/provider-subagents.ts");
   const client = new query.QueryClient();
   let rendered = [];
+  let list = [];
   const Probe = ({ live, idle }) => {
-    const list = useProviderSubagents([{ key: "live", items: live }, { key: "idle", items: idle }]);
+    list = useProviderSubagents([{ key: "live", items: live }, { key: "idle", items: idle }]);
     rendered = Array.from(list, (item) => item.id);
     return null;
   };
@@ -380,6 +399,7 @@ function mountSubagents(t) {
   };
   return {
     rendered: () => rendered,
+    rows: () => list,
     /** The parents of every request without an answer. */
     open: () => requests.map((request) => request.ids),
     show: (live, idle) => act(async () => {
@@ -464,4 +484,82 @@ test("when an agent starts or stops, only that one is asked again and not every 
   assert.deepEqual(open(), [["b"]]);
   await answer(["b"], [work("found", b)]);
   assert.deepEqual(rendered(), ["found"]);
+});
+
+/** The app's API for another host. `answers` maps an agent id to a promise of its subagents. */
+function otherHost(answers, calls = []) {
+  return {
+    agents: {
+      ref: (id) => ({
+        providerSubagents: {
+          list: async () => {
+            calls.push(id);
+            return { subagents: await answers[id] ?? [] };
+          },
+        },
+      }),
+    },
+  };
+}
+
+test("subagents of other hosts come through the app, and a slow host holds up only its own", async (t) => {
+  const [far, idle] = ["far", "far-idle"].map((id) => ref("agent", "host-b", id));
+  const calls = [];
+  let answerFar;
+  const hosts = {
+    "host-b": otherHost({
+      far: new Promise((resolve) => { answerFar = resolve; }),
+      "far-idle": [{ ...rows[0], hostId: undefined, id: "done", parentAgentId: "far-idle", status: "completed" }],
+    }, calls),
+  };
+  const { show, answer, open, rendered, rows: shown, tick } = mountSubagents(t, hosts);
+
+  await show([parent, far], [idle]);
+  assert.deepEqual(open(), [["main"], ["far"], ["far-idle"]], "until the plugin's host is known");
+  await answer(["main"], [{ ...rows[0], id: "near" }]);
+  assert.deepEqual(rendered(), ["near"], "the other host has not answered yet");
+  await answer(["far"]);
+  await answer(["far-idle"]);
+  assert.deepEqual(rendered(), ["near"]);
+
+  await act(async () => { answerFar([{ id: "away", parentAgentId: "far", provider: "claude", title: "Scout", status: "running",
+    description: "Check the layout\nprivate details", subtitle: "Scout · Opus 5.6 · High", cwd: "/path" }]); });
+  await tick(0);
+  assert.deepEqual(rendered(), ["near", "away"]);
+  assert.deepEqual(plain(shown()[1]), { hostId: "host-b", otherHost: true, parentAgentId: "far", parentSubagentId: null, id: "away",
+    title: "Scout", status: "running", description: "Check the layout", subtitle: "Scout · Opus 5.6 · High" });
+
+  // From now on the plugin's daemon is asked only for its own host, and an idle agent not at all.
+  calls.length = 0;
+  await tick(4_000);
+  assert.deepEqual(open(), [["main"]]);
+  assert.deepEqual(calls, ["far"]);
+});
+
+test("a host that is offline is asked again, and an app without the subagent API shows none", async (t) => {
+  const [far, idle, old] = [["host-b", "far"], ["host-b", "far-idle"], ["host-c", "old"]].map(([host, id]) => ref("agent", host, id));
+  const work = (id) => [{ ...rows[0], id: `${id}-work`, parentAgentId: id }];
+  const hosts = { "host-c": { agents: { ref: () => ({}) } } };
+  const { show, answer, tick, rendered } = mountSubagents(t, hosts);
+
+  await show([parent, far, old], [idle]);
+  for (const id of ["main", "far", "old", "far-idle"]) await answer([id]);
+  await tick(1_000); // One more try, as for every request.
+  assert.deepEqual(rendered(), []);
+
+  hosts["host-b"] = otherHost({ far: work("far"), "far-idle": work("far-idle") });
+  await tick(10_000);
+  assert.deepEqual(rendered(), ["far-work", "far-idle-work"]);
+
+  // It goes offline again: what was at work stays until it can answer.
+  const online = hosts["host-b"];
+  delete hosts["host-b"];
+  await tick(4_000);
+  await tick(1_000);
+  assert.deepEqual(rendered(), ["far-work", "far-idle-work"]);
+  hosts["host-b"] = otherHost({});
+  await tick(4_000);
+  await tick(4_000);
+  assert.deepEqual(rendered(), []);
+  assert.notEqual(online, hosts["host-b"]);
 });

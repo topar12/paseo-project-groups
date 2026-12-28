@@ -780,7 +780,7 @@ function ProviderRow({ row, indent, sidebar, tree = false, stem = false }: {
         tree={tree}
         stem={stem}
         indicator="running"
-        action={{ key: agent.key, open: () => sidebar.open(agent), parent: !openSubagent }}
+        action={{ key: agent.key, open: () => sidebar.open(agent), parent: !openSubagent || item.otherHost }}
       />
     </RelationAnchor>
   );

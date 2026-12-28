@@ -1135,7 +1135,7 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
   const { openSubagent } = useViewActions();
   const openAgent = useCallback((agent: AgentRef) => {
     const worker = relationships.providers.get(agent.key);
-    if (!worker || !openSubagent) {
+    if (!worker || !openSubagent || worker.otherHost) {
       view.navigation.openAgent(worker?.owner ?? agent);
       return;
     }

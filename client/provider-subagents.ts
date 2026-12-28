@@ -1,15 +1,25 @@
-import { useRpc, type AgentRef } from "@getpaseo/plugin/client";
+import { getPaseoClient, useRpc, type AgentRef } from "@getpaseo/plugin/client";
 import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
-import { useQuery } from "@tanstack/react-query";
-import { useMemo, useRef, useState, type RefObject } from "react";
+import { useQueries } from "@tanstack/react-query";
+import { useMemo, useRef, useState } from "react";
 import { providerSubagentsRpc, type ProviderSubagent } from "../shared/rpc";
+import { createSubagentReader, subagentRow, type SubagentSource } from "../shared/subagent-reader";
 
 type Parents = RpcInput<typeof providerSubagentsRpc>["parents"];
-type Answer = RpcOutput<typeof providerSubagentsRpc>;
+/** `otherHost`: Paseo opens a subagent's own panel only on the plugin's host. */
+export type SidebarSubagent = ProviderSubagent & { otherHost?: true };
+type Answer = Omit<RpcOutput<typeof providerSubagentsRpc>, "hostId" | "subagents"> & { subagents: SidebarSubagent[] };
 /** The answer of every idle parent that needs no new question, also while it is on its way. */
 type Asked = Map<string, Promise<Answer>>;
 
-const EMPTY: readonly ProviderSubagent[] = [];
+/** One request: the agents of one host, at work or idle. */
+interface ParentList {
+  hostId: string;
+  live: boolean;
+  parents: Parents;
+}
+
+const EMPTY: readonly SidebarSubagent[] = [];
 const NOTHING: Promise<Answer> = Promise.resolve({ subagents: [], unread: [] });
 
 /** Asks only for the parents that are new here, have subagents at work or gave no answer yet. */
@@ -37,50 +47,88 @@ async function readIdle(parents: Parents, asked: Asked, read: (parents: Parents)
   return { subagents: answers.flatMap((item) => item.subagents), unread: answers.flatMap((item) => item.unread) };
 }
 
-// Only poll live parents and those whose children are still working. For parents without an answer
-// ask now and then: the daemon side decides when each of them gets another try.
-function useProviderList(
-  refs: readonly AgentRef[],
-  live: boolean,
-  shown: RefObject<readonly ProviderSubagent[]>,
-  asked: Asked,
-) {
-  const call = useRpc(providerSubagentsRpc);
-  const read = (some: Parents) => call({ parents: some, live });
-  const parents = refs.map(({ hostId, id }) => ({ hostId, id }));
-  const { data, isPending } = useQuery({
-    queryKey: ["project-groups", "provider-subagents", live, parents],
-    enabled: parents.length > 0,
-    queryFn: () => live ? read(parents) : readIdle(parents, asked, read),
-    refetchInterval: (query) => {
-      if (live || query.state.data?.subagents.some((item) => item.status === "running")) return 4000;
-      return query.state.data?.unread.length ? 10_000 : false;
+const readParents = createSubagentReader();
+
+/** Added to agent handles in Paseo 0.23. */
+type SubagentHandle = { providerSubagents?: { list(): ReturnType<SubagentSource["list"]> } };
+
+/** The plugin's daemon answers only for its own host. The app is connected to the others. */
+async function readThroughApp(hostId: string, parents: Parents, live: boolean): Promise<Answer> {
+  // Throws while the host is offline: the query keeps its rows and asks again.
+  const client = getPaseoClient(hostId);
+  const handle = (id: string) => client.agents.ref(id) as SubagentHandle;
+  if (!parents.length || !handle(parents[0]!.id).providerSubagents) return NOTHING;
+  const { running, unread } = await readParents(parents.map(({ id }) => id), live, {
+    key: client,
+    list: (id) => handle(id).providerSubagents!.list(),
+    lost: () => {
+      try {
+        return getPaseoClient(hostId) !== client;
+      } catch {
+        return true;
+      }
     },
-    retry: 1,
-    // A cached answer for the same parents would bring back subagents that have finished since.
-    gcTime: 0,
   });
-  // An agent that starts or stops moves to the other list, and both lists ask again. Until they have
-  // their answers, its subagents stay as they were.
-  const kept = useMemo(
-    () => shown.current.filter((item) =>
-      parents.some((parent) => parent.id === item.parentAgentId && parent.hostId === item.hostId)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [JSON.stringify(parents)],
-  );
-  return data?.subagents ?? (isPending ? kept : EMPTY);
+  return { subagents: running.map((child) => ({ ...subagentRow(hostId, child), otherHost: true })), unread };
+}
+
+function parentLists(groups: readonly { key: string; items: readonly AgentRef[] }[]): ParentList[] {
+  return ["live", "idle"].flatMap((key) => {
+    const hosts = new Map<string, ParentList>();
+    for (const { hostId, id } of groups.find((group) => group.key === key)?.items ?? []) {
+      const list = hosts.get(hostId) ?? { hostId, live: key === "live", parents: [] };
+      hosts.set(hostId, list);
+      list.parents.push({ hostId, id });
+    }
+    return [...hosts.values()];
+  });
 }
 
 export function useProviderSubagents(groups: readonly { key: string; items: readonly AgentRef[] }[]) {
-  /** What both lists showed last. */
+  const call = useRpc(providerSubagentsRpc);
+  /** The host of the daemon behind `call`, once it has answered. */
+  const own = useMemo<{ hostId?: string }>(() => ({}), [call]);
+  /** What the sidebar showed last. */
   const shown = useRef(EMPTY);
   const [asked] = useState<Asked>(() => new Map());
-  const running = groups.find((group) => group.key === "live")?.items ?? [];
+  const lists = useMemo(() => parentLists(groups), [groups]);
   // Once they stop, they are asked again.
-  for (const { id } of running) asked.delete(id);
-  const live = useProviderList(running, true, shown, asked);
-  const idle = useProviderList(groups.find((group) => group.key === "idle")?.items ?? [], false, shown, asked);
-  const rows = useMemo(() => [...live, ...idle], [live, idle]);
+  for (const { live, parents } of lists) if (live) for (const { id } of parents) asked.delete(id);
+
+  async function read({ hostId, live }: ParentList, parents: Parents): Promise<Answer> {
+    if (!own.hostId || own.hostId === hostId) {
+      const answer = await call({ parents, live });
+      own.hostId ??= answer.hostId ?? undefined;
+      if (!own.hostId || own.hostId === hostId) return answer;
+    }
+    return readThroughApp(hostId, parents, live);
+  }
+
+  // Each host has its own requests, so a slow one holds up only its own subagents.
+  const rows = useQueries({
+    queries: lists.map((list) => ({
+      queryKey: ["project-groups", "provider-subagents", list.live, list.parents],
+      queryFn: () => list.live ? read(list, list.parents) : readIdle(list.parents, asked, (some) => read(list, some)),
+      // Only poll live parents and those whose children are still working. For parents without an answer
+      // ask now and then: the reader decides when each of them gets another try.
+      refetchInterval: (query: { state: { status: string; data?: Answer } }) => {
+        const { status, data } = query.state;
+        if (list.live || data?.subagents.some((item) => item.status === "running")) return 4000;
+        return status === "error" || data?.unread.length ? 10_000 : false;
+      },
+      retry: 1,
+      // A cached answer for the same parents would bring back subagents that have finished since.
+      gcTime: 0,
+    })),
+    combine: (results) => results.flatMap(({ data, isPending }, index) => {
+      if (data) return data.subagents;
+      if (!isPending) return EMPTY;
+      // An agent that starts or stops moves to the other list, and both lists ask again. Until they
+      // have their answers, its subagents stay as they were.
+      const { hostId, parents } = lists[index]!;
+      return shown.current.filter((item) => item.hostId === hostId && parents.some(({ id }) => id === item.parentAgentId));
+    }),
+  });
   shown.current = rows;
   return rows;
 }
