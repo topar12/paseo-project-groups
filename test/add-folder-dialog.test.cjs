@@ -52,6 +52,10 @@ function mountSidebar(t, answers, search, options = {}) {
       .findAll((node) => node.type === "Pressable" && node.props.accessibilityState?.selected !== undefined)
       .filter((node) => node.findAll((child) => child.props.name === "Folder").length > 0)
       .map((node) => (node.props.accessibilityState.selected ? `* ${node.props.accessibilityLabel}` : node.props.accessibilityLabel));
+  const hostChoices = () =>
+    renderer.root
+      .findAll((node) => node.type === "Pressable" && node.props.accessibilityRole === "radio")
+      .map((node) => (node.props.accessibilityState.checked ? `* ${node.props.accessibilityLabel}` : node.props.accessibilityLabel));
   const type = (text) => act(async () => field().props.onChangeText(text));
   const text = () => [renderer.toJSON()].flat().map(textOf).join("\n");
   const dialogs = () => renderer.root.findAll((node) => node.props.title !== undefined && node.props.onOpenChange);
@@ -59,15 +63,83 @@ function mountSidebar(t, answers, search, options = {}) {
     await press("New workspace in Work");
     await press("Add folder…");
   };
-  return { harness, calls, press, field, button, buttons, rows, type, text, dialogs, open };
+  return { harness, calls, press, field, button, buttons, rows, hostChoices, type, text, dialogs, open };
 }
 
-test("Add folder… starts in the group's project folder and names the plugin's host", async (t) => {
-  const { field, text, dialogs, open } = mountSidebar(t, []);
+test("Add folder… starts in the group's project folder on the plugin's host", async (t) => {
+  const { field, text, dialogs, hostChoices, open } = mountSidebar(t, []);
   await open();
   assert.equal(dialogs()[0].props.title, "Add a folder to Work");
   assert.equal(field().props.defaultValue, "/work/");
   assert.match(text(), /A name searches your home folder\. A full path lists the folders in it\./);
+  assert.deepEqual(hostChoices(), ["* MacBook", "Linux Box"]);
+});
+
+const loft = { ref: ref("workspace", "host-b", "wks-loft"), hostId: "host-b", id: "wks-loft", name: "main", title: "main",
+  project: remote, projectDisplayName: "Remote", status: "done", indicator: "done", background: false, pinnedAt: null,
+  labels: [], createdAt: "2026-01-01T10:00:00Z", lastPromptAt: null };
+
+/** The app's interface to host-b, where only a full path can be opened. */
+function otherHost(answer) {
+  const opened = [];
+  const getPaseoClient = (host) => ({ workspaces: { open: async ({ cwd }) => {
+    opened.push([host, cwd]);
+    return answer(cwd);
+  } } });
+  return { opened, client: { getPaseoClient } };
+}
+
+test("a folder on another host is added by its full path, joins the group and opens its workspace", async (t) => {
+  const { opened, client } = otherHost(() => ({ id: "wks-loft", projectId: "prj-remote" }));
+  const searches = [];
+  const { harness, calls, field, press, button, rows, type, text, dialogs, hostChoices, open } = mountSidebar(t, [],
+    async ({ query }) => { searches.push(query); return { folders: [], error: null, supported: true }; },
+    { client, workspaces: [loft] });
+  await open();
+  await press("Linux Box");
+  assert.deepEqual(hostChoices(), ["MacBook", "* Linux Box"]);
+  // The path of the group's project on the other host means nothing here.
+  assert.equal(field().props.defaultValue, "~/");
+  assert.match(text(), /Enter the full path of a folder on Linux Box\./);
+  searches.length = 0;
+  await type("loft");
+  await searched();
+  assert.equal(button("Add").props.disabled, true);
+  await type("C:\\work\\loft");
+  assert.deepEqual(rows(), ["* C:\\work\\loft, Add this path"]);
+  await type("/srv/remote");
+  await searched();
+  assert.deepEqual(searches, [], "its folders are not searched on the plugin's host");
+  await press("Add");
+  assert.deepEqual(opened, [["host-b", "/srv/remote"]]);
+  assert.deepEqual(calls, [], "nothing is added on the plugin's host");
+  assert.equal(dialogs().length, 0);
+  assert.deepEqual(harness.savedGroups.at(-1).groups, [{ id: "g1", name: "Work", projects: [alpha.key, remote.key] }]);
+  assert.deepEqual(harness.openedWorkspaces.map((item) => item.key), [loft.ref.key]);
+  assert.deepEqual(harness.openedProjects, []);
+});
+
+test("a group with projects on one other host starts there, and a refusal stays in the dialog", async (t) => {
+  const { client } = otherHost(async (cwd) => { throw new Error(`Directory not found: ${cwd}`); });
+  const { harness, field, press, type, text, hostChoices, open } = mountSidebar(t, [], undefined,
+    { client, groups: [{ id: "g1", name: "Work", projects: [remote.key] }] });
+  await open();
+  assert.deepEqual(hostChoices(), ["MacBook", "* Linux Box"]);
+  assert.equal(field().props.defaultValue, "/srv/");
+  await type("/srv/none");
+  await press("Add");
+  assert.match(text(), /Couldn't add the folder\. .*Directory not found: \/srv\/none/);
+  assert.deepEqual(harness.savedGroups, []);
+  await press("MacBook");
+  assert.equal(field().props.defaultValue, "~/");
+  assert.doesNotMatch(text(), /Directory not found/);
+});
+
+test("a host that is offline cannot be chosen", async (t) => {
+  const hosts = [{ serverId: "host-a", label: "MacBook", status: "online" }, { serverId: "host-b", label: "Linux Box", status: "offline" }];
+  const { text, hostChoices, open } = mountSidebar(t, [], undefined, { client: { useHosts: () => hosts } });
+  await open();
+  assert.deepEqual(hostChoices(), []);
   assert.match(text(), /The folder is added on MacBook\./);
 });
 

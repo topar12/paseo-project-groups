@@ -12,6 +12,7 @@ import { Icon, Modal, ScrollView, TextInput, copyText, useToast } from "@getpase
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { DialogButton } from "./dialog-button";
+import { openFolderOn } from "./host-folder";
 import { useT } from "./i18n";
 import { DIALOG } from "./look";
 import { labelColors, labelKey, useLabelCatalog } from "./labels";
@@ -438,18 +439,28 @@ export function NewWorkspaceDialog({
 export type AddFolderResult = RpcOutput<typeof addFolderRpc>;
 export type FolderSearchResult = RpcOutput<typeof folderSuggestionsRpc>;
 
+type FolderHost = { serverId: string; label: string };
+
 type AddFolderProps = {
   title: string;
-  /** The host the folder goes to, once it is known. */
-  hostId: string | null;
-  /** Its name, shown when the sidebar has projects from several hosts. */
+  /** Its name, shown when the sidebar has projects from several hosts but only one can be chosen. */
   host: string | null;
   theme: Theme;
   addFolder: (input: { path: string; create: boolean }) => Promise<AddFolderResult>;
   /** Must keep its identity between renders, as `useRpc` does: a new function searches again. */
   searchFolders: (input: { query: string }) => Promise<FolderSearchResult>;
-  onAdded: (serverId: string, projectId: string) => void;
+  /** `workspaceId` comes from another host, where the folder already has a workspace. */
+  onAdded: (serverId: string, projectId: string, workspaceId?: string) => void;
   onClose: () => void;
+};
+
+type AddFolderFormProps = AddFolderProps & {
+  /** The host the folder goes to, once it is known. */
+  hostId: string | null;
+  /** The name of a host other than the plugin's. Only a typed path works there. */
+  remote: string | null;
+  /** Above the path field. */
+  children: ReactNode;
 };
 
 /** The folder that holds `root`, with a trailing separator, so the user types only the new name. */
@@ -460,15 +471,81 @@ export function parentFolder(root: string | null | undefined): string {
 }
 
 /**
- * Searches the host's folders or takes a full path, and adds the chosen folder as a project on the
- * plugin's host, like Paseo's own Open project field. `sample` is a project of the group whose
- * parent folder fills the field.
+ * Searches the folders of the plugin's host or takes a full path, and adds the chosen folder as a
+ * project, like Paseo's own Open project field. On another host it takes a full path only. The
+ * dialog starts with the host that has all of the group's projects, and the field with the parent
+ * folder of one of them.
  */
-export function AddFolderDialog({ sample, ...props }: AddFolderProps & { sample: ProjectRef | null }) {
-  return sample ? <SampleFolder sample={sample} {...props} /> : <AddFolderForm {...props} initialPath="~/" />;
+export function AddFolderDialog({
+  projects,
+  hosts,
+  pluginHost,
+  ...props
+}: AddFolderProps & {
+  /** The group's projects. */
+  projects: readonly ProjectRef[];
+  /** The hosts that can take a folder now. */
+  hosts: readonly FolderHost[];
+  /** Null until it is known. */
+  pluginHost: string | null;
+}) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const choices = pluginHost !== null && hosts.length > 1 ? hosts : [];
+  const only = projects.every((project) => project.hostId === projects[0].hostId) ? projects[0]?.hostId : undefined;
+  const wanted = choices.find((host) => host.serverId === (picked ?? only));
+  const hostId = wanted?.serverId ?? pluginHost;
+  const sample = projects.find((project) => project.hostId === (hostId ?? only));
+  const form = {
+    ...props,
+    hostId,
+    remote: wanted && hostId !== pluginHost ? wanted.label : null,
+    children: choices.length > 0 ? (
+      <HostPicker hosts={choices} value={hostId} theme={props.theme} onChange={setPicked} />
+    ) : null,
+  };
+  // Another host has other folders, so its form starts anew.
+  const key = form.remote === null ? "own" : hostId;
+  return sample
+    ? <SampleFolder key={key} sample={sample} {...form} />
+    : <AddFolderForm key={key} {...form} initialPath="~/" />;
 }
 
-function SampleFolder({ sample, ...props }: AddFolderProps & { sample: ProjectRef }) {
+function HostPicker({ hosts, value, theme, onChange }: {
+  hosts: readonly FolderHost[];
+  value: string | null;
+  theme: Theme;
+  onChange: (serverId: string) => void;
+}) {
+  const title = useT()("folder.hostLabel");
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel={title} style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+      {hosts.map(({ serverId, label }) => {
+        const selected = serverId === value;
+        return (
+          <Pressable
+            key={serverId}
+            accessibilityRole="radio"
+            accessibilityLabel={label}
+            accessibilityState={{ checked: selected }}
+            aria-checked={selected}
+            onPress={() => { if (!selected) onChange(serverId); }}
+            style={({ hovered }: PressState) => ({
+              flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%",
+              paddingHorizontal: 12, paddingVertical: DIALOG.buttonPadding - 1, borderRadius: 999, borderWidth: 1,
+              borderColor: selected ? theme.colors.accent : theme.colors.border,
+              backgroundColor: selected || hovered ? theme.colors.surface2 : undefined,
+            })}
+          >
+            <Icon name={selected ? "Check" : "Server"} size={14} color={selected ? theme.colors.accent : theme.colors.foregroundMuted} />
+            <Text numberOfLines={1} style={{ flexShrink: 1, color: theme.colors.foreground, fontSize: 13 }}>{label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+function SampleFolder({ sample, ...props }: AddFolderFormProps & { sample: ProjectRef }) {
   const root = useProject(sample, (item) => item.rootPath);
   return <AddFolderForm {...props} initialPath={parentFolder(root)} />;
 }
@@ -551,13 +628,15 @@ function AddFolderForm({
   title,
   hostId,
   host,
+  remote,
+  children,
   theme,
   initialPath,
   addFolder,
   searchFolders,
   onAdded,
   onClose,
-}: AddFolderProps & { initialPath: string }) {
+}: AddFolderFormProps & { initialPath: string }) {
   const t = useT();
   // The field stays uncontrolled so typing with an input method is never cut short. Opening a
   // folder from the list mounts a new field that starts with that folder's path.
@@ -584,7 +663,7 @@ function AddFolderForm({
   }, [hostId]);
 
   useEffect(() => {
-    if (!text) {
+    if (!text || remote !== null) {
       setSearch(null);
       return;
     }
@@ -612,14 +691,14 @@ function AddFolderForm({
       current = false;
       clearTimeout(timer);
     };
-  }, [text, searchFolders]);
+  }, [remote, text, searchFolders]);
 
   // Earlier results stay on screen while a new search runs, but only a picked row or the typed
   // path counts until it answers, so Return never adds a folder from an older search.
-  const waiting = text.length > 0 && search?.query !== text;
+  const waiting = remote === null && text.length > 0 && search?.query !== text;
   const found = search?.folders ?? [];
   const typed: FolderChoice[] =
-    isFullPath(text) && !found.some((folder) => folder.path === text || folder.detail === text)
+    (isFullPath(text) || (remote !== null && /^[a-z]:[\\/]/i.test(text))) && !found.some((folder) => folder.path === text || folder.detail === text)
       ? [{ path: text, title: text, detail: t("folder.thisPath"), inside: null }]
       : [];
   const rows = [...typed, ...found];
@@ -640,10 +719,12 @@ function AddFolderForm({
     if (busy) return;
     setBusy(true);
     setError(null);
-    addFolder({ path, create }).then(
+    const adding: Promise<AddFolderResult & { workspaceId?: string }> =
+      remote !== null && hostId !== null ? openFolderOn(hostId, path) : addFolder({ path, create });
+    adding.then(
       (result) => {
         setBusy(false);
-        if (result.status === "added") return onAdded(result.serverId, result.projectId);
+        if (result.status === "added") return onAdded(result.serverId, result.projectId, result.workspaceId);
         if (result.status === "missing") return setMissing(result.path);
         setMissing(null);
         setError(
@@ -693,6 +774,7 @@ function AddFolderForm({
   return (
     <Modal title={title} open onOpenChange={closeOnDismiss(onClose)}>
       <Modal.Content>
+        {children}
         <View style={{ flexDirection: "row", gap: 10 }}>
           <TextInput
             key={field.key}
@@ -706,7 +788,7 @@ function AddFolderForm({
             onSubmitEditing={() => (chosen ? run(chosen.path, false) : undefined)}
             blurOnSubmit={BLUR_ON_RETURN}
             editable={!busy}
-            placeholder={t("folder.search")}
+            placeholder={t(remote === null ? "folder.search" : "folder.pathLabel")}
             placeholderTextColor={theme.colors.foregroundMuted}
             style={{
               flex: 1,
@@ -732,7 +814,7 @@ function AddFolderForm({
           ) : null}
         </View>
         {rows.length > 0 ? (
-          <ScrollView style={{ maxHeight: 240 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+          <ScrollView style={{ maxHeight: 240, flexGrow: 0 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
             {rows.map((row) => (
               <FolderRow
                 key={row.path}
@@ -747,8 +829,8 @@ function AddFolderForm({
         ) : null}
         {notice !== null ? hint(notice) : null}
         {search?.error ? <Body theme={theme} tone="warning">{t("folder.searchFailed", { reason: search.error })}</Body> : null}
-        {hint(t("folder.hint"))}
-        {host ? hint(t("folder.host", { host })) : null}
+        {hint(remote === null ? t("folder.hint") : t("folder.hintOther", { host: remote }))}
+        {host && !children ? hint(t("folder.host", { host })) : null}
         {missing !== null ? <Body theme={theme}>{t("folder.missing", { path: missing })}</Body> : null}
         {error !== null ? <Body theme={theme} tone="warning">{error}</Body> : null}
         <Buttons>

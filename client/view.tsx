@@ -156,7 +156,7 @@ type Dialog =
   | { kind: "delete-group"; group: ProjectGroup }
   | { kind: "new-workspace"; groupId: string; name: string }
   | { kind: "add-folder"; groupId: string; name: string }
-  | { kind: "move-project"; key: string; from: string; groupId: string; name: string }
+  | { kind: "move-project"; key: string; open: string; from: string; groupId: string; name: string }
   | { kind: "group"; group: ProjectGroup }
   | { kind: "decorate"; target: DecorateTarget };
 
@@ -1296,7 +1296,7 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
     },
     [groups, projectsInGroup],
   );
-  /** A project added from a group's + opens once the app lists it. */
+  /** What was added from a group's + opens once the app lists it: a project, or a workspace on another host. */
   const [opening, setOpening] = useState<string | null>(null);
   useEffect(() => {
     if (opening === null) return;
@@ -1306,12 +1306,18 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
       view.navigation.openProject(reference);
       return;
     }
+    const workspace = allWorkspaces.flatMap((group) => group.items).find((item) => item.key === opening);
+    if (workspace) {
+      setOpening(null);
+      view.navigation.openWorkspace(workspace);
+      return;
+    }
     // The project stays in its group; only the automatic opening gives up.
     const timer = setTimeout(() => setOpening(null), 15_000);
     return () => clearTimeout(timer);
-  }, [byKey, opening, view.navigation]);
+  }, [allWorkspaces, byKey, opening, view.navigation]);
   const startInGroup = useCallback(
-    (groupId: string, key: string) => {
+    (groupId: string, key: string, open: string) => {
       setDialog(null);
       void savePlacement(({ groups, parents }) => {
         if (!groups.some((group) => group.id === groupId)) return null;
@@ -1320,19 +1326,20 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
         return placeProject(groups, parents, key, { kind: "into-group", groupId });
       });
       reveal([`g:${groupId}`]);
-      setOpening(key);
+      setOpening(open);
     },
     [reveal, savePlacement],
   );
   // Paseo has one project per folder, and a project is in one group. A folder that is a project of
   // another group already would leave that group, so ask first.
   const addedFolder = useCallback(
-    (target: { groupId: string; name: string }, serverId: string, projectId: string) => {
+    (target: { groupId: string; name: string }, serverId: string, projectId: string, workspaceId?: string) => {
       const key = JSON.stringify([serverId, projectId]);
+      const open = workspaceId ? JSON.stringify([serverId, workspaceId]) : key;
       const current = groupOfProject(groups, parents[key] ?? key);
       const from = current === target.groupId ? undefined : groups.find((group) => group.id === current);
-      if (from) setDialog({ kind: "move-project", key, from: from.name, groupId: target.groupId, name: target.name });
-      else startInGroup(target.groupId, key);
+      if (from) setDialog({ kind: "move-project", key, open, from: from.name, groupId: target.groupId, name: target.name });
+      else startInGroup(target.groupId, key, open);
     },
     [groups, parents, startInGroup],
   );
@@ -2024,16 +2031,14 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
         {dialog?.kind === "add-folder" ? (
           <AddFolderDialog
             title={t("folder.title", { name: dialog.name })}
-            sample={(() => {
-              const choices = projectsInGroup(dialog.groupId);
-              return choices.find((reference) => reference.hostId === pluginHost) ?? choices[0] ?? null;
-            })()}
-            hostId={pluginHost ?? null}
+            projects={projectsInGroup(dialog.groupId)}
+            hosts={hosts.filter((host) => host.status === "online")}
+            pluginHost={pluginHost ?? null}
             host={multiHost && typeof pluginHost === "string" ? hostLabel(pluginHost) : null}
             theme={view.theme}
             addFolder={addFolderCall}
             searchFolders={searchFoldersCall}
-            onAdded={(serverId, projectId) => addedFolder(dialog, serverId, projectId)}
+            onAdded={(...added) => addedFolder(dialog, ...added)}
             onClose={closeDialog}
           />
         ) : null}
@@ -2042,7 +2047,7 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
             from={dialog.from}
             to={dialog.name}
             theme={view.theme}
-            onConfirm={() => startInGroup(dialog.groupId, dialog.key)}
+            onConfirm={() => startInGroup(dialog.groupId, dialog.key, dialog.open)}
             onClose={closeDialog}
           />
         ) : null}

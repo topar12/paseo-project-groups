@@ -286,6 +286,7 @@ function makeHarness({
   activeWorkspace = null,
   rpc = {},
   paseo = {},
+  client = {},
   queryCache,
   openExternalUrl,
   workspaceLayout,
@@ -429,6 +430,8 @@ function makeHarness({
     useRpc: (definition) => rpc[definition.name] ?? noRpc,
     // `paseo` stands in for the app's Paseo API, for tests that need to see a call such as an archive.
     usePaseo: () => paseo,
+    // `client` replaces single exports, for tests that need other hosts.
+    ...client,
   };
 
   const load = createLoader({

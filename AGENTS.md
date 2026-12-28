@@ -31,7 +31,8 @@ contributor's own setup and is never committed.
 - `client/display-menu.tsx`, `client/look.tsx`: display options. `client/settings-screen.tsx`:
   appearance settings page.
 - `client/dialogs.tsx`, `client/decor.tsx`, `client/labels.tsx`: menus, colors and icons, labels.
-  `client/dialog-button.tsx`: the button every dialog uses.
+  `client/dialog-button.tsx`: the button every dialog uses. `client/host-folder.ts`: a folder on
+  a host other than the plugin's.
 - `client/messages.ts` + `client/i18n.ts`: translations.
 - `shared/settings.ts`: daemon-side settings (groups, decorations, manual workspace order).
   Appearance and folding are per device. `server/`: daemon-side actions (project icons, remove
