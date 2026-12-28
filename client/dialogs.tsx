@@ -10,7 +10,7 @@ import {
 } from "@getpaseo/plugin/client";
 import { Icon, Modal, ScrollView, TextInput, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
 import { DialogButton } from "./dialog-button";
 import { useT } from "./i18n";
 import { DIALOG } from "./look";
@@ -25,6 +25,12 @@ import type { ProjectGroup } from "../shared/settings";
 type Theme = PluginSidebarViewProps["theme"];
 /** What a Pressable tells its style. Only react-native-web knows about the pointer over it. */
 type PressState = { pressed: boolean; hovered?: boolean };
+
+/**
+ * On the web a field lets go of the focus on Return. The dialog gives it to its close button, and the
+ * next Return closes the dialog. Phones close the keyboard that way, to show the buttons below it.
+ */
+const BLUR_ON_RETURN = Platform.OS !== "web";
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -698,6 +704,7 @@ function AddFolderForm({
             onChangeText={edited}
             // Return only adds; creating a missing folder takes the button.
             onSubmitEditing={() => (chosen ? run(chosen.path, false) : undefined)}
+            blurOnSubmit={BLUR_ON_RETURN}
             editable={!busy}
             placeholder={t("folder.search")}
             placeholderTextColor={theme.colors.foregroundMuted}
@@ -891,6 +898,7 @@ export function WorkspaceMenuDialog({
               draftName.current = text;
             }}
             onSubmitEditing={submit}
+            blurOnSubmit={BLUR_ON_RETURN}
             editable={!busy}
             placeholder={t("workspace.namePlaceholder")}
             placeholderTextColor={theme.colors.foregroundMuted}
@@ -1162,6 +1170,7 @@ function WorkspaceLabelsDialog({
             value={draft}
             onChangeText={setDraft}
             onSubmitEditing={add}
+            blurOnSubmit={BLUR_ON_RETURN}
             editable={!busy}
             placeholder={t("workspace.newLabelPlaceholder")}
             placeholderTextColor={theme.colors.foregroundMuted}

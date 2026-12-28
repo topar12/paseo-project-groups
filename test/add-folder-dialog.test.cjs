@@ -102,6 +102,15 @@ test("Return adds but never creates a missing folder", async (t) => {
   assert.deepEqual(calls, [{ path: "/work/typo", create: false }, { path: "/work/typo", create: false }]);
 });
 
+// Without the focus the dialog's close button gets it, and the next Return closes the dialog.
+for (const platform of ["web", "ios"]) {
+  test(`Return ${platform === "web" ? "keeps the focus in the field" : "closes the keyboard"} on ${platform}`, async (t) => {
+    const { field, open } = mountSidebar(t, [], undefined, { platform });
+    await open();
+    assert.equal(field().props.blurOnSubmit, platform !== "web");
+  });
+}
+
 test("refusals stay in the dialog with a reason", async (t) => {
   const { harness, calls, press, button, type, text, dialogs, open } = mountSidebar(t, [
     { status: "failed", code: "daemon", message: "Permission denied" },
