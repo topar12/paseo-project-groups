@@ -68,3 +68,7 @@ En la aplicación de escritorio y en el navegador, enfoca una fila de la barra l
 - Solo puedes cambiar el nombre o quitar proyectos en el host que ejecuta el plugin, y solo allí **Añadir carpeta…** puede buscar o crear carpetas. La API de plugins no ofrece estas acciones, así que usan la conexión local con el daemon. En otro host, **Añadir carpeta…** abre la carpeta con la API de plugins. El nombre nuevo aparece en todo Paseo. Los ajustes del proyecto están disponibles en la aplicación de escritorio y el navegador.
 - En **Añadir carpeta…**, un nombre va a la búsqueda de carpetas del daemon, que mira en la carpeta personal. Con una ruta, el plugin lee en su host los nombres de las carpetas que contiene. No lee nombres ni contenido de archivos.
 - **Revisa los cambios sin confirmar antes de quitar un proyecto.** Paseo archiva los espacios de trabajo y puede borrar los árboles de trabajo que creó. La carpeta original del proyecto se conserva.
+
+## Código fuente
+
+El código fuente está en [GitHub](https://github.com/topar12/paseo-project-groups). Allí puedes informar de errores y enviar cambios.

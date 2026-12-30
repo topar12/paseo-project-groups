@@ -68,3 +68,7 @@ With a sidebar row focused on desktop or web, use ↑ and ↓ to move between ro
 - Project renaming and removal apply only to the host running the plugin, and only there can **Add folder…** search or create folders. The plugin API has no call for them, so they use the local daemon connection. On another host, **Add folder…** uses the plugin API to open the folder. Renaming changes the name throughout Paseo. Project settings are available on desktop and web.
 - In **Add folder…**, a typed name goes to the daemon's folder search, which looks in the home folder. For a typed path, the plugin reads the names of the folders in it on its host. It reads no file names or file contents.
 - **Check uncommitted changes before removing a project.** Paseo archives its workspaces and may delete worktrees it created. The original project folder stays on disk.
+
+## Source code
+
+The source code is on [GitHub](https://github.com/topar12/paseo-project-groups). Report bugs and send changes there.

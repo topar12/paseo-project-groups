@@ -1,3 +1,5 @@
+> 🥺 This little plugin has only a handful of stars. If you like it, please [leave one on GitHub](https://github.com/topar12/paseo-project-groups). It would mean a lot. [Contributions](https://github.com/topar12/paseo-project-groups/issues) are welcome too.
+
 # Project groups for Paseo
 
 Group projects by what you’re working on, see which agents are running, and open a subagent’s work from the sidebar.
