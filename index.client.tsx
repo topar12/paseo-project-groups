@@ -18,13 +18,15 @@ type SidebarClient = PluginClientContext & {
         /** Null when it lies over the workspace, as on phones. */
         paneId?: string | null;
         panelId: string;
-        params: { parentAgentId?: unknown; subagentId?: unknown };
+        params: { agentId?: unknown; parentAgentId?: unknown; subagentId?: unknown };
       }[];
     };
-    move?(tabId: string, placement: { type: "focused" }): void;
+    move?(tabId: string, placement: { type: "focused" | "explorer" }): void;
     close?(tabId: string): void;
     open(
-      target: { panelId: "paseo/subagent"; params: { parentAgentId: string; subagentId: string } },
+      target:
+        | { panelId: "paseo/subagent"; params: { parentAgentId: string; subagentId: string } }
+        | { panelId: "paseo/agent"; params: { agentId: string } },
       options?: { placement: { type: "explorer" } },
     ): { tabId: string; paneId: string | null } | void;
   };
@@ -53,25 +55,35 @@ export default function contribute(client: SidebarClient) {
     actions.openSubagent = (workspaceId, parentAgentId, subagentId, compact) => {
       const workspace = layout(workspaceId);
       const target = { panelId: "paseo/subagent", params: { parentAgentId, subagentId } } as const;
+      const tabs = workspace.get?.().tabs ?? [];
+      const tab = tabs.find((item) => item.panelId === target.panelId &&
+        item.params.parentAgentId === parentAgentId && item.params.subagentId === subagentId);
       if (!compact) {
+        // Paseo's own list opens a subagent over the parent's conversation, and `open` would only show that
+        // tab again. In a pane of its own it hides nothing, so there it stays.
+        const parent = tabs.find((item) => item.panelId === "paseo/agent" && item.params.agentId === parentAgentId);
+        if (tab?.paneId && tab.paneId === parent?.paneId) workspace.move?.(tab.id, { type: "explorer" });
         // The Explorer, on the right, leaves the parent's conversation in place.
         const opened = workspace.open(target, { placement: { type: "explorer" } });
         // It is narrow, so it shows one subagent at a time. Closing a tab does not stop the subagent.
         const state = opened && workspace.get?.();
         if (!state || state.panes?.find((pane) => pane.id === opened.paneId)?.kind !== "explorer") return;
-        for (const tab of state.tabs) {
-          if (tab.panelId === target.panelId && tab.paneId === opened.paneId && tab.id !== opened.tabId) {
-            workspace.close?.(tab.id);
+        for (const item of state.tabs) {
+          if (item.panelId === target.panelId && item.paneId === opened.paneId && item.id !== opened.tabId) {
+            workspace.close?.(item.id);
           }
         }
         return;
       }
       // A narrow screen has no room for both, so Paseo lays the subagent over the workspace. One that was
       // put in the Explorer while the window was wide would stay out of sight there: bring it to the front.
-      const tab = workspace.get?.().tabs.find((item) => item.panelId === target.panelId &&
-        item.params.parentAgentId === parentAgentId && item.params.subagentId === subagentId);
       if (tab?.paneId) workspace.move?.(tab.id, { type: "focused" });
       workspace.open(target);
+    };
+    // A chat that already has a tab stays where it is. Other chats in the Explorer stay open: they can hold
+    // a message that is not sent yet.
+    actions.openHiredAgent = (workspaceId, agentId) => {
+      layout(workspaceId).open({ panelId: "paseo/agent", params: { agentId } }, { placement: { type: "explorer" } });
     };
   }
 

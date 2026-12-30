@@ -1160,29 +1160,42 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
     hasVisibleFamily: railFamilies.length > 0,
   });
 
-  const { openSubagent } = useViewActions();
+  const { openSubagent, openHiredAgent } = useViewActions();
   const openAgent = useCallback((agent: AgentRef) => {
-    const worker = relationships.providers.get(agent.key);
+    const { providers, workspaces, tabParents, parents } = relationships;
+    const { compact } = view.layout;
+    const worker = providers.get(agent.key);
+    const { key: ownerKey, hostId } = worker?.owner ?? agent;
+    const key = workspaces.get(ownerKey);
+    const workspace = visibleWorkspaces.flatMap((group) => group.items)
+      .find((ref) => ref.key === key && ref.hostId === hostId);
+    if (!worker) {
+      // An agent that its parent hired in the same workspace is a subagent too: it opens next to the parent.
+      const parent = tabParents.get(agent.key) ?? parents.get(agent.key);
+      if (openHiredAgent && workspace && !compact && parent && workspaces.get(parent.key) === key) {
+        try {
+          openHiredAgent(workspace.id, agent.id);
+          view.navigation.openWorkspace(workspace);
+          return;
+        } catch {
+          // An older Paseo, or a workspace on another host. The chat still opens as a tab.
+        }
+      }
+    }
     if (!worker || !openSubagent || worker.otherHost) {
       view.navigation.openAgent(worker?.owner ?? agent);
       return;
     }
-    const key = relationships.workspaces.get(worker.owner.key);
-    for (const group of visibleWorkspaces) {
-      const workspace = group.items.find((ref) => ref.key === key && ref.hostId === worker.hostId);
-      if (!workspace) continue;
-      try {
-        // Reveal the native panel first. Navigating to the parent agent here
-        // would immediately focus its chat instead of the subagent.
-        openSubagent(workspace.id, worker.owner.id, worker.id, view.layout.compact);
-        view.navigation.openWorkspace(workspace);
-        return;
-      } catch {
-        break;
-      }
+    try {
+      if (!workspace) throw new Error("The workspace is not listed.");
+      // Reveal the native panel first. Navigating to the parent agent here
+      // would immediately focus its chat instead of the subagent.
+      openSubagent(workspace.id, worker.owner.id, worker.id, compact);
+      view.navigation.openWorkspace(workspace);
+    } catch {
+      toast.error(t("relation.openFailed"));
     }
-    toast.error(t("relation.openFailed"));
-  }, [openSubagent, relationships, visibleWorkspaces, view.navigation, view.layout.compact, toast, t]);
+  }, [openSubagent, openHiredAgent, relationships, visibleWorkspaces, view.navigation, view.layout.compact, toast, t]);
 
   /** Explicit keyboard jump unfolds collapsed sections and minimally scrolls only when off-screen. */
   const jumpToAgent = useCallback((agent: AgentRef) => {

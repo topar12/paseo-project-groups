@@ -2,7 +2,7 @@ Project groups adds a sidebar view that lets you organize projects and follow ru
 
 ## Follow a task
 
-In **By project**, the number beside a workspace’s arrow tells you how many subagents are running inside it. When an agent elsewhere starts several subagents in one workspace, the running ones are listed there too. Expand the list and select a name to open that agent’s work. On a wide screen, a provider’s subagent opens in the Explorer sidebar, one at a time, and the parent’s conversation stays in place. When the last one finishes, the arrow and count disappear. The plugin leaves the conversations intact.
+In **By project**, the number beside a workspace’s arrow tells you how many subagents are running inside it. When an agent elsewhere starts several subagents in one workspace, the running ones are listed there too. Expand the list and select a name to open that agent’s work. On a wide screen, a subagent started by a conversation in the same workspace opens in the Explorer sidebar, and the parent’s conversation stays in place. A provider’s subagents open there one at a time. A conversation that already has a tab opens in that tab. When the last one finishes, the arrow and count disappear. The plugin leaves the conversations intact.
 
 A colored line means the parent and child agents work in **different workspaces**. When a folded row hides an agent, the line ends at that row. The fork icon shows the number of children in other workspaces. Hover over a connected row or select it to highlight the family. Hover over a folded row to highlight every family that it hides part of.
 

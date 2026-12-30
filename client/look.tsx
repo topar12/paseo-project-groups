@@ -144,6 +144,8 @@ export interface ViewActions {
   openAppearanceSettings(): void;
   focusedSubagentParent?(workspaceId: string): string | undefined;
   openSubagent?(workspaceId: string, parentAgentId: string, subagentId: string, compact: boolean): void;
+  /** Opens the chat of an agent next to its parent's, in the same workspace. Throws where Paseo cannot. */
+  openHiredAgent?(workspaceId: string, agentId: string): void;
 }
 export const ViewActionsContext = createContext<ViewActions>({ openAppearanceSettings: () => {} });
 export const useViewActions = () => useContext(ViewActionsContext);

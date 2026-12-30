@@ -18,7 +18,6 @@ const rows = [
 function providerHarness(workspaceLayout, getRows = () => rows, options = {}) {
   return makeHarness({
     locale: "en",
-    ...options,
     workspaceLayout,
     projects: [{ ref: project, hostId: project.hostId, displayName: "App", iconRevision: null }],
     workspaces: [{ ref: workspace, project, hostId: workspace.hostId, title: "Current work", name: "Work",
@@ -29,6 +28,7 @@ function providerHarness(workspaceLayout, getRows = () => rows, options = {}) {
     queryCache: ({ queryKey }) => ({
       data: queryKey[1] === "provider-subagents" ? { subagents: getRows() } : undefined,
     }),
+    ...options,
   });
 }
 
@@ -103,6 +103,69 @@ test("the Explorer keeps one subagent, and tabs elsewhere stay open", (t) => {
     assert.deepEqual(closed, paneId === "explorer" ? ["earlier"] : []);
     assert.deepEqual(harness.toastErrors, []);
   }
+});
+
+test("a subagent that covers its parent's conversation moves to the Explorer, and one in its own pane stays", (t) => {
+  // Paseo's own list of subagents opens them in the pane of the parent's chat.
+  for (const paneId of ["main", "second"]) {
+    const calls = [];
+    const harness = providerHarness(() => ({
+      get: () => ({
+        panes: [{ id: "main", kind: "main" }, { id: "second", kind: "main" }],
+        focusedTabId: "worker",
+        tabs: [
+          { id: "other", paneId: "second", panelId: "paseo/agent", params: { agentId: "other" } },
+          { id: "chat", paneId: "main", panelId: "paseo/agent", params: { agentId: parent.id } },
+          { id: "worker", paneId, panelId: "paseo/subagent", params: { parentAgentId: parent.id, subagentId: "one" } },
+        ],
+      }),
+      move: (...input) => calls.push(["move", ...input]),
+      open: (target) => void calls.push(["open", target.params.subagentId]),
+    }));
+    const renderer = harness.mount();
+    t.after(() => harness.unmount());
+    act(() => renderer.root.findByProps({ accessibilityLabel: "Open Marks" }).props.onPress());
+    const open = ["open", "one"];
+    assert.deepEqual(plain(calls), paneId === "main" ? [["move", "worker", { type: "explorer" }], open] : [open]);
+  }
+});
+
+test("an agent hired in its parent's workspace opens in the Explorer on a wide screen, and as a tab otherwise", (t) => {
+  const elsewhere = ref("workspace", "host-a", "elsewhere");
+  const parentElsewhere = ref("agent", "host-a", "boss");
+  const agent = (item, home, parentAgent, title) => ({ ref: item, workspace: home, parentAgent, id: item.id,
+    hostId: item.hostId, title, status: "running", background: false, provider: "claude" });
+  const hired = ref("agent", "host-a", "hired");
+  const fromAfar = ref("agent", "host-a", "afar");
+  const open = ({ compact = false, api = true, fails = false, label = "Open Hired" }) => {
+    const opened = [];
+    const layout = (id) => ({
+      open: (...input) => {
+        if (fails) throw new Error("unavailable");
+        opened.push([id, ...input]);
+      },
+    });
+    const harness = providerHarness(api ? layout : undefined, () => [], {
+      compact,
+      workspaces: [workspace, elsewhere].map((item) => ({ ref: item, project, hostId: item.hostId, title: item.id, name: item.id,
+        projectDisplayName: "App", labels: [], indicator: "running", pinnedAt: null, background: false })),
+      agents: [agent(parent, workspace, null, "Parent"), agent(hired, workspace, parent, "Hired"),
+        agent(parentElsewhere, elsewhere, null, "Boss"), agent(fromAfar, workspace, parentElsewhere, "Afar")],
+    });
+    const renderer = harness.mount();
+    t.after(() => harness.unmount());
+    act(() => renderer.root.findByProps({ accessibilityLabel: label }).props.onPress());
+    assert.deepEqual(harness.toastErrors, []);
+    return { opened: plain(opened), chats: harness.openedAgents.map((item) => item.id), workspaces: harness.openedWorkspaces.map((item) => item.id) };
+  };
+  const beside = [workspace.id, { panelId: "paseo/agent", params: { agentId: hired.id } }, { placement: { type: "explorer" } }];
+  assert.deepEqual(open({}), { opened: [beside], chats: [], workspaces: [workspace.id] });
+  const asTab = { opened: [], chats: [hired.id], workspaces: [] };
+  assert.deepEqual(open({ compact: true }), asTab);
+  assert.deepEqual(open({ api: false }), asTab);
+  assert.deepEqual(open({ fails: true }), asTab);
+  // Its parent's conversation is in another workspace, so there is nothing to keep in view.
+  assert.deepEqual(open({ label: "Open Afar" }), { opened: [], chats: [fromAfar.id], workspaces: [] });
 });
 
 test("on a narrow screen a subagent left in the Explorer comes to the front, and one over the workspace stays", (t) => {
