@@ -11,10 +11,22 @@ const APPEARANCE_SETTINGS_ID = "appearance";
 type SidebarClient = PluginClientContext & {
   workspaceLayout?(id: string): {
     get?(): {
+      panes?: readonly { id: string; kind: string }[];
       focusedTabId: string | null;
-      tabs: readonly { id: string; panelId: string; params: { parentAgentId?: unknown } }[];
+      tabs: readonly {
+        id: string;
+        /** Null when it lies over the workspace, as on phones. */
+        paneId?: string | null;
+        panelId: string;
+        params: { parentAgentId?: unknown; subagentId?: unknown };
+      }[];
     };
-    open(target: { panelId: "paseo/subagent"; params: { parentAgentId: string; subagentId: string } }): void;
+    move?(tabId: string, placement: { type: "focused" }): void;
+    close?(tabId: string): void;
+    open(
+      target: { panelId: "paseo/subagent"; params: { parentAgentId: string; subagentId: string } },
+      options?: { placement: { type: "explorer" } },
+    ): { tabId: string; paneId: string | null } | void;
   };
 };
 
@@ -38,8 +50,28 @@ export default function contribute(client: SidebarClient) {
         return;
       }
     };
-    actions.openSubagent = (workspaceId, parentAgentId, subagentId) => {
-      layout(workspaceId).open({ panelId: "paseo/subagent", params: { parentAgentId, subagentId } });
+    actions.openSubagent = (workspaceId, parentAgentId, subagentId, compact) => {
+      const workspace = layout(workspaceId);
+      const target = { panelId: "paseo/subagent", params: { parentAgentId, subagentId } } as const;
+      if (!compact) {
+        // The Explorer, on the right, leaves the parent's conversation in place.
+        const opened = workspace.open(target, { placement: { type: "explorer" } });
+        // It is narrow, so it shows one subagent at a time. Closing a tab does not stop the subagent.
+        const state = opened && workspace.get?.();
+        if (!state || state.panes?.find((pane) => pane.id === opened.paneId)?.kind !== "explorer") return;
+        for (const tab of state.tabs) {
+          if (tab.panelId === target.panelId && tab.paneId === opened.paneId && tab.id !== opened.tabId) {
+            workspace.close?.(tab.id);
+          }
+        }
+        return;
+      }
+      // A narrow screen has no room for both, so Paseo lays the subagent over the workspace. One that was
+      // put in the Explorer while the window was wide would stay out of sight there: bring it to the front.
+      const tab = workspace.get?.().tabs.find((item) => item.panelId === target.panelId &&
+        item.params.parentAgentId === parentAgentId && item.params.subagentId === subagentId);
+      if (tab?.paneId) workspace.move?.(tab.id, { type: "focused" });
+      workspace.open(target);
     };
   }
 

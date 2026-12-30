@@ -15,9 +15,10 @@ const rows = [
   { id: "five", title: "Canceled task", status: "canceled" },
 ].map((item) => ({ hostId: parent.hostId, parentAgentId: parent.id, parentSubagentId: null, ...item }));
 
-function providerHarness(workspaceLayout, getRows = () => rows) {
+function providerHarness(workspaceLayout, getRows = () => rows, options = {}) {
   return makeHarness({
     locale: "en",
+    ...options,
     workspaceLayout,
     projects: [{ ref: project, hostId: project.hostId, displayName: "App", iconRevision: null }],
     workspaces: [{ ref: workspace, project, hostId: workspace.hostId, title: "Current work", name: "Work",
@@ -60,6 +61,64 @@ test("an unavailable subagent shows a message without switching to another conve
   assert.match(harness.toastErrors[0], /open the subagent/);
   assert.deepEqual(harness.openedAgents, []);
   assert.deepEqual(harness.openedWorkspaces, []);
+});
+
+test("a subagent opens in the Explorer on a wide screen, and where Paseo puts it on a narrow one", (t) => {
+  for (const compact of [false, true]) {
+    const opened = [];
+    const harness = providerHarness((id) => ({ open: (...input) => opened.push([id, ...input]) }), undefined, { compact });
+    const renderer = harness.mount();
+    t.after(() => harness.unmount());
+    act(() => renderer.root.findByProps({ accessibilityLabel: "Open Marks" }).props.onPress());
+    assert.equal(opened.length, 1);
+    const [id, target, options] = plain(opened[0]);
+    assert.equal(id, workspace.id);
+    assert.deepEqual(target.params, { parentAgentId: parent.id, subagentId: "one" });
+    // On a narrow screen the Explorer placement would put it behind the file panel.
+    assert.deepEqual(options ?? null, compact ? null : { placement: { type: "explorer" } });
+  }
+});
+
+test("the Explorer keeps one subagent, and tabs elsewhere stay open", (t) => {
+  // One case opens in the Explorer. In the other the subagent has a tab in the middle, and Paseo shows that.
+  for (const paneId of ["explorer", "main"]) {
+    const closed = [];
+    const harness = providerHarness(() => ({
+      open: () => ({ tabId: "worker", paneId }),
+      get: () => ({
+        panes: [{ id: "main", kind: "main" }, { id: "explorer", kind: "explorer" }],
+        focusedTabId: "worker",
+        tabs: [
+          { id: "files", paneId: "explorer", panelId: "paseo/files", params: {} },
+          { id: "earlier", paneId: "explorer", panelId: "paseo/subagent", params: { parentAgentId: parent.id, subagentId: "three" } },
+          { id: "middle", paneId: "main", panelId: "paseo/subagent", params: { parentAgentId: parent.id, subagentId: "four" } },
+          { id: "worker", paneId, panelId: "paseo/subagent", params: { parentAgentId: parent.id, subagentId: "one" } },
+        ],
+      }),
+      close: (id) => closed.push(id),
+    }));
+    const renderer = harness.mount();
+    t.after(() => harness.unmount());
+    act(() => renderer.root.findByProps({ accessibilityLabel: "Open Marks" }).props.onPress());
+    assert.deepEqual(closed, paneId === "explorer" ? ["earlier"] : []);
+    assert.deepEqual(harness.toastErrors, []);
+  }
+});
+
+test("on a narrow screen a subagent left in the Explorer comes to the front, and one over the workspace stays", (t) => {
+  for (const paneId of ["explorer", null]) {
+    const calls = [];
+    const tab = (id, subagentId) => ({ id, paneId, panelId: "paseo/subagent", params: { parentAgentId: parent.id, subagentId } });
+    const harness = providerHarness(() => ({
+      get: () => ({ focusedTabId: null, tabs: [tab("other", "three"), tab("worker", "one")] }),
+      move: (...input) => calls.push(["move", ...input]),
+      open: () => calls.push(["open"]),
+    }), undefined, { compact: true });
+    const renderer = harness.mount();
+    t.after(() => harness.unmount());
+    act(() => renderer.root.findByProps({ accessibilityLabel: "Open Marks" }).props.onPress());
+    assert.deepEqual(plain(calls), paneId ? [["move", "worker", { type: "focused" }], ["open"]] : [["open"]]);
+  }
 });
 
 test("provider children are visible without separate Paseo agents, including nesting and status", async (t) => {

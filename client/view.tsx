@@ -1146,7 +1146,7 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
       try {
         // Reveal the native panel first. Navigating to the parent agent here
         // would immediately focus its chat instead of the subagent.
-        openSubagent(workspace.id, worker.owner.id, worker.id);
+        openSubagent(workspace.id, worker.owner.id, worker.id, view.layout.compact);
         view.navigation.openWorkspace(workspace);
         return;
       } catch {
@@ -1154,7 +1154,7 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
       }
     }
     toast.error(t("relation.openFailed"));
-  }, [openSubagent, relationships, visibleWorkspaces, view.navigation, toast, t]);
+  }, [openSubagent, relationships, visibleWorkspaces, view.navigation, view.layout.compact, toast, t]);
 
   /** Explicit keyboard jump unfolds collapsed sections and minimally scrolls only when off-screen. */
   const jumpToAgent = useCallback((agent: AgentRef) => {

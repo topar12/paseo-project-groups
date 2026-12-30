@@ -143,7 +143,7 @@ export const toolPadding = (look: Look) => (look.touch ? 11 : 6);
 export interface ViewActions {
   openAppearanceSettings(): void;
   focusedSubagentParent?(workspaceId: string): string | undefined;
-  openSubagent?(workspaceId: string, parentAgentId: string, subagentId: string): void;
+  openSubagent?(workspaceId: string, parentAgentId: string, subagentId: string, compact: boolean): void;
 }
 export const ViewActionsContext = createContext<ViewActions>({ openAppearanceSettings: () => {} });
 export const useViewActions = () => useContext(ViewActionsContext);
