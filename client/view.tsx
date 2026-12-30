@@ -361,10 +361,11 @@ function ModeButton({ label, selected, theme, onPress }: {
       style={{
         flexShrink: 1,
         justifyContent: "center",
-        minHeight: look.touch ? 36 : 22,
+        minHeight: look.touch ? 36 : 24,
         paddingHorizontal: 5,
-        borderRadius: 4,
-        backgroundColor: selected ? openFill(theme) : undefined,
+        borderRadius: 6,
+        // The fills of the rows below: the open one, and one under the pointer.
+        backgroundColor: selected ? openFill(theme) : hovered ? relatedFill(theme) : undefined,
       }}
     >
       <Text
@@ -374,7 +375,8 @@ function ModeButton({ label, selected, theme, onPress }: {
           color: selected || hovered ? theme.colors.foreground : theme.colors.foregroundMuted,
           fontSize: look.small,
           lineHeight: look.smallLine,
-          fontWeight: selected ? "500" : "400",
+          // One weight for all, so the names keep their places when the view changes.
+          fontWeight: "500",
         }}
       >
         {label}
@@ -416,19 +418,7 @@ function ToolbarRow({
       }}
     >
       {look.views.length > 1 ? (
-        <View
-          style={{
-            flexDirection: "row",
-            flexShrink: 1,
-            minWidth: 0,
-            marginLeft: 4,
-            borderRadius: 6,
-            padding: 2,
-            borderWidth: 1,
-            borderColor: view.theme.colors.border,
-            backgroundColor: relatedFill(view.theme),
-          }}
-        >
+        <View style={{ flexDirection: "row", flexShrink: 1, minWidth: 0, marginLeft: 4, gap: 2 }}>
           {look.views.map((value) => (
             <ModeButton
               key={value}
