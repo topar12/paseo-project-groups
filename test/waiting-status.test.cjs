@@ -47,6 +47,32 @@ for (const [locale, label] of Object.entries(LABELS)) {
 test("waiting looks and archives like running", () => {
   const { indicatorColor, isBusyIndicator } = createLoader()("client/rows.tsx");
   assert.ok(theme.colors.accent);
-  assert.equal(indicatorColor("waiting", theme), indicatorColor("running", theme));
+  assert.equal(indicatorColor("waiting", theme, null), indicatorColor("running", theme, null));
   assert.equal(isBusyIndicator("waiting"), true);
+});
+
+test("waiting work has the color chosen for running work, in every view and on a folded project", (t) => {
+  const agent = {
+    ref: ref("agent", "host-a", "agent"), workspace: workspace.ref, title: "Agent", status: "idle", background: false,
+    createdAt: "2026-01-01T10:00:00Z", requiresAttention: false, attentionReason: null, parentAgent: null,
+  };
+  const pink = "#D6409F";
+  for (const runningColor of [null, pink]) {
+    const color = runningColor ?? theme.colors.accent;
+    const mount = (mode, collapsed = []) => {
+      const harness = makeHarness({
+        locale: "en", mode, collapsed, projects: [project], workspaces: [workspace], agents: [agent], appearance: { runningColor },
+      });
+      const { root } = harness.mount();
+      t.after(() => harness.unmount());
+      return { root, StatusDot: harness.load("client/rows.tsx").StatusDot };
+    };
+    for (const mode of ["project", "relation", "status"]) {
+      const { root, StatusDot } = mount(mode);
+      assert.deepEqual(root.findAllByType(StatusDot).map((dot) => dot.props.color), [color], mode);
+    }
+    const badge = mount("project", [`p:${project.ref.key}`]).root
+      .find((node) => node.type === "View" && node.props.accessibilityLabel === "Waiting");
+    assert.equal(badge.findAllByType("View").at(-1).props.style.backgroundColor, color);
+  }
 });

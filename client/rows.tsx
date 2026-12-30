@@ -741,7 +741,7 @@ export function StatusHeader({
         size={look.icon - 1}
         color={view.theme.colors.foregroundMuted}
       />
-      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: indicatorColor(status, view.theme) }} />
+      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: indicatorColor(status, view.theme, look.runningColor) }} />
       <Text selectable={false} numberOfLines={1} style={styles.mutedHeading}>
         {title}
       </Text>
@@ -774,9 +774,14 @@ const INDICATOR_COLOR = {
   attention: "statusSuccess",
 } as const;
 
-/** The status dot color for an indicator; transparent when done. */
-export function indicatorColor(indicator: Indicator, theme: Theme): string {
-  return indicator === "done" ? "transparent" : theme.colors[INDICATOR_COLOR[indicator]];
+/**
+ * The status dot color for an indicator; transparent when done. `runningColor` is the user's choice
+ * for work that is still going, so waiting for it has that color too.
+ */
+export function indicatorColor(indicator: Indicator, theme: Theme, runningColor: string | null): string {
+  if (indicator === "done") return "transparent";
+  const token = INDICATOR_COLOR[indicator];
+  return (token === "accent" && runningColor) || theme.colors[token];
 }
 
 /** Width of the status dot's slot. A pet needs room to hop; tree lines center on this slot. */
@@ -908,7 +913,7 @@ function StatusBadge({
   const t = useT();
   const { runningIndicator, runningColor } = useLook();
   if (status === "done") return null;
-  const color = theme.colors[INDICATOR_COLOR[status]];
+  const color = indicatorColor(status, theme, runningColor);
   return (
     <View
       accessible
@@ -1169,7 +1174,7 @@ const WorkspaceRowContent = memo(function WorkspaceRowContent({
     open,
   );
   if (!workspace) return null;
-  const color = indicatorColor(workspace.indicator, theme);
+  const color = indicatorColor(workspace.indicator, theme, look.runningColor);
   const { flex: _fill, ...titleStyle } = styles.workspaceName;
   const canArchive = archivable && hover.canHover;
   const button = {
