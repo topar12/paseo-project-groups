@@ -232,7 +232,8 @@ function settingsScreen(t, initial, compact = false) {
 
 test("all five marks are one tap away and both preview sizes follow the selection", async (t) => {
   const { renderer, saves, preview, press } = settingsScreen(t, { runningIndicator: "dog", textSize: 14 }, true);
-  const options = () => renderer.root.findAllByProps({ accessibilityRole: "radio" });
+  const options = () => renderer.root.findByProps({ accessibilityRole: "radiogroup", accessibilityLabel: "Running mark" })
+    .findAllByProps({ accessibilityRole: "radio" });
   assert.deepEqual(options().map((option) => option.props.accessibilityLabel),
     ["Spinning circle", "Running cat", "Running dog", "Hopping rabbit", "Launching rocket"]);
   assert.ok(options()[2].props.accessibilityState.checked);

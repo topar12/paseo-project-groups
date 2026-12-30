@@ -69,8 +69,12 @@ export const WORKSPACE_LIMIT_CHOICES = ["auto", "3", "5", "7", "10", "20", "all"
 const WORKSPACE_LIMITS = [...WORKSPACE_LIMIT_CHOICES, "1", "2", "4", "6", "8", "9", "15", "30", "50"] as const;
 export const WORKSPACE_TITLES = ["title", "branch"] as const;
 export const ROW_TRAILINGS = ["diff", "timestamp", "none"] as const;
+export const STATUS_TITLE_SIZES = ["normal", "large", "xlarge"] as const;
 export const RELATION_WIDTHS = [1, 2, 3] as const;
 export const RUNNING_INDICATORS = ["spinner", "cat", "dog", "rabbit", "rocket"] as const;
+
+/** A color the user picked. Null follows the active theme. */
+const pickedColor = z.string().regex(/^#[0-9a-f]{6}$/i).nullable().default(null);
 
 /** Sidebar look. Device scope because text size and spacing depend on the screen. */
 export const appearanceDocument = defineSettings({
@@ -95,8 +99,14 @@ export const appearanceDocument = defineSettings({
     showStatusDots: z.boolean().default(true),
     /** What a running workspace shows, in its row and on a folded row's icon. */
     runningIndicator: z.enum(RUNNING_INDICATORS).default("spinner"),
-    /** Null follows the active theme. The marks of running and waiting work use it, and their titles in By status. */
-    runningColor: z.string().regex(/^#[0-9a-f]{6}$/i).nullable().default(null),
+    /** The marks of running and waiting work use it, and their titles in By status. */
+    runningColor: pickedColor,
+    /** The other statuses, in the same places. Done has no mark. */
+    needsInputColor: pickedColor,
+    failedColor: pickedColor,
+    attentionColor: pickedColor,
+    /** The section titles in By status, compared with the text size. */
+    statusTitleSize: z.enum(STATUS_TITLE_SIZES).default("normal"),
     /** A folded project or group shows its most urgent workspace status on its icon. */
     showFoldedStatus: z.boolean().default(true),
     /** Replaced by `rowTrailing`; read only when that is unset. */
@@ -115,7 +125,7 @@ export const appearanceDocument = defineSettings({
     showRelations: z.boolean().default(true),
     /** Shared by local branches, the relation tree and cross-workspace rails. */
     relationWidth: z.literal(RELATION_WIDTHS).default(2),
-    relationColor: z.string().regex(/^#[0-9a-f]{6}$/i).nullable().default(null),
+    relationColor: pickedColor,
     /** Order of workspaces inside a project. Times sort newest first, like the app. */
     workspaceSort: z.enum(WORKSPACE_SORTS).default("name"),
     workspaceLimit: z.enum(WORKSPACE_LIMITS).default("all"),

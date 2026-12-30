@@ -567,7 +567,7 @@ const AgentRowContent = memo(function AgentRowContent({
     ? workspace?.indicatorLabel
     : agentStatus === "done" ? null : t(`status.${agentStatus}`);
   const running = status === "running";
-  const indicator = indicatorColor(status, theme, look.runningColor);
+  const indicator = indicatorColor(status, theme, look.statusColors);
   const meta = useWorkspaceMeta(workspaceRef, workspace, { project: null, title });
   useEffect(() => () => hoverStore.unhover(agent.key), [agent.key, hoverStore]);
   const openLabel = statusLabel
@@ -882,7 +882,7 @@ export function SubagentLine({
       />
       {look.showStatusDots && (
         <View style={{ height: look.line, justifyContent: "center" }}>
-          <StatusDot inTree theme={theme} color={indicatorColor(indicator, theme, look.runningColor)} running={indicator === "running"} />
+          <StatusDot inTree theme={theme} color={indicatorColor(indicator, theme, look.statusColors)} running={indicator === "running"} />
         </View>
       )}
       {kind ? (

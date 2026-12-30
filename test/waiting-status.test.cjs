@@ -47,7 +47,7 @@ for (const [locale, label] of Object.entries(LABELS)) {
 test("waiting looks and archives like running", () => {
   const { indicatorColor, isBusyIndicator } = createLoader()("client/rows.tsx");
   assert.ok(theme.colors.accent);
-  assert.equal(indicatorColor("waiting", theme, null), indicatorColor("running", theme, null));
+  assert.equal(indicatorColor("waiting", theme, {}), indicatorColor("running", theme, {}));
   assert.equal(isBusyIndicator("waiting"), true);
 });
 

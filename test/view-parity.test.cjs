@@ -600,6 +600,35 @@ test("the chosen activity color applies to running marks only in both views", (t
   }
 });
 
+test("the color picked for a status reaches its rows in all three views and a folded project", (t) => {
+  const picks = [
+    ["needs_input", "Needs input", "needsInputColor", "statusWarning"],
+    ["failed", "Failed", "failedColor", "statusDanger"],
+    ["attention", "Ready to review", "attentionColor", "statusSuccess"],
+  ];
+  for (const [indicator, label, key, token] of picks) {
+    const data = parityFixture();
+    data.workspaces.forEach((item) => { item.indicator = item.name === "Alpha task" ? indicator : "done"; });
+    for (const color of [null, "#8E4EC6"]) {
+      const expected = color ?? theme.colors[token];
+      const mount = (rest) => {
+        const harness = makeHarness({ locale: "en", ...data, appearance: { [key]: color }, ...rest });
+        const renderer = harness.mount();
+        t.after(() => harness.unmount());
+        return { harness, renderer };
+      };
+      for (const mode of ["project", "relation", "status"]) {
+        const { harness, renderer } = mount({ mode });
+        assert.equal(statusOfRow(renderer, harness.load, "Alpha task").color, expected, `${key} ${mode}`);
+      }
+      const badge = mount({ collapsed: [`p:${data.projects[0].ref.key}`] }).renderer.root
+        .find((node) => node.type === "View" && node.props.accessibilityRole === "text" && node.props.accessibilityLabel === label);
+      const mark = badge.findAllByType("Icon")[0]?.props.color ?? flattenStyle(badge.findAllByType("View").at(-1).props.style).backgroundColor;
+      assert.equal(mark, expected, `${key} folded`);
+    }
+  }
+});
+
 test("whole animals have room before the name without shifting text when a task finishes", (t) => {
   for (const byRelation of [false, true]) {
     const { renderer, harness } = mountFixture(t, { runningIndicator: "cat" }, { byRelation });

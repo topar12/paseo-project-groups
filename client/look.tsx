@@ -11,6 +11,7 @@ import {
   type WorkspaceSort,
   type WorkspaceTitle,
 } from "../shared/settings";
+import type { Indicator } from "./model";
 
 /** Concrete sizes derived from the appearance settings. Every row reads these. */
 export interface Look {
@@ -36,7 +37,10 @@ export interface Look {
   showHostTags: boolean;
   showStatusDots: boolean;
   runningIndicator: RunningIndicator;
-  runningColor: string | null;
+  /** The colors picked for statuses. Null follows the theme. */
+  statusColors: Readonly<Partial<Record<Indicator, string | null>>>;
+  /** The section titles in By status. */
+  statusTitle: { size: number; line: number; row: number; dot: number };
   showFoldedStatus: boolean;
   trailing: RowTrailing;
   showBranch: boolean;
@@ -72,6 +76,8 @@ const ROW = {
 } as const;
 /** Space between groups. "small" matches the spacing before this setting existed. */
 export const GROUP_GAP = { none: 0, small: 6, medium: 14, large: 24, xlarge: 36 } as const;
+/** What a By status title is larger by than the small text of the other headings. */
+const STATUS_TITLE = { normal: 0, large: 2, xlarge: 4 } as const;
 const INDENT = {
   narrow: { project: 10, workspace: 26 },
   normal: { project: 16, workspace: 36 },
@@ -95,7 +101,10 @@ export function lookFrom(values: AppearanceValues, touch = false, app?: ReturnTy
   // Rows grow with large text so two-line Korean glyphs never clip.
   const least = Math.round(text * 1.34) + 8;
   const row = Math.max(ROW[touch ? "touch" : "pointer"][values.density], least);
+  const header = touch ? row : row + 2;
   const indent = INDENT[values.indent];
+  const larger = STATUS_TITLE[values.statusTitleSize];
+  const statusLine = Math.round((small + larger) * 1.4);
   return {
     text,
     line: Math.round(text * 1.34),
@@ -105,7 +114,7 @@ export function lookFrom(values: AppearanceValues, touch = false, app?: ReturnTy
     touch,
     row,
     tabRow: touch ? Math.max(row - 8, least) : row,
-    header: touch ? row : row + 2,
+    header,
     groupGap: GROUP_GAP[values.groupSpacing],
     projectIndent: indent.project,
     workspaceIndent: indent.workspace,
@@ -118,7 +127,15 @@ export function lookFrom(values: AppearanceValues, touch = false, app?: ReturnTy
     showHostTags: values.showHostTags,
     showStatusDots: values.showStatusDots,
     runningIndicator: values.runningIndicator,
-    runningColor: values.runningColor,
+    statusColors: {
+      running: values.runningColor,
+      // Waiting for work that is still going looks like that work.
+      waiting: values.runningColor,
+      needs_input: values.needsInputColor,
+      failed: values.failedColor,
+      attention: values.attentionColor,
+    },
+    statusTitle: { size: small + larger, line: statusLine, row: Math.max(header, statusLine + 8), dot: 6 + larger / 2 },
     showFoldedStatus: values.showFoldedStatus,
     trailing: values.rowTrailing ?? (values.showDiffStats ? "diff" : "none"),
     showBranch: values.showBranch,

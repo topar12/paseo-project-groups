@@ -128,3 +128,47 @@ test("Workspaces saves a per-project limit and restores it when settings reopen"
   await choose(all.select, "auto");
   assert.equal(open(all.saves[0]).select.props.value, "auto");
 });
+
+test("each status keeps its own color, and picking one saves only that one", async (t) => {
+  const { root, press, saves, load } = settingsPage(t, { runningColor: "#0090FF" });
+  const { DEFAULT_APPEARANCE } = load("client/look.tsx");
+  const chips = () => root.findByProps({ accessibilityRole: "radiogroup", accessibilityLabel: "Status colors" })
+    .findAllByProps({ accessibilityRole: "radio" });
+  const chosen = () => chips().filter((chip) => chip.props["aria-checked"]).map((chip) => chip.props.accessibilityLabel);
+  assert.deepEqual(chips().map((chip) => chip.props.accessibilityLabel), ["Working", "Needs input", "Failed", "Ready to review"]);
+  assert.deepEqual(chosen(), ["Working"]);
+  const picks = [["Needs input", "needsInputColor"], ["Failed", "failedColor"], ["Ready to review", "attentionColor"], ["Working", "runningColor"]];
+  let expected = { ...DEFAULT_APPEARANCE, runningColor: "#0090FF" };
+  for (const [status, key] of picks) {
+    await act(async () => chips().find((chip) => chip.props.accessibilityLabel === status).props.onPress());
+    assert.deepEqual(chosen(), [status]);
+    await press("Pink");
+    expected = { ...expected, [key]: "#D6409F" };
+    assert.deepEqual({ ...saves.at(-1) }, expected);
+  }
+  assert.equal(saves.length, picks.length, "choosing a status saves nothing");
+});
+
+test("the title size of By status has a preview, and hides with that view", async (t) => {
+  const select = (root) => root.findAllByType("SettingsSelect").find((node) => node.props.label === "Title size in By status");
+  const { root, saves, load } = settingsPage(t);
+  const { StatusTitle } = load("client/rows.tsx");
+  const sizes = () => root.findAllByType(StatusTitle).map((title) => flattenStyle(title.findAllByType("Text")[0].props.style).fontSize);
+  const before = sizes();
+  assert.equal(before.length, 4);
+  await act(async () => select(root).props.onValueChange("xlarge"));
+  assert.equal(saves.at(-1).statusTitleSize, "xlarge");
+  assert.deepEqual(sizes(), before.map((size) => size + 4));
+
+  const hidden = settingsPage(t, { showStatusView: false });
+  assert.equal(select(hidden.root), undefined);
+  assert.equal(hidden.root.findAllByType(hidden.load("client/rows.tsx").StatusTitle).length, 0);
+});
+
+test("devices that saved settings before statuses had colors keep the colors they show", () => {
+  const { schema } = createLoader()("shared/settings.ts").appearanceDocument;
+  const { runningColor, needsInputColor, failedColor, attentionColor, statusTitleSize } = schema.parse({ runningColor: "#D6409F" });
+  assert.deepEqual({ runningColor, needsInputColor, failedColor, attentionColor, statusTitleSize },
+    { runningColor: "#D6409F", needsInputColor: null, failedColor: null, attentionColor: null, statusTitleSize: "normal" });
+  assert.throws(() => schema.parse({ failedColor: "red" }));
+});

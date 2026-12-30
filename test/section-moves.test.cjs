@@ -171,10 +171,11 @@ test("a section's title has the color of its dot, readable in every theme, and D
   };
   const workspaces = Object.keys(statuses).map((status) => workspace(status, status));
   for (const [name, { colors: themeColors }] of Object.entries(themes)) {
-    for (const runningColor of [null, "#D6409F"]) {
-      const harness = makeHarness({
-        locale: "en", mode: "status", projects: [api], workspaces, themeColors, appearance: { runningColor },
-      });
+    for (const picked of [
+      {}, { runningColor: "#D6409F" },
+      { runningColor: "#0090FF", needsInputColor: "#8E4EC6", failedColor: "#F76B15", attentionColor: "#D6409F" },
+    ]) {
+      const harness = makeHarness({ locale: "en", mode: "status", projects: [api], workspaces, themeColors, appearance: picked });
       const { root } = harness.mount();
       const { ink } = harness.load("client/colors.ts");
       const theme = { colors: themeColors };
@@ -184,11 +185,43 @@ test("a section's title has the color of its dot, readable in every theme, and D
         return flattenStyle(text.props.style).color;
       });
       const { statusWarning, statusDanger, statusSuccess, accent, foregroundMuted } = themeColors;
-      const working = runningColor ?? accent;
+      const working = picked.runningColor ?? accent;
       assert.deepEqual(colors, [
-        ...[statusWarning, statusDanger, statusSuccess, working, working].map((color) => ink(theme, color)), foregroundMuted,
+        ...[
+          picked.needsInputColor ?? statusWarning, picked.failedColor ?? statusDanger, picked.attentionColor ?? statusSuccess,
+          working, working,
+        ].map((color) => ink(theme, color)),
+        foregroundMuted,
       ], name);
       harness.unmount();
+    }
+  }
+});
+
+test("a larger title size changes the section titles only, and their rows never clip them", (t) => {
+  const workspaces = [workspace("a", "running"), workspace("b", "done")];
+  const draw = (appearance) => {
+    const harness = makeHarness({ locale: "en", mode: "status", projects: [api], workspaces, appearance });
+    const { root } = harness.mount();
+    t.after(() => harness.unmount());
+    const header = (label) => root.findByProps({ accessibilityLabel: `Collapse ${label}`, accessibilityRole: "button" });
+    const titles = ["Working", "Done"].map((label) => {
+      const { fontSize, lineHeight } = flattenStyle(header(label).findAllByType("Text").find((node) => node.props.children === label).props.style);
+      return { fontSize, lineHeight, row: flattenStyle(header(label).props.style).minHeight };
+    });
+    const others = root.findAllByType("Text").filter((node) => !["Working", "Done"].includes(node.props.children))
+      .map((node) => flattenStyle(node.props.style).fontSize);
+    return { titles, others };
+  };
+  for (const textSize of [11, 17]) {
+    const normal = draw({ textSize });
+    for (const [statusTitleSize, larger] of [["large", 2], ["xlarge", 4]]) {
+      const { titles, others } = draw({ textSize, statusTitleSize, density: "compact" });
+      titles.forEach((title, index) => {
+        assert.equal(title.fontSize, normal.titles[index].fontSize + larger);
+        assert.ok(title.lineHeight > title.fontSize && title.row >= title.lineHeight, JSON.stringify(title));
+      });
+      assert.deepEqual(others, normal.others);
     }
   }
 });

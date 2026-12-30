@@ -697,7 +697,32 @@ export function UngroupedHeader({
   );
 }
 
-/** The heading of a section in By status, with the dot its workspaces have and a title in that color. */
+/** What a By status heading says: the status's dot and name in its color, and how many are in it. */
+export function StatusTitle({ status, count, theme, filled }: {
+  status: Indicator;
+  count: number;
+  theme: Theme;
+  /** There is a row's fill behind it. */
+  filled?: boolean;
+}) {
+  const { statusColors, statusTitle: { size, line, dot } } = useLook();
+  const styles = useRowStyles(theme);
+  const t = useT();
+  const color = indicatorColor(status, theme, statusColors);
+  // Done has no color of its own.
+  const titleColor = status === "done" ? null : { color: ink(theme, color, { filled }) };
+  return (
+    <>
+      <View style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color }} />
+      <Text selectable={false} numberOfLines={1} style={[styles.mutedHeading, { fontSize: size, lineHeight: line }, titleColor]}>
+        {t(`status.${status}`)}
+      </Text>
+      <Text selectable={false} style={styles.detail}>{count}</Text>
+    </>
+  );
+}
+
+/** The heading of a section in By status. */
 export function StatusHeader({
   status,
   members,
@@ -720,10 +745,6 @@ export function StatusHeader({
   const title = t(`status.${status}`);
   const inside = (item: PluginWorkspaceSnapshot) => members.includes(item.ref.key);
   const holdsActive = useHoldsActive(view, collapsed ? inside : null);
-  const color = indicatorColor(status, view.theme, look.runningColor);
-  // Done has no color of its own.
-  const titleColor = status === "done" ? null
-    : { color: ink(view.theme, color, { filled: holdsActive || relation?.highlighted }) };
   return (
     <Pressable
       accessibilityRole="button"
@@ -734,7 +755,7 @@ export function StatusHeader({
       onPress={onToggle}
       onHoverIn={() => relation?.onHover(true)}
       onHoverOut={() => relation?.onHover(false)}
-      style={styles.header}
+      style={[styles.header, { minHeight: look.statusTitle.row }]}
     >
       <FoldedFill theme={view.theme} inset={4} holdsActive={holdsActive} highlighted={relation?.highlighted} />
       <Icon
@@ -742,13 +763,7 @@ export function StatusHeader({
         size={look.icon - 1}
         color={view.theme.colors.foregroundMuted}
       />
-      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: color }} />
-      <Text selectable={false} numberOfLines={1} style={[styles.mutedHeading, titleColor]}>
-        {title}
-      </Text>
-      <Text selectable={false} style={styles.detail}>
-        {members.length}
-      </Text>
+      <StatusTitle status={status} count={members.length} theme={view.theme} filled={holdsActive || relation?.highlighted} />
     </Pressable>
   );
 }
@@ -775,14 +790,10 @@ const INDICATOR_COLOR = {
   attention: "statusSuccess",
 } as const;
 
-/**
- * The status dot color for an indicator; transparent when done. `runningColor` is the user's choice
- * for work that is still going, so waiting for it has that color too.
- */
-export function indicatorColor(indicator: Indicator, theme: Theme, runningColor: string | null): string {
+/** The status dot color for an indicator, as picked in the settings or from the theme; transparent when done. */
+export function indicatorColor(indicator: Indicator, theme: Theme, picked: Look["statusColors"]): string {
   if (indicator === "done") return "transparent";
-  const token = INDICATOR_COLOR[indicator];
-  return (token === "accent" && runningColor) || theme.colors[token];
+  return picked[indicator] ?? theme.colors[INDICATOR_COLOR[indicator]];
 }
 
 /** Width of the status dot's slot. A pet needs room to hop; tree lines center on this slot. */
@@ -803,7 +814,7 @@ export function StatusDot({ color, running = false, theme, inTree = false, leftR
   inTree?: boolean;
   leftRoom?: number;
 }) {
-  const { runningIndicator, runningColor } = useLook();
+  const { runningIndicator, statusColors } = useLook();
   // Use the existing indent in project rows, clamped so pets stay clear of relationship rail dots.
   // Tree rows need the indent for their guides.
   const slot = isPet(runningIndicator)
@@ -815,7 +826,7 @@ export function StatusDot({ color, running = false, theme, inTree = false, leftR
       style={{ ...slot, height: 12, flexShrink: 0, alignItems: "center", justifyContent: "center" }}
     >
       {running ? (
-        <RunningSpinner color={runningColor ?? (isPet(runningIndicator) ? theme.colors.foreground : color)} size={12} kind={runningIndicator} />
+        <RunningSpinner color={statusColors.running ?? (isPet(runningIndicator) ? theme.colors.foreground : color)} size={12} kind={runningIndicator} />
       ) : (
         <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: color }} />
       )}
@@ -909,9 +920,9 @@ function StatusBadge({
   backdrop: boolean;
 }) {
   const t = useT();
-  const { runningIndicator, runningColor } = useLook();
+  const { runningIndicator, statusColors } = useLook();
   if (status === "done") return null;
-  const color = indicatorColor(status, theme, runningColor);
+  const color = indicatorColor(status, theme, statusColors);
   return (
     <View
       accessible
@@ -928,7 +939,7 @@ function StatusBadge({
       }}
     >
       {status === "running" ? (
-        <RunningSpinner color={runningColor ?? (isPet(runningIndicator) ? theme.colors.foreground : color)} size={10} kind={runningIndicator} />
+        <RunningSpinner color={statusColors.running ?? (isPet(runningIndicator) ? theme.colors.foreground : color)} size={10} kind={runningIndicator} />
       ) : status === "needs_input" ? (
         <Icon name="CircleAlert" size={11} color={color} />
       ) : (
@@ -1172,7 +1183,7 @@ const WorkspaceRowContent = memo(function WorkspaceRowContent({
     open,
   );
   if (!workspace) return null;
-  const color = indicatorColor(workspace.indicator, theme, look.runningColor);
+  const color = indicatorColor(workspace.indicator, theme, look.statusColors);
   const { flex: _fill, ...titleStyle } = styles.workspaceName;
   const canArchive = archivable && hover.canHover;
   const button = {

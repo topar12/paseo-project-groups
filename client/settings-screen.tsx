@@ -7,7 +7,7 @@ import {
   SettingsSelect,
   SettingsSwitch,
 } from "@getpaseo/plugin/client/ui";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import {
   appearanceDocument,
@@ -19,6 +19,7 @@ import {
   RELATION_WIDTHS,
   ROW_TRAILINGS,
   RUNNING_INDICATORS,
+  STATUS_TITLE_SIZES,
   TEXT_SIZES,
   WORKSPACE_LIMIT_CHOICES,
   WORKSPACE_SORTS,
@@ -32,7 +33,9 @@ import { useT } from "./i18n";
 import { LANE_STEP, RAIL_CONTENT_INSET, RAIL_ELBOW_INSET, RelationshipRail } from "./relationship-rail";
 import { appFontSize, DEFAULT_APPEARANCE, LookContext, lookFrom, useLook } from "./look";
 import { SubagentLine } from "./relationships";
-import { Badged, canHover, ProjectName, PullRequestDetails, rowStyles, StatusDot, TabDisclosure, workspaceRowHeight } from "./rows";
+import {
+  Badged, canHover, indicatorColor, ProjectName, PullRequestDetails, rowStyles, StatusDot, StatusTitle, TabDisclosure, workspaceRowHeight,
+} from "./rows";
 import { isPet, RunningSpinner } from "./running-spinner";
 import { LabelChip } from "./labels";
 import { useSettingsSaver } from "./save";
@@ -149,11 +152,13 @@ function IndicatorPicker({ theme, values, onChange }: {
   );
 }
 
-function ColorPicker({ title, theme, value, onChange }: {
+function ColorPicker({ title, theme, value, onChange, children }: {
   title: string;
   theme: Theme;
   value: string | null;
   onChange: (color: string | null) => void;
+  /** What the color is for, when the section has several. */
+  children?: ReactNode;
 }) {
   const t = useT();
   const choices = [
@@ -166,6 +171,7 @@ function ColorPicker({ title, theme, value, onChange }: {
       title={title}
       trailing={<Text style={{ color: theme.colors.foreground, fontSize: 13 }}>{selected?.label ?? value}</Text>}
     >
+      {children}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
         {choices.map(({ color, label }) => (
           <Swatch
@@ -179,6 +185,56 @@ function ColorPicker({ title, theme, value, onChange }: {
         ))}
       </View>
     </SettingsSection>
+  );
+}
+
+/** The statuses with a color of their own. Running comes first, as its mark is chosen right above. */
+const STATUS_COLORS = [
+  { status: "running", key: "runningColor" },
+  { status: "needs_input", key: "needsInputColor" },
+  { status: "failed", key: "failedColor" },
+  { status: "attention", key: "attentionColor" },
+] as const;
+
+function StatusColorPicker({ theme, values, onChange }: {
+  theme: Theme;
+  values: AppearanceValues;
+  onChange: (patch: Partial<AppearanceValues>) => void;
+}) {
+  const t = useT();
+  const { colors } = theme;
+  const { statusColors } = lookFrom(values);
+  const [chosen, setChosen] = useState<(typeof STATUS_COLORS)[number]["status"]>("running");
+  const { key } = STATUS_COLORS.find(({ status }) => status === chosen)!;
+  return (
+    <View style={{ gap: 10 }}>
+      <ColorPicker title={t("settings.statusColors")} theme={theme} value={values[key]} onChange={(color) => onChange({ [key]: color })}>
+        <View accessibilityRole="radiogroup" accessibilityLabel={t("settings.statusColors")} style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
+          {STATUS_COLORS.map(({ status }) => {
+            const selected = status === chosen;
+            return (
+              <Pressable
+                key={status}
+                accessibilityRole="radio"
+                accessibilityLabel={t(`status.${status}`)}
+                accessibilityState={{ checked: selected }}
+                aria-checked={selected}
+                onPress={() => setChosen(status)}
+                style={({ pressed }) => ({
+                  flexDirection: "row", alignItems: "center", gap: 7, minHeight: 36, paddingHorizontal: 12,
+                  borderRadius: 18, borderWidth: 1.5, borderColor: selected ? colors.accent : colors.border,
+                  backgroundColor: selected || pressed ? colors.surface2 : colors.surface1,
+                })}
+              >
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: indicatorColor(status, theme, statusColors) }} />
+                <Text style={{ fontSize: 13, color: colors.foreground, fontWeight: selected ? "600" : "400" }}>{t(`status.${status}`)}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </ColorPicker>
+      <Text style={{ fontSize: 13, lineHeight: 19, color: colors.foregroundMuted }}>{t("settings.statusColorsHint")}</Text>
+    </View>
   );
 }
 
@@ -273,6 +329,28 @@ function LinePreview({ theme, compact }: { theme: Theme; compact: boolean }) {
         )}
       </View>
     </View>
+  );
+}
+
+/** The section titles of By status, in the order of that view. */
+function StatusPreview({ values, theme, touch }: { values: AppearanceValues; theme: Theme; touch: boolean }) {
+  const t = useT();
+  const look = useMemo(() => lookFrom(values, touch, appFontSize(theme)), [values, touch, theme]);
+  const styles = rowStyles(theme, look);
+  return (
+    <LookContext.Provider value={look}>
+      <View accessibilityLabel={t("relation.statuses")} style={{
+        marginTop: 10, borderRadius: 8, borderWidth: 1, borderColor: theme.colors.border,
+        backgroundColor: theme.colors.surface1, paddingVertical: 6,
+      }}>
+        {(["needs_input", "failed", "attention", "running"] as const).map((status, index) => (
+          <View key={status} style={[styles.header, { minHeight: look.statusTitle.row }]}>
+            <Icon name="ChevronRight" size={look.icon - 1} color={theme.colors.foregroundMuted} />
+            <StatusTitle status={status} count={index + 1} theme={theme} />
+          </View>
+        ))}
+      </View>
+    </LookContext.Provider>
   );
 }
 
@@ -376,7 +454,7 @@ function Preview({ values, theme, compact, touch, showTabs }: {
           </>
         )}
         <View style={[styles.row, { paddingLeft: look.workspaceIndent }]}>
-          {dot(theme.colors.statusSuccess)}
+          {dot(indicatorColor("attention", theme, look.statusColors))}
           <Text numberOfLines={1} style={styles.workspaceName}>
             main
           </Text>
@@ -466,14 +544,25 @@ export function AppearanceSettings({ theme, layout, host }: PluginSurfaceProps) 
             ) : (
               <Preview values={values} theme={theme} compact={compact} touch={touch} showTabs={tab === "workspaces"} />
             )}
+            {tab === "activity" && values.showStatusView && <StatusPreview values={values} theme={theme} touch={touch} />}
           </SettingsSection>
         </View>
         <View style={[{ gap: 20 }, !compact && { flexBasis: 430, flexGrow: 3, flexShrink: 1, minWidth: 0 }]}>
           {tab === "activity" && (
             <>
               <IndicatorPicker theme={theme} values={values} onChange={(runningIndicator) => update({ runningIndicator })} />
-              <ColorPicker title={t("settings.runningColor")} theme={theme}
-                value={values.runningColor} onChange={(runningColor) => update({ runningColor })} />
+              <StatusColorPicker theme={theme} values={values} onChange={update} />
+              {values.showStatusView && (
+                <SettingsCard>
+                  <SettingsSelect
+                    label={t("settings.statusTitleSize")}
+                    hint={t("settings.statusTitleSizeHint")}
+                    value={values.statusTitleSize}
+                    options={STATUS_TITLE_SIZES.map((size) => ({ value: size, label: t(`settings.statusTitleSizes.${size}`) }))}
+                    onValueChange={(statusTitleSize) => update({ statusTitleSize })}
+                  />
+                </SettingsCard>
+              )}
               <SettingsSection title={t("settings.statusLocation")}>
                 <SettingsCard>
                   <SettingsSwitch
