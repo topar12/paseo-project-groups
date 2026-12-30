@@ -95,7 +95,7 @@ export const appearanceDocument = defineSettings({
     showStatusDots: z.boolean().default(true),
     /** What a running workspace shows, in its row and on a folded row's icon. */
     runningIndicator: z.enum(RUNNING_INDICATORS).default("spinner"),
-    /** Null follows the active theme. The marks of running and waiting work use it. */
+    /** Null follows the active theme. The marks of running and waiting work use it, and their titles in By status. */
     runningColor: z.string().regex(/^#[0-9a-f]{6}$/i).nullable().default(null),
     /** A folded project or group shows its most urgent workspace status on its icon. */
     showFoldedStatus: z.boolean().default(true),

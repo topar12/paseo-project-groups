@@ -697,7 +697,7 @@ export function UngroupedHeader({
   );
 }
 
-/** The heading of a section in By status, with the dot its workspaces have. */
+/** The heading of a section in By status, with the dot its workspaces have and a title in that color. */
 export function StatusHeader({
   status,
   members,
@@ -720,6 +720,10 @@ export function StatusHeader({
   const title = t(`status.${status}`);
   const inside = (item: PluginWorkspaceSnapshot) => members.includes(item.ref.key);
   const holdsActive = useHoldsActive(view, collapsed ? inside : null);
+  const color = indicatorColor(status, view.theme, look.runningColor);
+  // Done has no color of its own.
+  const titleColor = status === "done" ? null
+    : { color: ink(view.theme, color, { filled: holdsActive || relation?.highlighted }) };
   return (
     <Pressable
       accessibilityRole="button"
@@ -738,8 +742,8 @@ export function StatusHeader({
         size={look.icon - 1}
         color={view.theme.colors.foregroundMuted}
       />
-      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: indicatorColor(status, view.theme, look.runningColor) }} />
-      <Text selectable={false} numberOfLines={1} style={styles.mutedHeading}>
+      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: color }} />
+      <Text selectable={false} numberOfLines={1} style={[styles.mutedHeading, titleColor]}>
         {title}
       </Text>
       <Text selectable={false} style={styles.detail}>

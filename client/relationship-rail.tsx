@@ -4,6 +4,7 @@ import { Platform, View, type ScrollView } from "react-native";
 import { sidebarGround, withAlpha } from "./colors";
 import { useLook } from "./look";
 import type { RelationshipFamily } from "./relationship-model";
+import { slideOffset } from "./web";
 
 type Anchor = { center: number; top: number; bottom: number };
 
@@ -162,7 +163,10 @@ function readSyncRect(
   node: MeasurableNode & { getBoundingClientRect: () => SyncRect },
 ): SyncRect | null {
   try {
-    return node.getBoundingClientRect() ?? null;
+    const rect = node.getBoundingClientRect();
+    // A line goes straight to where a sliding row will be.
+    const offset = slideOffset(node);
+    return offset && rect ? { top: rect.top - offset, height: rect.height, width: rect.width } : rect ?? null;
   } catch {
     return null;
   }

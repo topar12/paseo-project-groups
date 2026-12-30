@@ -32,6 +32,97 @@ export function animateOnWeb(
   return () => animation.cancel();
 }
 
+interface SlidingElement {
+  style: { zIndex: string; backgroundColor: string };
+  parentElement: SlidingElement | null;
+  contains(other: unknown): boolean;
+  getBoundingClientRect(): { top: number; height: number };
+  animate(
+    keyframes: TransformKeyframe[],
+    options: { duration: number; easing: string },
+  ): { effect: { getComputedTiming(): { progress: number | null } } | null; onfinish: (() => void) | null };
+}
+
+/** The views that `slideOnWeb` is moving, with how far each still has to go. */
+const slides = new Map<SlidingElement, () => number>();
+
+/** Where a view is in the window, or null when it is not drawn or in the phone apps. */
+export function topOnWeb(view: unknown): number | null {
+  if (Platform.OS !== "web") return null;
+  const rect = (view as Partial<SlidingElement> | null | undefined)?.getBoundingClientRect?.();
+  return rect && rect.height > 0 ? rect.top : null;
+}
+
+/**
+ * Slides a view from `from`, an earlier `topOnWeb`, to where it is now. On its way it is above
+ * everything else in `list`, on `ground`. Does nothing when both places are out of sight.
+ */
+export function slideOnWeb(view: unknown, list: unknown, from: number, ground: string): void {
+  const element = view as SlidingElement | null | undefined;
+  const to = topOnWeb(element);
+  if (!element || to === null || typeof element.animate !== "function") return;
+  const { height } = element.getBoundingClientRect();
+  const bottom = (globalThis as { innerHeight?: number }).innerHeight ?? Infinity;
+  const inSight = (top: number) => top + height > 0 && top < bottom;
+  if (!inSight(from) && !inSight(to)) return;
+  // From far out of sight it would only flash by.
+  const distance = Math.min(Math.max(from, -height), bottom) - to;
+  if (Math.abs(distance) < 1) return;
+
+  const animation = element.animate(
+    [{ transform: `translateY(${distance}px)` }, { transform: "none" }],
+    { duration: 300, easing: "cubic-bezier(0.4, 0, 0.2, 1)" },
+  );
+  // Every view is a layer of its own to react-native-web, so the ones around it have to rise too.
+  const raised: SlidingElement[] = [];
+  for (let layer: SlidingElement | null = element; layer && layer !== list; layer = layer.parentElement) raised.push(layer);
+  for (const layer of raised) layer.style.zIndex = "1";
+  element.style.backgroundColor = ground;
+  slides.set(element, () => distance * (1 - (animation.effect?.getComputedTiming().progress ?? 1)));
+  animation.onfinish = () => {
+    slides.delete(element);
+    // Rows of one project share the layers around them: those stay up for a row that is still on its way.
+    const moving = [...slides.keys()];
+    for (const layer of raised) if (!moving.some((other) => layer.contains(other))) layer.style.zIndex = "";
+    element.style.backgroundColor = "";
+  };
+}
+
+/** How far a view is from its place while it slides there, so it can be measured as if it had arrived. */
+export function slideOffset(view: unknown): number {
+  for (const [element, left] of slides) if (element.contains(view)) return left();
+  return 0;
+}
+
+interface WorkspaceRows {
+  ownerDocument: { activeElement: unknown; body: unknown };
+  contains(other: unknown): boolean;
+  querySelectorAll(selector: string): Iterable<{
+    contains(other: unknown): boolean;
+    focus(options: { preventScroll: boolean }): void;
+  }>;
+}
+
+const rowsOnWeb = (view: WorkspaceRows) => [...view.querySelectorAll("[data-pg-nav]")];
+
+/** Which row of a workspace has the focus: 0 is its own, its open tabs follow. Null for none, and in the phone apps. */
+export function focusedRowOnWeb(view: unknown): number | null {
+  if (Platform.OS !== "web" || !view) return null;
+  const element = view as WorkspaceRows;
+  const focused = element.ownerDocument?.activeElement;
+  if (!focused || !element.contains(focused)) return null;
+  // A button on a row counts as that row.
+  return Math.max(0, rowsOnWeb(element).findIndex((row) => row.contains(focused)));
+}
+
+/** Gives the focus back to a workspace's row that was drawn anew, unless something else has it by now. */
+export function focusRowOnWeb(view: unknown, row: number): void {
+  const element = view as WorkspaceRows | null | undefined;
+  if (!element || element.ownerDocument.activeElement !== element.ownerDocument.body) return;
+  const rows = rowsOnWeb(element);
+  (rows[row] ?? rows[0])?.focus({ preventScroll: true });
+}
+
 /** Native pressables retain their normal focus and accessibility behavior. */
 export function sidebarNavProps(dataSet: Record<string, string>) {
   return Platform.OS === "web" ? { dataSet } : {};

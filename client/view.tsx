@@ -28,7 +28,7 @@ import {
   type ProjectGroup,
   type ViewMode,
 } from "../shared/settings";
-import { ink, openFill, relatedFill } from "./colors";
+import { ink, openFill, relatedFill, sidebarGround } from "./colors";
 import {
   DecorateDialog,
   DecorationsContext,
@@ -121,6 +121,8 @@ import {
   createRelationshipHoverStore,
   type RelationshipActions,
 } from "./relationships";
+import { useReducedMotion } from "./running-spinner";
+import { MovingRow, SectionMoves } from "./section-moves";
 import { useStore, type Store } from "./store";
 import { addTooltips, bindSidebarKeys, currentProps, hasFolderWindow, localHost } from "./web";
 import { WorkspaceOverflow } from "./workspace-overflow";
@@ -969,6 +971,7 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
   const contentRef = useRef<View>(null);
   const scrollRef = useRef<NativeScrollView>(null);
   const drag = useDragController(viewportRef, scrollRef, onDrop);
+  const still = useReducedMotion();
   // A status can change at any moment. It must not pull away the row being dragged or renamed, nor
   // the one whose menu is open: Rename there continues in the row.
   const sections = useHeld(
@@ -1619,23 +1622,26 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
   );
   const draggedWorkspace = drag.subject?.kind === "workspace" ? drag.subject.key : null;
   const renderWorkspace = useCallback(
-    (reference: WorkspaceRef, indent: number, rowIndex?: number, order?: WorkspaceDrag, showProject = false) => (
-      <RelationshipWorkspace
-        key={reference.key}
-        reference={reference}
-        indent={indent}
-        rowIndex={rowIndex}
-        sidebar={sidebar}
-        folded={collapsed.has(`w:${reference.key}`)}
-        onToggle={() => toggle(`w:${reference.key}`)}
-        onMenu={openWorkspaceMenu}
-        onArchive={archiveWorkspace}
-        showProject={showProject}
-        drag={order}
-        dragging={draggedWorkspace === reference.key}
-      />
-    ),
-    [archiveWorkspace, collapsed, draggedWorkspace, openWorkspaceMenu, sidebar, toggle],
+    (reference: WorkspaceRef, indent: number, rowIndex?: number, order?: WorkspaceDrag, showProject = false) => {
+      const row = (
+        <RelationshipWorkspace
+          key={reference.key}
+          reference={reference}
+          indent={indent}
+          rowIndex={rowIndex}
+          sidebar={sidebar}
+          folded={collapsed.has(`w:${reference.key}`)}
+          onToggle={() => toggle(`w:${reference.key}`)}
+          onMenu={openWorkspaceMenu}
+          onArchive={archiveWorkspace}
+          showProject={showProject}
+          drag={order}
+          dragging={draggedWorkspace === reference.key}
+        />
+      );
+      return byStatus ? <MovingRow key={reference.key} id={reference.key}>{row}</MovingRow> : row;
+    },
+    [archiveWorkspace, byStatus, collapsed, draggedWorkspace, openWorkspaceMenu, sidebar, toggle],
   );
 
   if (groupsState.status === "loading" || layoutState.status === "loading") {
@@ -1807,7 +1813,7 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
                     sidebar={sidebar}
                     hostLabel={multiHost && look.showHostTags ? hostLabel : undefined}
                   />
-                ) : byStatus ? <>
+                ) : byStatus ? <SectionMoves places={statusOf} still={still} ground={sidebarGround(view.theme)}>
                   {pinnedSection}
 
                   {sections.length || pinned.length ? null : (
@@ -1840,7 +1846,7 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
                           )}
                     </Fragment>
                   ))}
-                </> : <>
+                </SectionMoves> : <>
                   {pinnedSection}
 
                   {groups.length === 0 ? (
