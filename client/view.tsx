@@ -660,7 +660,11 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
     [agentGroups, byRelation, providerRows],
   );
   const families = useMemo(() => relationshipFamilies(relationships), [relationships]);
-  const familyColors = useMemo(() => assignFamilyColors(families.map((family) => family.parent.key)), [families]);
+  const shownColors = useRef<ReadonlyMap<string, string>>(undefined);
+  const familyColors = useMemo(
+    () => (shownColors.current = assignFamilyColors(families.map((family) => family.parent.key), shownColors.current)),
+    [families],
+  );
   const activeAgentKey = useMemo(() => {
     const activeKey = view.active.agent?.key;
     if (activeKey) {

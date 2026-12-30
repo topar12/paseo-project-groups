@@ -799,6 +799,19 @@ test("families get different colors while there are enough, and a new family lea
   assert.deepEqual(colorsFor(keys.flatMap((key) => [key, key])), all, "a family listed twice counts once");
 });
 
+test("a family keeps its color while others end, start or change places, and a new one takes a free color", () => {
+  const { FAMILY_PALETTE, assignFamilyColors, familyColor } = createLoader()("client/relationship-rail.tsx");
+  const keys = sameColorAgents(familyColor, FAMILY_PALETTE.length + 1).map(({ key }) => key);
+  const before = assignFamilyColors(keys.slice(0, -1));
+  // The first one ends, the rest are listed the other way around, and another one starts ahead of them.
+  const [ended, ...others] = keys.slice(0, -1);
+  const started = keys.at(-1);
+  const after = assignFamilyColors([started, ...others.reverse()], before);
+  for (const key of others) assert.equal(after.get(key), before.get(key));
+  assert.equal(after.get(started), before.get(ended), "the only free color");
+  assert.equal(after.size, FAMILY_PALETTE.length);
+});
+
 test("two families whose keys give the same color get different lines, and each badge matches its own line", (t) => {
   const { assignFamilyColors, familyColor } = createLoader()("client/relationship-rail.tsx");
   const [plan, docs] = sameColorAgents(familyColor, 2);
@@ -820,9 +833,10 @@ test("two families whose keys give the same color get different lines, and each 
   });
   const tops = new Map(members.map(({ workspace, top }) => [workspace.ref.key, top]));
   const mount = (appearance) => {
+    const agents = members.map(({ agent }) => agent);
     const harness = makeHarness({
       locale: "en", projects: [sample.projects[0]], appearance, syncRect: true,
-      workspaces: members.map(({ workspace }) => workspace), agents: members.map(({ agent }) => agent),
+      workspaces: members.map(({ workspace }) => workspace), agents,
       rowTop: (element) => tops.get([].concat(element.props.children ?? [])[0]?.props?.reference?.key),
     });
     const { root } = harness.mount();
@@ -831,6 +845,10 @@ test("two families whose keys give the same color get different lines, and each 
     return {
       hover: (title) => act(() => row(title).props.onHoverIn()),
       leave: (title) => act(() => row(title).props.onHoverOut()),
+      remove: (title) => act(() => {
+        agents.splice(agents.findIndex((agent) => agent.title === title), 1);
+        harness.rerender();
+      }),
       /** The colors of a family's line and of the dot where it starts. */
       line: ({ key }) => [...new Set(root
         .find((node) => node.props.tone && node.props.rail?.parentKey === key)
@@ -861,6 +879,11 @@ test("two families whose keys give the same color get different lines, and each 
       view.leave(title);
     }
   }
+
+  // Plan's family ends, and its color is free again. The other family is still at work and keeps its own.
+  sidebar.remove("Plan helper");
+  assert.throws(() => sidebar.line(plan));
+  assert.deepEqual(sidebar.line(docs), lines[1]);
 });
 
 /** Mounts the sidebar with every row at a known height, to read which rows the lines connect. */

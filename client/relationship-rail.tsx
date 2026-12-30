@@ -125,21 +125,33 @@ export function familyColor(parentKey: string): string {
 }
 
 /**
- * Colors for families shown together, by parent key. Each gets its `familyColor`, or the next one in
- * the palette that is used least when an earlier family has it. So families share a color only when
- * there are more of them than colors, and one added at the end leaves the others' colors alone.
+ * Colors for families shown together, by parent key. A family in `current` keeps its color for as long
+ * as it is shown, whatever starts or ends around it. A new one gets its `familyColor`, or the next one
+ * in the palette that is used least when another family has it. So families share a color only when
+ * there were more of them than colors.
  */
-export function assignFamilyColors(parentKeys: Iterable<string>): Map<string, string> {
+export function assignFamilyColors(
+  parentKeys: Iterable<string>,
+  current: ReadonlyMap<string, string> = new Map(),
+): Map<string, string> {
+  const palette: readonly string[] = FAMILY_PALETTE;
   const assigned = new Map<string, string>();
-  const counts = new Array<number>(FAMILY_PALETTE.length).fill(0);
-  let minCount = 0;
-  for (const key of parentKeys) {
+  const counts = palette.map(() => 0);
+  const assign = (key: string, index: number) => {
+    counts[index]++;
+    assigned.set(key, palette[index]);
+  };
+  const keys = new Set(parentKeys);
+  for (const key of keys) {
+    const color = current.get(key);
+    if (color) assign(key, palette.indexOf(color));
+  }
+  for (const key of keys) {
     if (assigned.has(key)) continue;
-    let chosen = familyColorIndex(key);
-    while (counts[chosen] !== minCount) chosen = (chosen + 1) % FAMILY_PALETTE.length;
-    counts[chosen]++;
-    assigned.set(key, FAMILY_PALETTE[chosen]);
-    if (counts.every((count) => count > minCount)) minCount++;
+    const least = Math.min(...counts);
+    let index = familyColorIndex(key);
+    while (counts[index] !== least) index = (index + 1) % palette.length;
+    assign(key, index);
   }
   return assigned;
 }
