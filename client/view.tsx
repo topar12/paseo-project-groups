@@ -966,11 +966,11 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
           target.kind === "workspace-before" ? target.workspaceKey : null,
         );
         if (!moved) return;
-        const all = listed.get(subject.projectKey);
-        const shown = all && all.length > subject.shown.length ? all.map((item) => item.key) : subject.shown;
-        const ordered = shown === subject.shown
-          ? moved
-          : savedWorkspaceOrder(shown, subject.shown, moved, shown);
+        // A workspace that was archived or pinned during the drag has left the list.
+        const all = (listed.get(subject.projectKey) ?? []).map((item) => item.key);
+        if (!all.includes(subject.key)) return;
+        const here = (keys: readonly string[]) => keys.filter((key) => all.includes(key));
+        const ordered = savedWorkspaceOrder(all, here(subject.shown), here(moved), all);
         const known = [...workspaceProjectOf]
           .filter(([, project]) => project === subject.projectKey)
           .map(([key]) => key);
@@ -980,7 +980,7 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
             ...current.projects,
             [subject.projectKey]: savedWorkspaceOrder(
               current.projects[subject.projectKey],
-              shown,
+              all,
               ordered,
               known,
             ),

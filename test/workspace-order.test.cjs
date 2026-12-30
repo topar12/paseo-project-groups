@@ -174,7 +174,7 @@ const wPinned = workspace("w-pinned", "Pinned", pAlpha, "2026-01-04T10:00:00Z", 
 const wHidden = workspace("w-hidden", "Hidden", pAlpha, "2026-01-05T10:00:00Z", { background: true });
 const wOther = workspace("w-other", "Other", pBeta, "2026-01-06T10:00:00Z");
 
-function mountSidebar(t, { appearance, workspaceOrder } = {}) {
+function mountSidebar(t, { appearance, workspaceOrder, workspaces = [wOne, wTwo, wThree, wPinned, wHidden, wOther] } = {}) {
   // Window y of each workspace's drop slot, filled in from the rendered order after mount.
   const tops = new Map();
   const harness = makeHarness({
@@ -183,7 +183,7 @@ function mountSidebar(t, { appearance, workspaceOrder } = {}) {
       { ref: pAlpha, hostId: "host-a", displayName: "Alpha", rootPath: "/alpha", iconRevision: null },
       { ref: pBeta, hostId: "host-a", displayName: "Beta", rootPath: "/beta", iconRevision: null },
     ],
-    workspaces: [wOne, wTwo, wThree, wPinned, wHidden, wOther],
+    workspaces,
     groups: [{ id: "g1", name: "Work", projects: [pAlpha.key, pBeta.key] }],
     appearance,
     workspaceOrder,
@@ -222,8 +222,8 @@ function projectRowTitles(renderer) {
   return projectRows(renderer).map((node) => node.props.accessibilityLabel.slice("Open ".length));
 }
 
-/** Plays a mouse drag of `title`'s row to window y `toY` through the drag surface's handlers. */
-async function drag({ harness, renderer, tops }, title, toY) {
+/** Plays a mouse drag of `title`'s row to window y `toY` through the drag surface's handlers. `meanwhile` runs before the drop. */
+async function drag({ harness, renderer, tops }, title, toY, meanwhile) {
   const surface = harness.dragSurface();
   const capture = row(renderer, title).parent.props.onStartShouldSetResponderCapture;
   assert.equal(typeof capture, "function", `${title} must be draggable`);
@@ -236,6 +236,7 @@ async function drag({ harness, renderer, tops }, title, toY) {
   await act(async () => {
     surface.onPanResponderMove(null, { moveY: toY });
   });
+  if (meanwhile) act(meanwhile);
   await act(async () => {
     surface.onPanResponderRelease();
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -275,6 +276,25 @@ test("Manual lists the saved order, and a drag keeps hidden workspaces in their 
   ]);
   assert.equal(harness.savedAppearances.length, 0, "Manual is already the sort");
   assert.deepEqual(projectRowTitles(renderer), ["Three", "Two", "One", "Other"]);
+});
+
+test("a drag keeps every workspace once when one leaves the list before the drop", async (t) => {
+  const five = ["a", "b", "c", "d", "e"].map((id, index) =>
+    workspace(`w-${id}`, id.toUpperCase(), pAlpha, `2026-01-0${index + 1}T10:00:00Z`));
+  const [a, b, c, d, e] = five.map((entry) => entry.ref.key);
+  for (const entry of five) titles.set(entry.title, entry.ref.key);
+  // A is dragged below C, among the three that show. Show more hides D and E.
+  for (const [pinned, saved] of [[1, [c, b, a, d, e]], [3, [b, c, a, d, e]], [0, null]]) {
+    const workspaces = [...five];
+    const sidebar = mountSidebar(t, {
+      workspaces, appearance: { workspaceSort: "manual", workspaceLimit: "3" }, workspaceOrder: { [pAlpha.key]: [a, b, c, d, e] },
+    });
+    await drag(sidebar, "A", sidebar.tops.get(c) + 26, () => {
+      workspaces[pinned] = { ...workspaces[pinned], pinnedAt: "2026-01-06T10:00:00Z" };
+      sidebar.harness.rerender();
+    });
+    assert.deepEqual(sidebar.harness.savedWorkspaceOrders, saved ? [{ projects: { [pAlpha.key]: saved } }] : []);
+  }
 });
 
 test("a workspace dropped on another project's rows goes to the end of its own project", async (t) => {
