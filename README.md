@@ -44,7 +44,7 @@ The screenshots use sample projects and conversations. In **Launch checkout v2**
 | In the sidebar | What you can do |
 | --- | --- |
 | **By project** | Drag projects into groups, nest a project one level deep, and fold groups you’re not using. Folded rows still show the most urgent status. Drag a workspace to reorder it within its project. **+** on a group starts a workspace in one of its projects or adds a folder as a new project. |
-| **Count and arrow** | Expand the running subagents in that workspace. Click a name to open its work, on a wide screen in the Explorer sidebar next to the parent’s conversation. To use normal tabs instead, turn that off in **Settings → Workspaces**. When the last one finishes, the list disappears automatically. |
+| **Count and arrow** | Expand the running subagents in that workspace. Click a name to open its work, on a wide screen in the Explorer sidebar next to the parent’s conversation. To use normal tabs instead, choose **Tab** in **Display → Settings… → Order and behavior**. When the last one finishes, the list disappears automatically. |
 | **Colored line and fork count** | Trace work in other workspaces, also into folded rows. Hover over a connected row, folded ones included, to highlight the family. |
 | **By relation** | Follow the parent and child agents in a tree, even when their projects belong to different groups. |
 | **By status** | See what needs you first. Each workspace is listed under its own status: Needs input, Failed, Ready to review, Working, Waiting or Done. When its status changes, it slides to the new section. |
@@ -53,12 +53,12 @@ All views show running subagents within a workspace, with what each one is doing
 
 ## Make the sidebar yours
 
-Open **Display → Settings…** at the top of the sidebar. The preview responds as you change the running mark, line width, colors and layout. **Display → Show** hides the views you do not use.
+Open **Display → Settings…** at the top of the sidebar. The preview responds as you change what each row shows, the color of each status, sizes and spacing. **Display → Show** hides the views you do not use.
 
-| [Activity](assets/screenshot-settings.png) | [Lines](assets/screenshot-lines.png) |
+| [Colors and icons in Settings](assets/screenshot-settings.png) | [Size and spacing](assets/screenshot-sizes.png) |
 | --- | --- |
-| ![Pick a running cat, dog, rabbit, rocket or spinning circle](assets/screenshot-settings.png) | ![Preview the line color and three widths](assets/screenshot-lines.png) |
-| [Drag and drop](assets/screenshot-drag.png) | [Colors and icons](assets/screenshot-colors.png) |
+| ![Pick a color for each status and for the lines, and an icon for running work](assets/screenshot-settings.png) | ![Set the text and title sizes, spacing and line width beside a preview](assets/screenshot-sizes.png) |
+| [Drag and drop](assets/screenshot-drag.png) | [Group colors and icons](assets/screenshot-colors.png) |
 | ![Move a project to a new group](assets/screenshot-drag.png) | ![Choose a group color and search for icons](assets/screenshot-colors.png) |
 
 [See the agent tree](assets/screenshot-relations.png) · [Choose what each row shows](assets/screenshot-display.png) · [See what needs you first](assets/screenshot-status.png) · [Keyboard shortcuts and full guide](OVERVIEW.md)

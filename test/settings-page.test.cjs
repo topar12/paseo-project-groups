@@ -4,7 +4,7 @@ const React = require("react");
 const { act, create } = require("react-test-renderer");
 const { createLoader, flattenStyle, textOf, theme } = require("./helpers/loader.cjs");
 
-function settingsPage(t, initial = {}) {
+function settingsPage(t, initial = {}, fontSize) {
   const values = createLoader()("shared/settings.ts").appearanceDocument.schema.parse(initial);
   const saves = [];
   const load = createLoader({
@@ -18,7 +18,7 @@ function settingsPage(t, initial = {}) {
   let renderer;
   act(() => {
     renderer = create(React.createElement(load("client/settings-screen.tsx").AppearanceSettings, {
-      theme, layout: { compact: false, platform: "web" },
+      theme: { ...theme, fontSize }, layout: { compact: false, platform: "web" },
     }));
   });
   t.after(() => act(() => renderer.unmount()));
@@ -59,7 +59,6 @@ test("a reset of the appearance asks first and keeps the language", async (t) =>
 
 test("the other views have their own switches on the settings page", async (t) => {
   const { root, saves } = settingsPage(t, { language: "en" });
-  act(() => root.findAll((node) => node.type === "Pressable" && node.props.accessibilityLabel === "Appearance")[0].props.onPress());
   for (const [label, key] of [["By relation", "showRelationView"], ["By status", "showStatusView"]]) {
     const row = root.findAllByType("SettingsSwitch").find((node) => node.props.label === label);
     assert.equal(row.props.value, true, label);
@@ -78,36 +77,37 @@ test("subagents open in the side panel by default, also on devices that saved se
   }
 });
 
-test("Workspaces has a switch to open subagents as tabs, and a reset turns the side panel back on", async (t) => {
+test("Order and behavior lets subagents open as tabs, and a reset turns the side panel back on", async (t) => {
   const open = (initial) => {
     const page = settingsPage(t, initial);
-    act(() => page.root.findByProps({ accessibilityRole: "tab", accessibilityLabel: "Workspaces" }).props.onPress());
-    const row = page.root.findAllByType("SettingsSwitch").find((node) => node.props.label === "Open subagents in the side panel");
-    assert.ok(row, "the switch is on the Workspaces tab");
-    return { ...page, row };
+    act(() => page.root.findByProps({ accessibilityRole: "tab", accessibilityLabel: "Order and behavior" }).props.onPress());
+    const places = page.root.findByProps({ accessibilityRole: "radiogroup", accessibilityLabel: "Open in" })
+      .findAllByProps({ accessibilityRole: "radio" });
+    const chosen = () => places.filter((place) => place.props["aria-checked"]).map((place) => place.props.accessibilityLabel);
+    return { ...page, chosen };
   };
-  const { row, saves } = open({ language: "en" });
-  assert.equal(row.props.value, true);
-  await act(async () => row.props.onValueChange(false));
+  const { chosen, press, saves } = open({ language: "en" });
+  assert.deepEqual(chosen(), ["Side panel"]);
+  await press("Tab");
   assert.equal(saves.at(-1).openSubagentsInSidePanel, false);
 
   const reopened = open(saves.at(-1));
-  assert.equal(reopened.row.props.value, false);
+  assert.deepEqual(reopened.chosen(), ["Tab"]);
   await act(async () => reopened.root.findByType("SettingsAction").props.onPress());
   await reopened.press("Reset");
   assert.equal(reopened.saves.at(-1).openSubagentsInSidePanel, true);
 });
 
-test("Workspaces saves a per-project limit and restores it when settings reopen", async (t) => {
+test("Order and behavior saves a per-project limit and restores it when settings reopen", async (t) => {
   const open = (initial) => {
     const { root, saves } = settingsPage(t, initial);
-    act(() => root.findByProps({ accessibilityRole: "tab", accessibilityLabel: "Workspaces" }).props.onPress());
-    const select = root.findByProps({ label: "Workspaces shown by default per project" });
+    act(() => root.findByProps({ accessibilityRole: "tab", accessibilityLabel: "Order and behavior" }).props.onPress());
+    const select = root.findByProps({ label: "Workspaces shown per project" });
     return { select, saves };
   };
   const { select, saves } = open({ language: "en", workspaceSort: "manual" });
   assert.equal(select.props.value, "all");
-  assert.match(select.props.hint, /first 7/);
+  assert.equal(select.props.hint, undefined, "all needs no explanation");
   const choices = (row) => Array.from(row.props.options, (option) => option.value);
   const offered = ["auto", "3", "5", "7", "10", "20", "all"];
   assert.deepEqual(choices(select), offered);
@@ -126,43 +126,112 @@ test("Workspaces saves a per-project limit and restores it when settings reopen"
   const all = open(reopened.saves[0]);
   assert.equal(all.select.props.value, "all");
   await choose(all.select, "auto");
-  assert.equal(open(all.saves[0]).select.props.value, "auto");
+  const auto = open(all.saves[0]).select.props;
+  assert.equal(auto.value, "auto");
+  assert.match(auto.hint, /first 7/);
 });
 
-test("each status keeps its own color, and picking one saves only that one", async (t) => {
+test("each status and the lines keep their own color, and picking one saves only that one", async (t) => {
   const { root, press, saves, load } = settingsPage(t, { runningColor: "#0090FF" });
   const { DEFAULT_APPEARANCE } = load("client/look.tsx");
-  const chips = () => root.findByProps({ accessibilityRole: "radiogroup", accessibilityLabel: "Status colors" })
-    .findAllByProps({ accessibilityRole: "radio" });
-  const chosen = () => chips().filter((chip) => chip.props["aria-checked"]).map((chip) => chip.props.accessibilityLabel);
-  assert.deepEqual(chips().map((chip) => chip.props.accessibilityLabel), ["Working", "Needs input", "Failed", "Ready to review"]);
-  assert.deepEqual(chosen(), ["Working"]);
-  const picks = [["Needs input", "needsInputColor"], ["Failed", "failedColor"], ["Ready to review", "attentionColor"], ["Working", "runningColor"]];
+  await press("Colors and icons");
+  const rows = () => root.findAll((node) => node.type === "Pressable" && node.props["aria-expanded"] !== undefined && node.props.accessibilityLabel.includes(", "));
+  const names = () => rows().map((row) => row.props.accessibilityLabel);
+  const opened = () => rows().filter((row) => row.props["aria-expanded"]).map((row) => row.props.accessibilityLabel);
+  const palettes = () => root.findAllByProps({ accessibilityLabel: "Pink" }).filter((node) => node.type === "Pressable").length;
+  assert.deepEqual(names(), ["Working, Blue", "Needs input, Default color", "Failed, Default color", "Ready to review, Default color", "Lines, By parent"]);
+  assert.deepEqual([opened(), palettes()], [[], 0]);
+  const keys = ["runningColor", "needsInputColor", "failedColor", "attentionColor", "relationColor"];
   let expected = { ...DEFAULT_APPEARANCE, runningColor: "#0090FF" };
-  for (const [status, key] of picks) {
-    await act(async () => chips().find((chip) => chip.props.accessibilityLabel === status).props.onPress());
-    assert.deepEqual(chosen(), [status]);
+  for (const [index, key] of keys.entries()) {
+    await press(names()[index]);
+    assert.deepEqual([opened(), palettes()], [[names()[index]], 1], "one palette at a time");
     await press("Pink");
+    assert.match(names()[index], /, Pink$/);
     expected = { ...expected, [key]: "#D6409F" };
     assert.deepEqual({ ...saves.at(-1) }, expected);
   }
-  assert.equal(saves.length, picks.length, "choosing a status saves nothing");
+  assert.equal(saves.length, keys.length, "opening a row saves nothing");
+  await press("Lines, Pink");
+  assert.equal(palettes(), 0, "a second press closes it");
 });
 
 test("the title size of By status has a preview, and hides with that view", async (t) => {
-  const select = (root) => root.findAllByType("SettingsSelect").find((node) => node.props.label === "Title size in By status");
-  const { root, saves, load } = settingsPage(t);
+  const choice = (root) => root.findAllByProps({ accessibilityRole: "radiogroup", accessibilityLabel: "Title size in By status" })[0];
+  const { root, press, saves, load } = settingsPage(t);
   const { StatusTitle } = load("client/rows.tsx");
   const sizes = () => root.findAllByType(StatusTitle).map((title) => flattenStyle(title.findAllByType("Text")[0].props.style).fontSize);
+  await press("Size and spacing");
+  await press("By status");
   const before = sizes();
   assert.equal(before.length, 4);
-  await act(async () => select(root).props.onValueChange("xlarge"));
+  await act(async () => choice(root).findByProps({ accessibilityLabel: "Extra large" }).props.onPress());
   assert.equal(saves.at(-1).statusTitleSize, "xlarge");
   assert.deepEqual(sizes(), before.map((size) => size + 4));
 
   const hidden = settingsPage(t, { showStatusView: false });
-  assert.equal(select(hidden.root), undefined);
-  assert.equal(hidden.root.findAllByType(hidden.load("client/rows.tsx").StatusTitle).length, 0);
+  await hidden.press("Size and spacing");
+  assert.equal(choice(hidden.root), undefined);
+  assert.equal(hidden.root.findAllByProps({ accessibilityLabel: "By status" }).length, 0);
+});
+
+test("a change brings up the sample that shows it, and other changes leave the sample alone", async (t) => {
+  const { root, press, load } = settingsPage(t);
+  const { StatusTitle } = load("client/rows.tsx");
+  const sample = () => (root.findAllByType(StatusTitle).length ? "status" : "project");
+  const pick = (label, option) => act(async () =>
+    root.findByProps({ accessibilityRole: "radiogroup", accessibilityLabel: label }).findByProps({ accessibilityLabel: option }).props.onPress());
+  assert.equal(sample(), "project");
+  await press("Size and spacing");
+  await pick("Title size in By status", "Large");
+  assert.equal(sample(), "status");
+  await pick("Row spacing", "Compact");
+  assert.equal(sample(), "status", "both samples show the row height");
+  await pick("Space between groups", "Large");
+  assert.equal(sample(), "project");
+});
+
+test("every appearance setting can be changed on the page", async (t) => {
+  const { appearanceDocument } = createLoader()("shared/settings.ts");
+  const defaults = appearanceDocument.schema.parse({});
+  const changed = new Set();
+  const tabs = ["What to show", "Colors and icons", "Size and spacing", "Order and behavior"];
+  // A page for every control, so each starts from the defaults.
+  const open = async (tab) => {
+    const page = settingsPage(t, {}, { base: 16, sm: 14 });
+    await page.press(tab);
+    const section = (node) => (node ? node.props.title === "Preview" || section(node.parent) : false);
+    const all = (test) => page.root.findAll((node) => typeof node.type === "string" && test(node) && !section(node));
+    return {
+      ...page,
+      controls: [
+        ...all((node) => node.type === "SettingsSwitch").map((node) => () => node.props.onValueChange(!node.props.value)),
+        ...all((node) => node.type === "SettingsSelect").flatMap((node) => Array.from(node.props.options, ({ value }) => () => node.props.onValueChange(value))),
+        ...all((node) => node.props.accessibilityRole === "radio").map((node) => () => node.props.onPress()),
+      ],
+      rows: all((node) => node.type === "Pressable" && node.props["aria-expanded"] !== undefined).map((node) => node.props.accessibilityLabel),
+    };
+  };
+  const note = ({ saves }) => {
+    for (const saved of saves) for (const key of Object.keys(saved)) if (saved[key] !== defaults[key]) changed.add(key);
+  };
+  for (const tab of tabs) {
+    const { controls, rows } = await open(tab);
+    for (const index of controls.keys()) {
+      const page = await open(tab);
+      await act(async () => page.controls[index]());
+      note(page);
+    }
+    for (const row of rows) {
+      const page = await open(tab);
+      await page.press(row);
+      await page.press("Pink");
+      note(page);
+    }
+  }
+  // Replaced by `rowTrailing`.
+  const expected = Object.keys(defaults).filter((key) => key !== "showDiffStats");
+  assert.deepEqual(expected.filter((key) => !changed.has(key)), []);
 });
 
 test("devices that saved settings before statuses had colors keep the colors they show", () => {

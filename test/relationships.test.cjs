@@ -2840,7 +2840,6 @@ test("the workspace settings preview folds its two example agents without saving
   });
   t.after(() => act(() => renderer.unmount()));
   const press = (label) => act(() => renderer.root.findByProps({ accessibilityLabel: label }).props.onPress());
-  press("Workspaces");
   assert.ok(textOf(renderer.toJSON()).includes("Test sign-in"));
   assert.ok(textOf(renderer.toJSON()).includes("Review changes"));
   press("Hide subagents in Fix login screen (2)");

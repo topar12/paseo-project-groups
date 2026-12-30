@@ -144,6 +144,7 @@ function createDefaultSdkUi(trackedContexts) {
     Modal: createDetachedModal(trackedContexts),
     SettingsAction: "SettingsAction",
     SettingsCard: "SettingsCard",
+    SettingsRow: "SettingsRow",
     SettingsSection: "SettingsSection",
     SettingsSelect: "SettingsSelect",
     SettingsSwitch: "SettingsSwitch",

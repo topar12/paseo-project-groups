@@ -143,8 +143,8 @@ test("the preview in the settings shows the rows of this device", (t) => {
     // The project, the open workspace, the other one and the folded project.
     assert.ok(heights().filter((height) => height === row).length >= 3, String(heights()));
 
-    act(() => renderer.root.findByProps({ accessibilityLabel: "Lines" }).props.onPress());
-    const [first, one, two, last] = heights().slice(-4);
+    // After the group and the project: the workspace with its subagents, and the one its line goes to.
+    const [first, one, two, last] = heights().slice(2, 6);
     assert.deepEqual([first, one, two, last], [row, tabRow, tabRow, row]);
     // The line between the two workspaces ends at the middle of the second one.
     const node = flattenStyle(preview().findByProps({ testID: "rail-child-node" }).props.style);

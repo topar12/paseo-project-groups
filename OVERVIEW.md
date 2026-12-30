@@ -2,7 +2,7 @@ Project groups adds a sidebar view that lets you organize projects and follow ru
 
 ## Follow a task
 
-In **By project**, the number beside a workspace’s arrow tells you how many subagents are running inside it. When an agent elsewhere starts several subagents in one workspace, the running ones are listed there too. Expand the list and select a name to open that agent’s work. On a wide screen, a subagent started by a conversation in the same workspace opens in the Explorer sidebar, and the parent’s conversation stays in place. A provider’s subagents open there one at a time. To open subagents as normal tabs instead, turn off **Settings → Workspaces → Open subagents in the side panel**. A conversation that already has a tab opens in that tab. When the last one finishes, the arrow and count disappear. The plugin leaves the conversations intact.
+In **By project**, the number beside a workspace’s arrow tells you how many subagents are running inside it. When an agent elsewhere starts several subagents in one workspace, the running ones are listed there too. Expand the list and select a name to open that agent’s work. On a wide screen, a subagent started by a conversation in the same workspace opens in the Explorer sidebar, and the parent’s conversation stays in place. A provider’s subagents open there one at a time. To open subagents as normal tabs instead, choose **Tab** in **Settings → Order and behavior → Open in**. A conversation that already has a tab opens in that tab. When the last one finishes, the arrow and count disappear. The plugin leaves the conversations intact.
 
 A colored line means the parent and child agents work in **different workspaces**. When a folded row hides an agent, the line ends at that row. The fork icon shows the number of children in other workspaces. Hover over a connected row or select it to highlight the family. Hover over a folded row to highlight every family that it hides part of.
 
@@ -10,7 +10,7 @@ Switch to **By relation** to see the chain of agents that started each task. For
 
 Switch to **By status** to see what needs you first. Each workspace is listed under its own status, below its project’s name: Needs input, Failed, Ready to review, Working, Waiting or Done. A project with workspaces in several of them appears in each. The project with the latest change comes first. When a status changes, only that workspace moves, and on desktop and web you see it slide to its new section. Projects cannot be dragged here. The sidebar reopens in the view you used last on that device.
 
-In **By project** and **By status**, each project initially shows all its workspaces. Choose a fixed count, **Automatic** or **Show all** in **Settings → Workspaces → Workspaces shown by default per project**. If you choose **Automatic**, it shows the first seven workspaces plus any unfinished ones and the open one. A fixed count includes the open workspace. **Show more** expands that project's full list, and **Show less** restores the shorter list. In By status this applies to a project’s workspaces in each section.
+In **By project** and **By status**, each project initially shows all its workspaces. Choose a fixed count, **Automatic** or **Show all** in **Settings → Order and behavior → Workspaces shown per project**. If you choose **Automatic**, it shows the first seven workspaces plus any unfinished ones and the open one. A fixed count includes the open workspace. **Show more** expands that project's full list, and **Show less** restores the shorter list. In By status this applies to a project’s workspaces in each section.
 
 To hide **By relation** or **By status** on a device, turn it off under **Display → Show**. **By project** always stays, because groups are edited there.
 
@@ -45,12 +45,12 @@ The second screenshot shows where to select the view. Switching back to **Defaul
 
 Use **⋯ → Change icon and color** on a group or project, or select its icon, to pick one of 11 colors, search Lucide icons or enter an emoji. Use **Set color** in a workspace’s menu to change its text color.
 
-Open **Display → Settings…** in the sidebar toolbar to preview changes.
+Open **Display → Settings…** in the sidebar toolbar. A preview shows each change at once.
 
-- **Activity** — Choose a spinning circle, running cat or dog, hopping rabbit or launching rocket. Pick its color and where status appears.
-- **Lines** — Choose 1, 2 or 3 pixels and a color for all views. The default is 2 pixels with automatic colors. **Lines between workspaces** controls the colored links and counts in By project and By status. Local branches stay visible.
-- **Appearance** — Adjust text size, row height, spacing and indentation. Text can also have the size it has in the app (Paseo 0.21 and later). Choose whether to show project icons, bold group names and host tags.
-- **Workspaces** — Sort by name, creation time, last prompt or **Manual**. **Manual** keeps the order you set by dragging and puts new workspaces at the top. Show a title or branch name, with optional labels below. **Pull requests** shows the branch's GitHub pull request and its check status under the name. Select the number to open it in GitHub. Use the right side for changed lines or last activity. Choose whether to show background workspaces and a separate Pinned section.
+- **What to show** — Use a title or branch name for each workspace, with changed lines or last activity on the right. Turn status dots, branches, labels and pull requests on or off. **Pull requests** shows the branch's GitHub pull request and its check status under the name. Select the number to open it in GitHub. **Lines between workspaces** controls the colored links and counts in By project and By status. Local branches stay visible. Project icons, host tags, the status on folded rows, **By relation** and **By status** have their own switches.
+- **Colors and icons** — Pick a color for each status and for the lines. Without one, a status follows the theme and each family of agents gets its own line color. Running work can show a spinning circle, running cat or dog, hopping rabbit or launching rocket.
+- **Size and spacing** — Adjust text size, row height, the space between groups and indentation. Text can also have the size it has in the app (Paseo 0.21 and later). The section titles in By status can be larger, and group names bold. Lines are 1, 2 or 3 pixels wide; the default is 2.
+- **Order and behavior** — Sort by name, creation time, last prompt or **Manual**. **Manual** keeps the order you set by dragging and puts new workspaces at the top. Choose how many workspaces each project shows, whether pinned ones stay together at the top, and whether to show background workspaces. Choose whether subagents open in the side panel or in a tab.
 
 The plugin follows the app language or uses your choice of English, Korean, Simplified Chinese or Spanish.
 

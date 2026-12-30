@@ -3,6 +3,7 @@ import {
   Icon,
   SettingsAction,
   SettingsCard,
+  SettingsRow,
   SettingsSection,
   SettingsSelect,
   SettingsSwitch,
@@ -30,7 +31,7 @@ import {
 import { PALETTE, Swatch } from "./decor";
 import { ResetAppearanceDialog } from "./dialogs";
 import { useT } from "./i18n";
-import { LANE_STEP, RAIL_CONTENT_INSET, RAIL_ELBOW_INSET, RelationshipRail } from "./relationship-rail";
+import { FAMILY_PALETTE, LANE_STEP, RAIL_CONTENT_INSET, RelationshipRail } from "./relationship-rail";
 import { appFontSize, DEFAULT_APPEARANCE, LookContext, lookFrom, useLook } from "./look";
 import { SubagentLine } from "./relationships";
 import {
@@ -45,10 +46,10 @@ const LANGUAGE_NAMES = { en: "English", es: "Español", ko: "한국어", "zh-CN"
 
 type Theme = PluginSurfaceProps["theme"];
 const TABS = [
-  { key: "activity", icon: "Activity" },
-  { key: "lines", icon: "GitBranch" },
-  { key: "appearance", icon: "Type" },
-  { key: "workspaces", icon: "PanelsTopLeft" },
+  { key: "show", icon: "Eye" },
+  { key: "colors", icon: "Palette" },
+  { key: "sizes", icon: "Type" },
+  { key: "list", icon: "ArrowDownUp" },
 ] as const;
 type Tab = (typeof TABS)[number]["key"];
 
@@ -71,7 +72,7 @@ function SettingsTabs({ theme, tab, select, compact }: {
             accessibilityRole="tab"
             accessibilityState={{ selected }}
             aria-selected={selected}
-            accessibilityLabel={t(`settings.${key}`)}
+            accessibilityLabel={t(`settings.tabs.${key}`)}
             onPress={() => select(key)}
             style={({ pressed }) => ({
               flexGrow: 1, flexBasis: compact ? "45%" : 0, minWidth: 0, minHeight: compact ? 44 : 36, paddingVertical: 6,
@@ -81,7 +82,7 @@ function SettingsTabs({ theme, tab, select, compact }: {
           >
             {!compact && <Icon name={icon} color={selected ? colors.accent : color} size={16} />}
             <Text style={{ color, fontSize: 13, fontWeight: selected ? "600" : "400", textAlign: "center", flexShrink: 1 }}>
-              {t(`settings.${key}`)}
+              {t(`settings.tabs.${key}`)}
             </Text>
           </Pressable>
         );
@@ -144,59 +145,73 @@ function IndicatorPicker({ theme, values, onChange }: {
             );
           })}
         </View>
-        <Text style={{ color: visible ? colors.foregroundMuted : colors.foreground, fontSize: 13, lineHeight: 19 }}>
-          {t(visible ? "settings.runningIndicatorHint" : "settings.indicatorHidden")}
-        </Text>
+        {!visible && <Text style={{ color: colors.foreground, fontSize: 13, lineHeight: 19 }}>{t("settings.indicatorHidden")}</Text>}
       </View>
     </SettingsSection>
   );
 }
 
-function ColorPicker({ title, theme, value, onChange, children }: {
-  title: string;
+/** A few choices side by side: all in sight, and one press to change. */
+function Segments<Value extends string>({ label, value, options, onChange, theme, touch }: {
+  label: string;
+  value: Value;
+  options: readonly { value: Value; label: string; mark?: ReactNode }[];
+  onChange: (value: Value) => void;
   theme: Theme;
-  value: string | null;
-  onChange: (color: string | null) => void;
-  /** What the color is for, when the section has several. */
-  children?: ReactNode;
+  touch: boolean;
 }) {
-  const t = useT();
-  const choices = [
-    { color: null, label: t("decorate.defaultColor") },
-    ...PALETTE.map(({ color, name }) => ({ color, label: t(`decorate.colors.${name}`) })),
-  ];
-  const selected = choices.find((choice) => choice.color === value);
+  const { colors } = theme;
   return (
-    <SettingsSection
-      title={title}
-      trailing={<Text style={{ color: theme.colors.foreground, fontSize: 13 }}>{selected?.label ?? value}</Text>}
-    >
-      {children}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-        {choices.map(({ color, label }) => (
-          <Swatch
-            key={color ?? "default"}
-            color={color}
-            label={label}
-            selected={value === color}
-            theme={theme}
-            onPress={() => { if (value !== color) onChange(color); }}
-          />
-        ))}
-      </View>
-    </SettingsSection>
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={{
+      flexDirection: "row", flexWrap: "wrap", flexShrink: 1, gap: 2, padding: 2, borderRadius: 8, backgroundColor: colors.surface2,
+    }}>
+      {options.map((option) => {
+        const selected = option.value === value;
+        return (
+          <Pressable
+            key={option.value}
+            accessibilityRole="radio"
+            accessibilityLabel={option.label}
+            accessibilityState={{ checked: selected }}
+            aria-checked={selected}
+            onPress={() => { if (!selected) onChange(option.value); }}
+            style={({ pressed }) => ({
+              minHeight: touch ? 38 : 28, minWidth: 40, paddingHorizontal: 10, alignItems: "center", justifyContent: "center",
+              borderRadius: 6, backgroundColor: selected || pressed ? colors.surface0 : undefined,
+            })}
+          >
+            {option.mark ?? (
+              <Text style={{ fontSize: 13, color: selected ? colors.foreground : colors.foregroundMuted, fontWeight: selected ? "600" : "400" }}>
+                {option.label}
+              </Text>
+            )}
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
-/** The statuses with a color of their own. Running comes first, as its mark is chosen right above. */
-const STATUS_COLORS = [
+/** A settings row with its choices side by side. */
+function Choices<Value extends string>({ hint, ...segments }: Parameters<typeof Segments<Value>>[0] & { hint?: string }) {
+  return (
+    <SettingsRow label={segments.label} hint={hint}>
+      <Segments {...segments} />
+    </SettingsRow>
+  );
+}
+
+/** What can have a color of its own. Done has no mark. */
+const COLORS = [
   { status: "running", key: "runningColor" },
   { status: "needs_input", key: "needsInputColor" },
   { status: "failed", key: "failedColor" },
   { status: "attention", key: "attentionColor" },
+  { status: null, key: "relationColor" },
 ] as const;
 
-function StatusColorPicker({ theme, values, onChange }: {
+/** One row for each color. A press opens the choices right under it. */
+function ColorRows({ theme, values, onChange }: {
   theme: Theme;
   values: AppearanceValues;
   onChange: (patch: Partial<AppearanceValues>) => void;
@@ -204,188 +219,173 @@ function StatusColorPicker({ theme, values, onChange }: {
   const t = useT();
   const { colors } = theme;
   const { statusColors } = lookFrom(values);
-  const [chosen, setChosen] = useState<(typeof STATUS_COLORS)[number]["status"]>("running");
-  const { key } = STATUS_COLORS.find(({ status }) => status === chosen)!;
+  const [open, setOpen] = useState<(typeof COLORS)[number]["key"] | null>(null);
+  const choices = [
+    { color: null, label: t("decorate.defaultColor") },
+    ...PALETTE.map(({ color, name }) => ({ color, label: t(`decorate.colors.${name}`) })),
+  ];
   return (
-    <View style={{ gap: 10 }}>
-      <ColorPicker title={t("settings.statusColors")} theme={theme} value={values[key]} onChange={(color) => onChange({ [key]: color })}>
-        <View accessibilityRole="radiogroup" accessibilityLabel={t("settings.statusColors")} style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
-          {STATUS_COLORS.map(({ status }) => {
-            const selected = status === chosen;
-            return (
-              <Pressable
-                key={status}
-                accessibilityRole="radio"
-                accessibilityLabel={t(`status.${status}`)}
-                accessibilityState={{ checked: selected }}
-                aria-checked={selected}
-                onPress={() => setChosen(status)}
-                style={({ pressed }) => ({
-                  flexDirection: "row", alignItems: "center", gap: 7, minHeight: 36, paddingHorizontal: 12,
-                  borderRadius: 18, borderWidth: 1.5, borderColor: selected ? colors.accent : colors.border,
-                  backgroundColor: selected || pressed ? colors.surface2 : colors.surface1,
-                })}
-              >
-                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: indicatorColor(status, theme, statusColors) }} />
-                <Text style={{ fontSize: 13, color: colors.foreground, fontWeight: selected ? "600" : "400" }}>{t(`status.${status}`)}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </ColorPicker>
-      <Text style={{ fontSize: 13, lineHeight: 19, color: colors.foregroundMuted }}>{t("settings.statusColorsHint")}</Text>
-    </View>
-  );
-}
-
-function LineWidthPicker({ theme, values, onChange }: {
-  theme: Theme;
-  values: AppearanceValues;
-  onChange: (width: AppearanceValues["relationWidth"]) => void;
-}) {
-  const t = useT();
-  const { colors } = theme;
-  const title = t("settings.lineWidth");
-  return (
-    <SettingsSection title={title}>
-      <View accessibilityRole="radiogroup" accessibilityLabel={title} style={{ flexDirection: "row", gap: 6 }}>
-        {RELATION_WIDTHS.map((width) => {
-          const selected = values.relationWidth === width;
-          const label = t("settings.linePixels", { width });
-          return (
+    <SettingsCard>
+      {COLORS.map(({ status, key }) => {
+        const picked = values[key];
+        const expanded = open === key;
+        const name = t(status ? `status.${status}` : "settings.lines");
+        const colorName = !picked && !status ? t("settings.lineAuto") : choices.find(({ color }) => color === picked)?.label ?? picked;
+        // Lines without a picked color have one for each parent.
+        const shown = status ? [indicatorColor(status, theme, statusColors)] : picked ? [picked] : FAMILY_PALETTE.slice(0, 3);
+        return (
+          <View key={key}>
             <Pressable
-              key={width}
-              accessibilityRole="radio"
-              accessibilityLabel={label}
-              accessibilityState={{ checked: selected }}
-              aria-checked={selected}
-              onPress={() => { if (!selected) onChange(width); }}
+              accessibilityRole="button"
+              accessibilityLabel={`${name}, ${colorName}`}
+              accessibilityState={{ expanded }}
+              aria-expanded={expanded}
+              onPress={() => setOpen(expanded ? null : key)}
               style={({ pressed }) => ({
-                flex: 1, minHeight: 60, gap: 8, justifyContent: "center", alignItems: "center",
-                borderRadius: 10, borderWidth: 1.5, borderColor: selected ? colors.accent : colors.border,
-                backgroundColor: selected || pressed ? colors.surface2 : colors.surface1,
+                flexDirection: "row", alignItems: "center", gap: 10, minHeight: 46, paddingHorizontal: 16,
+                backgroundColor: pressed ? colors.surface2 : undefined,
               })}
             >
-              <View style={{ height: 4, justifyContent: "center" }}>
-                <View style={{ width: 40, height: width, backgroundColor: values.relationColor ?? colors.foreground, borderRadius: 2 }} />
+              <View style={{ width: 14, height: 14, borderRadius: 7, overflow: "hidden", flexDirection: "row" }}>
+                {shown.map((color) => <View key={color} style={{ flex: 1, backgroundColor: color }} />)}
               </View>
-              <Text style={{ fontSize: 13, color: colors.foreground, fontWeight: selected ? "600" : "400" }}>{label}</Text>
-              {selected && (
-                <View style={{ position: "absolute", right: 4, bottom: 4 }}>
-                  <Icon name="Check" size={13} color={colors.accent} />
-                </View>
-              )}
+              <Text style={{ flex: 1, fontSize: 14, color: colors.foreground }}>{name}</Text>
+              <Text style={{ fontSize: 13, color: colors.foregroundMuted }}>{colorName}</Text>
+              <Icon name={expanded ? "ChevronUp" : "ChevronDown"} size={14} color={colors.foregroundMuted} />
             </Pressable>
-          );
-        })}
-      </View>
-    </SettingsSection>
+            {expanded && (
+              <View style={{ gap: 6, paddingHorizontal: 9, paddingBottom: 12 }}>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
+                  {choices.map(({ color, label }) => (
+                    <Swatch key={color ?? "default"} theme={theme} color={color} label={label}
+                      selected={picked === color} onPress={() => onChange({ [key]: color })} />
+                  ))}
+                </View>
+                {status === "running" && (
+                  <Text style={{ paddingHorizontal: 7, fontSize: 13, lineHeight: 19, color: colors.foregroundMuted }}>
+                    {t("settings.runningColorHint")}
+                  </Text>
+                )}
+              </View>
+            )}
+          </View>
+        );
+      })}
+    </SettingsCard>
   );
 }
 
-/** Use the actual tree and rail renderers so the preview follows both styles. */
-function LinePreview({ theme, compact }: { theme: Theme; compact: boolean }) {
-  const t = useT();
-  const look = useLook();
-  const styles = rowStyles(theme, look);
-  const top = look.row / 2;
-  const bottom = top + look.row + 2 * look.tabRow;
-  const indent = look.showRelations ? LANE_STEP + RAIL_ELBOW_INSET + 14 : 14;
-  const sample = (name: string) => (
-    <View style={[styles.row, { height: look.row, paddingLeft: indent }]}>
-      {look.showStatusDots && (
-        <StatusDot
-          theme={theme}
-          color={theme.colors.accent}
-          running
-          leftRoom={look.showRelations ? indent - (LANE_STEP + RAIL_CONTENT_INSET) : undefined}
-        />
-      )}
-      <Text numberOfLines={1} style={styles.workspaceName}>{name}</Text>
-    </View>
-  );
-  return (
-    <View style={{
-      borderRadius: 8, borderWidth: 1, borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surface1, paddingVertical: 8,
-    }}>
-      <View style={styles.header}>
-        <Icon name="ChevronDown" size={look.icon - 1} color={theme.colors.foregroundMuted} />
-        {look.showProjectIcons && <Icon name="Folder" size={look.icon} color={theme.colors.foregroundMuted} />}
-        <Text style={styles.projectName}>my-app</Text>
-      </View>
-      <View>
-        {sample(t("settings.sampleWorkspace"))}
-        <SubagentLine row={{ depth: 1, last: false, guides: [] }} indent={indent - 4} compact={compact}
-          theme={theme} title={t("settings.sampleTest")} indicator="running" />
-        <SubagentLine row={{ depth: 1, last: true, guides: [] }} indent={indent - 4} compact={compact}
-          theme={theme} title={t("settings.sampleReview")} indicator="running" />
-        {sample("main")}
-        {look.showRelations && (
-          <RelationshipRail
-            theme={theme}
-            rails={[{ parentKey: "preview", parent: top, top, bottom, lane: 0, children: [{ key: "main", y: bottom }] }]}
-          />
-        )}
-      </View>
-    </View>
-  );
-}
+type Sample = "project" | "status";
 
-/** The section titles of By status, in the order of that view. */
-function StatusPreview({ values, theme, touch }: { values: AppearanceValues; theme: Theme; touch: boolean }) {
+/** Which sample shows a setting, when only one of them does. A change brings that one up. */
+const SAMPLE_OF: Partial<Record<keyof AppearanceValues, Sample>> = {
+  showStatusView: "status",
+  statusTitleSize: "status",
+  workspaceTitle: "project",
+  rowTrailing: "project",
+  showBranch: "project",
+  showPullRequests: "project",
+  showLabels: "project",
+  showRelations: "project",
+  relationColor: "project",
+  relationWidth: "project",
+  showProjectIcons: "project",
+  showHostTags: "project",
+  showFoldedStatus: "project",
+  boldGroupNames: "project",
+  groupSpacing: "project",
+};
+
+/** A sample of the sidebar, drawn with the chosen values by the parts the sidebar uses. */
+function Preview({ sample, select, values, theme, compact, touch }: {
+  sample: Sample;
+  select: (sample: Sample) => void;
+  values: AppearanceValues;
+  theme: Theme;
+  compact: boolean;
+  touch: boolean;
+}) {
   const t = useT();
   const look = useMemo(() => lookFrom(values, touch, appFontSize(theme)), [values, touch, theme]);
-  const styles = rowStyles(theme, look);
+  // Rows read the look from context, so the sample uses the values being chosen.
   return (
     <LookContext.Provider value={look}>
-      <View accessibilityLabel={t("relation.statuses")} style={{
-        marginTop: 10, borderRadius: 8, borderWidth: 1, borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface1, paddingVertical: 6,
+      <View style={{
+        paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface1,
       }}>
-        {(["needs_input", "failed", "attention", "running"] as const).map((status, index) => (
-          <View key={status} style={[styles.header, { minHeight: look.statusTitle.row }]}>
-            <Icon name="ChevronRight" size={look.icon - 1} color={theme.colors.foregroundMuted} />
-            <StatusTitle status={status} count={index + 1} theme={theme} />
+        {values.showStatusView && (
+          // Where the sidebar has its views.
+          <View style={{ flexDirection: "row", paddingHorizontal: 6, paddingBottom: 6 }}>
+            <Segments
+              label={t("settings.preview")}
+              value={sample}
+              options={[{ value: "project", label: t("relation.projects") }, { value: "status", label: t("relation.statuses") }]}
+              onChange={select}
+              theme={theme}
+              touch={touch}
+            />
           </View>
-        ))}
+        )}
+        {sample === "status" && values.showStatusView ? <StatusSample theme={theme} /> : <ProjectSample theme={theme} compact={compact} showPullRequests={values.showPullRequests} />}
       </View>
     </LookContext.Provider>
   );
 }
 
-/** A sample of the sidebar drawn with the chosen values. */
-function Preview({ values, theme, compact, touch, showTabs }: {
-  values: AppearanceValues;
-  theme: Theme;
-  compact: boolean;
-  touch: boolean;
-  showTabs: boolean;
-}) {
+/** By status: a workspace under each status with a color. */
+function StatusSample({ theme }: { theme: Theme }) {
+  const t = useT();
+  const look = useLook();
+  const styles = rowStyles(theme, look);
+  const workspaces = {
+    needs_input: t("settings.sampleTest"), failed: t("settings.sampleReview"), attention: "main", running: t("settings.sampleWorkspace"),
+  };
+  return (["needs_input", "failed", "attention", "running"] as const).map((status) => (
+    <View key={status}>
+      <View style={[styles.header, { minHeight: look.statusTitle.row }]}>
+        <Icon name="ChevronDown" size={look.icon - 1} color={theme.colors.foregroundMuted} />
+        <StatusTitle status={status} count={1} theme={theme} />
+      </View>
+      <View style={[styles.row, { paddingLeft: look.workspaceIndent }]}>
+        {look.showStatusDots && (
+          <StatusDot theme={theme} color={indicatorColor(status, theme, look.statusColors)} running={status === "running"} />
+        )}
+        <Text numberOfLines={1} style={styles.workspaceName}>{workspaces[status]}</Text>
+      </View>
+    </View>
+  ));
+}
+
+/** By project: groups, a folded project, and a workspace with subagents and a line to another workspace. */
+function ProjectSample({ theme, compact, showPullRequests }: { theme: Theme; compact: boolean; showPullRequests: boolean }) {
   const [expanded, setExpanded] = useState(true);
   const t = useT();
-  const look = useMemo(() => lookFrom(values, touch, appFontSize(theme)), [values, touch, theme]);
+  const look = useLook();
   const styles = useMemo(() => rowStyles(theme, look), [theme, look]);
   const muted = theme.colors.foregroundMuted;
-  const dot = (color: string, running = false) =>
-    look.showStatusDots ? <StatusDot theme={theme} color={color} running={running} /> : null;
   const branch = "fix/login";
   const title = look.workspaceTitle === "branch" ? branch : t("settings.sampleWorkspace");
   const showBranch = look.showBranch && look.workspaceTitle !== "branch";
-  const hasDetails = showBranch || values.showPullRequests || look.showLabels;
+  const hasDetails = showBranch || showPullRequests || look.showLabels;
   const folded = (status: "needs_input" | "running") => (look.showFoldedStatus ? status : "done");
-  // Rows read the look from context, so the sample uses the values being chosen.
+  // As in the sidebar: the line's lane moves the rows over, and marks stay clear of its ends.
+  const gutter = look.showRelations ? { paddingLeft: LANE_STEP } : null;
+  const dot = (status: "attention" | "running") =>
+    look.showStatusDots ? (
+      <StatusDot
+        theme={theme}
+        color={indicatorColor(status, theme, look.statusColors)}
+        running={status === "running"}
+        leftRoom={look.showRelations ? look.workspaceIndent - RAIL_CONTENT_INSET : undefined}
+      />
+    ) : null;
+  // Details make the first row taller by an amount only the screen knows.
+  const [measured, setMeasured] = useState<number | null>(null);
+  const first = measured ?? workspaceRowHeight(look, hasDetails);
+  const bottom = first + (expanded ? 2 * look.tabRow : 0) + look.row / 2;
   return (
-    <LookContext.Provider value={look}>
-      <View
-        style={{
-          paddingVertical: 6,
-          borderRadius: 8,
-          borderWidth: 1,
-          borderColor: theme.colors.border,
-          backgroundColor: theme.colors.surface1,
-        }}
-      >
+    <>
+      <View style={gutter}>
         <View style={styles.header}>
           <Icon name="ChevronDown" size={look.icon - 1} color={muted} />
           <Text style={styles.groupName}>{t("settings.sampleGroup")}</Text>
@@ -396,10 +396,13 @@ function Preview({ values, theme, compact, touch, showTabs }: {
           {look.showProjectIcons ? <Icon name="Folder" size={look.icon} color={muted} /> : null}
           <ProjectName name="my-app" host={look.showHostTags ? "Mac" : null} theme={theme} />
         </View>
-        <View style={[styles.row, styles.rounded, styles.selected, {
-          paddingLeft: look.workspaceIndent - 4, minHeight: workspaceRowHeight(look, hasDetails),
-        }]}>
-          {dot(theme.colors.accent, true)}
+      </View>
+      <View style={gutter}>
+        <View
+          onLayout={({ nativeEvent }) => setMeasured(nativeEvent.layout.height)}
+          style={[styles.row, { paddingLeft: look.workspaceIndent, minHeight: workspaceRowHeight(look, hasDetails) }]}
+        >
+          {dot("running")}
           <View style={{ flex: 1, minWidth: 0, paddingVertical: 3 }}>
             <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: look.text, lineHeight: look.line }}>
               {title}
@@ -408,7 +411,7 @@ function Preview({ values, theme, compact, touch, showTabs }: {
               <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0, overflow: "hidden" }}>
                 {showBranch && <Icon name="GitBranch" size={look.small} color={muted} />}
                 {showBranch && <Text numberOfLines={1} style={[styles.detail, { flexShrink: 1 }]}>{branch}</Text>}
-                {values.showPullRequests && (
+                {showPullRequests && (
                   <PullRequestDetails theme={theme} pr={{ number: 42, state: "open", checks: { state: "passed" } }} />
                 )}
                 {look.showLabels && (
@@ -417,13 +420,7 @@ function Preview({ values, theme, compact, touch, showTabs }: {
               </View>
             )}
           </View>
-          {showTabs && (
-            <TabDisclosure
-              tabs={{ count: 2, expanded, toggle: () => setExpanded((prev) => !prev) }}
-              name={title}
-              theme={theme}
-            />
-          )}
+          <TabDisclosure tabs={{ count: 2, expanded, toggle: () => setExpanded((prev) => !prev) }} name={title} theme={theme} />
           {look.trailing === "diff" ? (
             <Text style={styles.detail}>
               <Text style={{ color: theme.colors.statusSuccess }}>+42</Text>{" "}
@@ -433,32 +430,21 @@ function Preview({ values, theme, compact, touch, showTabs }: {
             <Text style={styles.detail}>5m</Text>
           ) : null}
         </View>
-        {showTabs && expanded && (
-          <>
-            <SubagentLine
-              row={{ depth: 1, last: false, guides: [] }}
-              indent={look.workspaceIndent - 4}
-              compact={compact}
-              theme={theme}
-              title={t("settings.sampleTest")}
-              indicator="running"
-            />
-            <SubagentLine
-              row={{ depth: 1, last: true, guides: [] }}
-              indent={look.workspaceIndent - 4}
-              compact={compact}
-              theme={theme}
-              title={t("settings.sampleReview")}
-              indicator="running"
-            />
-          </>
-        )}
+        {expanded && [t("settings.sampleTest"), t("settings.sampleReview")].map((name, index) => (
+          <SubagentLine key={name} row={{ depth: 1, last: index === 1, guides: [] }} indent={look.workspaceIndent - 4}
+            compact={compact} theme={theme} title={name} indicator="running" />
+        ))}
         <View style={[styles.row, { paddingLeft: look.workspaceIndent }]}>
-          {dot(indicatorColor("attention", theme, look.statusColors))}
-          <Text numberOfLines={1} style={styles.workspaceName}>
-            main
-          </Text>
+          {dot("attention")}
+          <Text numberOfLines={1} style={styles.workspaceName}>main</Text>
         </View>
+        {look.showRelations && (
+          <RelationshipRail theme={theme} rails={[{
+            parentKey: "preview", parent: first / 2, top: first / 2, bottom, lane: 0, children: [{ key: "main", y: bottom }],
+          }]} />
+        )}
+      </View>
+      <View style={gutter}>
         <View style={[styles.row, { paddingLeft: look.projectIndent }]}>
           <Icon name="ChevronRight" size={look.icon - 1} color={muted} />
           <Badged status={folded("needs_input")} theme={theme} reserve={look.showFoldedStatus}>
@@ -477,13 +463,14 @@ function Preview({ values, theme, compact, touch, showTabs }: {
           <Text style={styles.detail}>4</Text>
         </View>
       </View>
-    </LookContext.Provider>
+    </>
   );
 }
 
 export function AppearanceSettings({ theme, layout, host }: PluginSurfaceProps) {
-  const [tab, setTab] = useState<Tab>("activity");
+  const [tab, setTab] = useState<Tab>("show");
   const [resetting, setResetting] = useState(false);
+  const [sample, setSample] = useState<Sample>("project");
   const compact = layout.compact;
   // The preview shows the rows of the sidebar on this device.
   const touch = !canHover(layout);
@@ -525,11 +512,15 @@ export function AppearanceSettings({ theme, layout, host }: PluginSurfaceProps) 
     : [values.workspaceLimit, ...WORKSPACE_LIMIT_CHOICES];
   const update = (patch: Partial<AppearanceValues>) => {
     const next = { ...values, ...patch };
+    const shown = (Object.keys(patch) as (keyof AppearanceValues)[]).map((key) => SAMPLE_OF[key]).find(Boolean);
+    if (shown) setSample(shown);
     setPending(next);
     void saver.save(next).then((saved) => {
       if (!saved) setPending(null);
     });
   };
+
+  const control = { theme, touch };
 
   return (
     <View style={{ gap: 24 }}>
@@ -537,126 +528,60 @@ export function AppearanceSettings({ theme, layout, host }: PluginSurfaceProps) 
       <View style={compact ? { gap: 16 } : { flexDirection: "row", flexWrap: "wrap", gap: 24 }}>
         <View style={compact ? undefined : { flexBasis: 272, flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
           <SettingsSection title={t("settings.preview")}>
-            {tab === "lines" ? (
-              <LookContext.Provider value={lookFrom(values, touch, appText)}>
-                <LinePreview theme={theme} compact={compact} />
-              </LookContext.Provider>
-            ) : (
-              <Preview values={values} theme={theme} compact={compact} touch={touch} showTabs={tab === "workspaces"} />
-            )}
-            {tab === "activity" && values.showStatusView && <StatusPreview values={values} theme={theme} touch={touch} />}
+            <Preview sample={sample} select={setSample} values={values} theme={theme} compact={compact} touch={touch} />
           </SettingsSection>
         </View>
         <View style={[{ gap: 20 }, !compact && { flexBasis: 430, flexGrow: 3, flexShrink: 1, minWidth: 0 }]}>
-          {tab === "activity" && (
+          {tab === "show" && (
             <>
-              <IndicatorPicker theme={theme} values={values} onChange={(runningIndicator) => update({ runningIndicator })} />
-              <StatusColorPicker theme={theme} values={values} onChange={update} />
-              {values.showStatusView && (
+              <SettingsSection title={t("settings.workspaceRows")}>
                 <SettingsCard>
-                  <SettingsSelect
-                    label={t("settings.statusTitleSize")}
-                    hint={t("settings.statusTitleSizeHint")}
-                    value={values.statusTitleSize}
-                    options={STATUS_TITLE_SIZES.map((size) => ({ value: size, label: t(`settings.statusTitleSizes.${size}`) }))}
-                    onValueChange={(statusTitleSize) => update({ statusTitleSize })}
+                  <Choices
+                    {...control}
+                    label={t("settings.workspaceTitle")}
+                    hint={values.workspaceTitle === "branch" ? t("settings.workspaceTitleHint") : undefined}
+                    value={values.workspaceTitle}
+                    options={WORKSPACE_TITLES.map((title) => ({ value: title, label: t(`settings.workspaceTitles.${title}`) }))}
+                    onChange={(workspaceTitle) => update({ workspaceTitle })}
                   />
-                </SettingsCard>
-              )}
-              <SettingsSection title={t("settings.statusLocation")}>
-                <SettingsCard>
+                  <Choices
+                    {...control}
+                    label={t("settings.rowTrailing")}
+                    value={values.rowTrailing ?? (values.showDiffStats ? "diff" : "none")}
+                    options={ROW_TRAILINGS.map((trailing) => ({ value: trailing, label: t(`settings.rowTrailings.${trailing}`) }))}
+                    onChange={(rowTrailing) => update({ rowTrailing })}
+                  />
                   <SettingsSwitch
                     label={t("settings.statusDots")}
-                    hint={t("settings.statusDotsHint")}
                     value={values.showStatusDots}
                     onValueChange={(showStatusDots) => update({ showStatusDots })}
                   />
                   <SettingsSwitch
-                    label={t("settings.foldedStatus")}
-                    hint={t("settings.foldedStatusHint")}
-                    value={values.showFoldedStatus}
-                    onValueChange={(showFoldedStatus) => update({ showFoldedStatus })}
+                    label={t("display.branch")}
+                    hint={values.workspaceTitle === "branch" ? t("settings.showBranchHint") : undefined}
+                    value={values.showBranch}
+                    onValueChange={(showBranch) => update({ showBranch })}
                   />
-                </SettingsCard>
-              </SettingsSection>
-            </>
-          )}
-          {tab === "lines" && (
-            <>
-              <LineWidthPicker theme={theme} values={values} onChange={(relationWidth) => update({ relationWidth })} />
-              <ColorPicker title={t("settings.lineColor")} theme={theme}
-                value={values.relationColor} onChange={(relationColor) => update({ relationColor })} />
-              <Text style={{ fontSize: 13, lineHeight: 19, color: theme.colors.foregroundMuted }}>
-                {t("settings.lineHint")}
-              </Text>
-              <SettingsCard>
-                <SettingsSwitch
-                  label={t("settings.relations")}
-                  hint={t("settings.relationsHint")}
-                  value={values.showRelations}
-                  onValueChange={(showRelations) => update({ showRelations })}
-                />
-              </SettingsCard>
-            </>
-          )}
-          {tab === "appearance" && (
-            <>
-              <SettingsSection title={t("settings.textAndSpacing")}>
-                <SettingsCard>
-                  <SettingsSelect
-                    label={t("settings.textSize")}
-                    hint={t("settings.textSizeHint")}
-                    value={values.appTextSize && appText ? "app" : String(values.textSize)}
-                    options={[
-                      ...(appText ? [{ value: "app", label: t("settings.textSizeApp", { size: appText.base }) }] : []),
-                      ...TEXT_SIZES.map((size) => ({
-                        value: String(size),
-                        label:
-                          size === 12
-                            ? t("settings.textSizeDefault", { size })
-                            : t("settings.textSizeOption", { size }),
-                      })),
-                    ]}
-                    onValueChange={(value) =>
-                      update(value === "app" ? { appTextSize: true } : { appTextSize: false, textSize: Number(value) })
-                    }
-                  />
-                  <SettingsSelect
-                    label={t("settings.density")}
-                    hint={t("settings.densityHint")}
-                    value={values.density}
-                    options={DENSITIES.map((density) => ({
-                      value: density,
-                      label: t(`settings.densities.${density}`),
-                    }))}
-                    onValueChange={(density) => update({ density })}
-                  />
-                  <SettingsSelect
-                    label={t("settings.groupSpacing")}
-                    hint={t("settings.groupSpacingHint")}
-                    value={values.groupSpacing}
-                    options={GROUP_SPACINGS.map((spacing) => ({
-                      value: spacing,
-                      label: t(`settings.groupSpacings.${spacing}`),
-                    }))}
-                    onValueChange={(groupSpacing) => update({ groupSpacing })}
-                  />
-                  <SettingsSelect
-                    label={t("settings.indent")}
-                    hint={t("settings.indentHint")}
-                    value={values.indent}
-                    options={INDENTS.map((indent) => ({ value: indent, label: t(`settings.indents.${indent}`) }))}
-                    onValueChange={(indent) => update({ indent })}
-                  />
-                </SettingsCard>
-              </SettingsSection>
-              <SettingsSection title={t("settings.elements")}>
-                <SettingsCard>
                   <SettingsSwitch
-                    label={t("settings.boldGroupNames")}
-                    value={values.boldGroupNames}
-                    onValueChange={(boldGroupNames) => update({ boldGroupNames })}
+                    label={t("display.pullRequests")}
+                    value={values.showPullRequests}
+                    onValueChange={(showPullRequests) => update({ showPullRequests })}
                   />
+                  <SettingsSwitch
+                    label={t("display.labels")}
+                    value={values.showLabels}
+                    onValueChange={(showLabels) => update({ showLabels })}
+                  />
+                  <SettingsSwitch
+                    label={t("settings.relations")}
+                    hint={t("settings.relationsHint")}
+                    value={values.showRelations}
+                    onValueChange={(showRelations) => update({ showRelations })}
+                  />
+                </SettingsCard>
+              </SettingsSection>
+              <SettingsSection title={t("settings.projectRows")}>
+                <SettingsCard>
                   <SettingsSwitch
                     label={t("settings.projectIcons")}
                     value={values.showProjectIcons}
@@ -667,6 +592,12 @@ export function AppearanceSettings({ theme, layout, host }: PluginSurfaceProps) 
                     hint={t("settings.hostTagsHint")}
                     value={values.showHostTags}
                     onValueChange={(showHostTags) => update({ showHostTags })}
+                  />
+                  <SettingsSwitch
+                    label={t("settings.foldedStatus")}
+                    hint={t("settings.foldedStatusHint")}
+                    value={values.showFoldedStatus}
+                    onValueChange={(showFoldedStatus) => update({ showFoldedStatus })}
                   />
                 </SettingsCard>
               </SettingsSection>
@@ -688,9 +619,92 @@ export function AppearanceSettings({ theme, layout, host }: PluginSurfaceProps) 
               </SettingsSection>
             </>
           )}
-          {tab === "workspaces" && (
+          {tab === "colors" && (
             <>
-              <SettingsSection title={t("settings.workspaceList")}>
+              <SettingsSection title={t("settings.colors")}>
+                <ColorRows theme={theme} values={values} onChange={update} />
+              </SettingsSection>
+              <IndicatorPicker theme={theme} values={values} onChange={(runningIndicator) => update({ runningIndicator })} />
+            </>
+          )}
+          {tab === "sizes" && (
+            <>
+              <SettingsSection title={t("settings.text")}>
+                <SettingsCard>
+                  <SettingsSelect
+                    label={t("settings.textSize")}
+                    value={values.appTextSize && appText ? "app" : String(values.textSize)}
+                    options={[
+                      ...(appText ? [{ value: "app", label: t("settings.textSizeApp", { size: appText.base }) }] : []),
+                      ...TEXT_SIZES.map((size) => ({
+                        value: String(size),
+                        label:
+                          size === 12
+                            ? t("settings.textSizeDefault", { size })
+                            : t("settings.textSizeOption", { size }),
+                      })),
+                    ]}
+                    onValueChange={(value) =>
+                      update(value === "app" ? { appTextSize: true } : { appTextSize: false, textSize: Number(value) })
+                    }
+                  />
+                  {values.showStatusView && (
+                    <Choices
+                      {...control}
+                      label={t("settings.statusTitleSize")}
+                      value={values.statusTitleSize}
+                      options={STATUS_TITLE_SIZES.map((size) => ({ value: size, label: t(`settings.statusTitleSizes.${size}`) }))}
+                      onChange={(statusTitleSize) => update({ statusTitleSize })}
+                    />
+                  )}
+                  <SettingsSwitch
+                    label={t("settings.boldGroupNames")}
+                    value={values.boldGroupNames}
+                    onValueChange={(boldGroupNames) => update({ boldGroupNames })}
+                  />
+                </SettingsCard>
+              </SettingsSection>
+              <SettingsSection title={t("settings.spacing")}>
+                <SettingsCard>
+                  <Choices
+                    {...control}
+                    label={t("settings.density")}
+                    value={values.density}
+                    options={DENSITIES.map((density) => ({ value: density, label: t(`settings.densities.${density}`) }))}
+                    onChange={(density) => update({ density })}
+                  />
+                  <Choices
+                    {...control}
+                    label={t("settings.groupSpacing")}
+                    value={values.groupSpacing}
+                    options={GROUP_SPACINGS.map((spacing) => ({ value: spacing, label: t(`settings.groupSpacings.${spacing}`) }))}
+                    onChange={(groupSpacing) => update({ groupSpacing })}
+                  />
+                  <Choices
+                    {...control}
+                    label={t("settings.indent")}
+                    value={values.indent}
+                    options={INDENTS.map((indent) => ({ value: indent, label: t(`settings.indents.${indent}`) }))}
+                    onChange={(indent) => update({ indent })}
+                  />
+                  <Choices
+                    {...control}
+                    label={t("settings.lineWidth")}
+                    value={String(values.relationWidth)}
+                    options={RELATION_WIDTHS.map((width) => ({
+                      value: String(width),
+                      label: t("settings.linePixels", { width }),
+                      mark: <View style={{ width: 26, height: width, borderRadius: 2, backgroundColor: theme.colors.foreground }} />,
+                    }))}
+                    onChange={(value) => update({ relationWidth: RELATION_WIDTHS.find((width) => String(width) === value) })}
+                  />
+                </SettingsCard>
+              </SettingsSection>
+            </>
+          )}
+          {tab === "list" && (
+            <>
+              <SettingsSection title={t("settings.list")}>
                 <SettingsCard>
                   <SettingsSelect
                     label={t("settings.workspaceSort")}
@@ -700,7 +714,8 @@ export function AppearanceSettings({ theme, layout, host }: PluginSurfaceProps) 
                   />
                   <SettingsSelect
                     label={t("settings.workspaceLimit")}
-                    hint={t("settings.workspaceLimitHint", { count: PASEO_WORKSPACE_LIMIT })}
+                    hint={values.workspaceLimit === "auto" ? t("settings.workspaceLimitHint", { count: PASEO_WORKSPACE_LIMIT })
+                      : values.workspaceLimit === "all" ? undefined : t("settings.workspaceLimitFixedHint")}
                     value={values.workspaceLimit}
                     options={workspaceLimits.map((value) => ({
                       value,
@@ -711,7 +726,6 @@ export function AppearanceSettings({ theme, layout, host }: PluginSurfaceProps) 
                   />
                   <SettingsSwitch
                     label={t("settings.pinnedSection")}
-                    hint={t("settings.pinnedSectionHint")}
                     value={values.showPinned}
                     onValueChange={(showPinned) => update({ showPinned })}
                   />
@@ -723,46 +737,15 @@ export function AppearanceSettings({ theme, layout, host }: PluginSurfaceProps) 
                   />
                 </SettingsCard>
               </SettingsSection>
-              <SettingsSection title={t("settings.workspaceDetails")}>
-                <SettingsCard>
-                  <SettingsSelect
-                    label={t("settings.workspaceTitle")}
-                    hint={t("settings.workspaceTitleHint")}
-                    value={values.workspaceTitle}
-                    options={WORKSPACE_TITLES.map((title) => ({ value: title, label: t(`settings.workspaceTitles.${title}`) }))}
-                    onValueChange={(workspaceTitle) => update({ workspaceTitle })}
-                  />
-                  <SettingsSwitch
-                    label={t("settings.showBranch")}
-                    hint={t("settings.showBranchHint")}
-                    value={values.showBranch}
-                    onValueChange={(showBranch) => update({ showBranch })}
-                  />
-                  <SettingsSwitch
-                    label={t("display.pullRequests")}
-                    value={values.showPullRequests}
-                    onValueChange={(showPullRequests) => update({ showPullRequests })}
-                  />
-                  <SettingsSwitch
-                    label={t("settings.showLabels")}
-                    value={values.showLabels}
-                    onValueChange={(showLabels) => update({ showLabels })}
-                  />
-                  <SettingsSelect
-                    label={t("settings.rowTrailing")}
-                    value={values.rowTrailing ?? (values.showDiffStats ? "diff" : "none")}
-                    options={ROW_TRAILINGS.map((trailing) => ({ value: trailing, label: t(`settings.rowTrailings.${trailing}`) }))}
-                    onValueChange={(rowTrailing) => update({ rowTrailing })}
-                  />
-                </SettingsCard>
-              </SettingsSection>
               <SettingsSection title={t("settings.subagents")}>
                 <SettingsCard>
-                  <SettingsSwitch
-                    label={t("settings.openSubagentsInSidePanel")}
-                    hint={t("settings.openSubagentsInSidePanelHint")}
-                    value={values.openSubagentsInSidePanel}
-                    onValueChange={(openSubagentsInSidePanel) => update({ openSubagentsInSidePanel })}
+                  <Choices
+                    {...control}
+                    label={t("settings.subagentPlace")}
+                    hint={t("settings.subagentPlaceHint")}
+                    value={values.openSubagentsInSidePanel ? "panel" : "tab"}
+                    options={(["panel", "tab"] as const).map((place) => ({ value: place, label: t(`settings.subagentPlaces.${place}`) }))}
+                    onChange={(place) => update({ openSubagentsInSidePanel: place === "panel" })}
                   />
                 </SettingsCard>
               </SettingsSection>
@@ -774,7 +757,6 @@ export function AppearanceSettings({ theme, layout, host }: PluginSurfaceProps) 
         <SettingsCard>
           <SettingsSelect
             label={t("settings.language")}
-            hint={t("settings.languageHint")}
             value={values.language}
             options={LANGUAGES.map((language) => ({
               value: language,

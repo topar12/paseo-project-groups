@@ -25,7 +25,7 @@ function settingsPage(t, initial, fontSize) {
   t.after(() => act(() => renderer.unmount()));
   const { root } = renderer;
   const open = (tab) => act(() => root.findByProps({ accessibilityLabel: tab }).props.onPress());
-  open("Appearance");
+  open("Size and spacing");
   const select = () => root.findByProps({ label: "Text size" }).props;
   const choose = (value) => act(async () => select().onValueChange(value));
   /** The text size of a workspace's name in the preview. */
@@ -44,10 +44,10 @@ test("the settings offer the app's text size, and both previews show it", async 
   assert.equal(select().value, "app");
   assert.equal(sample(), 16);
   assert.equal(saves.at(-1).appTextSize, true);
-  open("Lines");
+  open("By status");
   assert.equal(sample(), 16);
 
-  open("Appearance");
+  open("Size and spacing");
   await choose("13");
   assert.equal(select().value, "13");
   assert.equal(sample(), 13);

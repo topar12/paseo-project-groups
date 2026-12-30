@@ -232,17 +232,19 @@ function settingsScreen(t, initial, compact = false) {
 
 test("all five marks are one tap away and both preview sizes follow the selection", async (t) => {
   const { renderer, saves, preview, press } = settingsScreen(t, { runningIndicator: "dog", textSize: 14 }, true);
-  const options = () => renderer.root.findByProps({ accessibilityRole: "radiogroup", accessibilityLabel: "Running mark" })
+  press("Colors and icons");
+  const options = () => renderer.root.findByProps({ accessibilityRole: "radiogroup", accessibilityLabel: "Working icon" })
     .findAllByProps({ accessibilityRole: "radio" });
   assert.deepEqual(options().map((option) => option.props.accessibilityLabel),
     ["Spinning circle", "Running cat", "Running dog", "Hopping rabbit", "Launching rocket"]);
   assert.ok(options()[2].props.accessibilityState.checked);
   assert.equal(options()[2].props["aria-checked"], true);
-  assert.deepEqual(petsIn(preview()), [["dog", 22], ["dog", 14]]);
+  // The workspace, its two subagents and the folded group.
+  assert.deepEqual(petsIn(preview()), [["dog", 22], ["dog", 22], ["dog", 22], ["dog", 14]]);
   press("Hopping rabbit");
   assert.deepEqual(options().map((option) => option.props.accessibilityState.checked), [false, false, false, true, false]);
   assert.deepEqual(options().map((option) => option.props["aria-checked"]), [false, false, false, true, false]);
-  assert.deepEqual(petsIn(preview()), [["rabbit", 22], ["rabbit", 14]]);
+  assert.deepEqual(petsIn(preview()), [["rabbit", 22], ["rabbit", 22], ["rabbit", 22], ["rabbit", 14]]);
   await act(async () => {});
   assert.equal(saves.length, 1);
   assert.equal(saves[0].runningIndicator, "rabbit");
@@ -251,34 +253,34 @@ test("all five marks are one tap away and both preview sizes follow the selectio
 
 test("settings tabs expose each control once, keep the preview and do not save on navigation", (t) => {
   const { renderer, saves, preview, press } = settingsScreen(t, {});
-  const controls = () => renderer.root.findAll((node) => ["SettingsSwitch", "SettingsSelect"].includes(node.type))
+  const controls = () => renderer.root.findAll((node) => ["SettingsSwitch", "SettingsSelect", "SettingsRow"].includes(node.type))
     .map((node) => node.props.label);
   const seen = [];
-  assert.ok(renderer.root.findByProps({ accessibilityLabel: "Spinning circle" }).props.accessibilityState.checked);
-  for (const [tab, label] of [["Activity", "Workspace status dots"], ["Lines", "Lines between workspaces"], ["Appearance", "Text size"], ["Workspaces", "Workspace title"]]) {
+  for (const [tab, label] of [["What to show", "Workspace title"], ["Colors and icons", null], ["Size and spacing", "Text size"], ["Order and behavior", "Sort workspaces"]]) {
     press(tab);
     assert.ok(preview());
     const tabs = renderer.root.findAllByProps({ accessibilityRole: "tab" });
     assert.deepEqual(tabs.filter((node) => node.props["aria-selected"]).map((node) => node.props.accessibilityLabel), [tab]);
-    assert.ok(controls().includes(label));
+    if (label) assert.ok(controls().includes(label));
+    else assert.ok(renderer.root.findByProps({ accessibilityLabel: "Spinning circle" }).props.accessibilityState.checked);
     assert.ok(controls().includes("Language"));
     seen.push(...controls().filter((name) => name !== "Language"));
   }
-  assert.ok(seen.includes("Workspaces shown by default per project"));
+  assert.ok(seen.includes("Workspaces shown per project"));
   assert.equal(new Set(seen).size, seen.length);
   assert.equal(saves.length, 0);
-  act(() => renderer.root.findByProps({ label: "Workspace title" }).props.onValueChange("branch"));
+  press("What to show");
+  press("Branch name");
   assert.ok(preview().findAllByType("Text").some((node) => node.props.children === "fix/login"));
-  press("Activity");
+  press("Colors and icons");
   assert.ok(preview().findAllByType("Text").some((node) => node.props.children === "fix/login"));
 });
 
-test("Workspaces previews and saves the Show menu PR preference independently of labels", async (t) => {
+test("the page previews and saves the Show menu PR preference independently of labels", async (t) => {
   for (const compact of [false, true]) {
-    const { renderer, saves, preview, press } = settingsScreen(t, {
+    const { renderer, saves, preview } = settingsScreen(t, {
       showPullRequests: !compact, showLabels: compact,
     }, compact);
-    press("Workspaces");
     const toggle = () => renderer.root.findByProps({ label: "Pull requests" });
     const checkPreview = (shown) => {
       assert.equal(toggle().props.value, shown);
@@ -297,8 +299,11 @@ test("Workspaces previews and saves the Show menu PR preference independently of
 });
 
 test("when both status displays are hidden, explain how to see the mark without changing settings", (t) => {
-  const { renderer, saves, preview } = settingsScreen(t, { showStatusDots: false, showFoldedStatus: false });
-  assert.ok(renderer.root.findAllByType("Text").some((node) => String(node.props.children).includes("Turn on workspace")));
+  const { renderer, saves, preview, press } = settingsScreen(t, { showStatusDots: false, showFoldedStatus: false });
+  press("Colors and icons");
+  assert.ok(renderer.root.findAllByType("Text").some((node) => String(node.props.children).includes("To see this icon")));
+  // Only subagents always have a mark.
+  press("Hide subagents in Fix login screen (2)");
   assert.equal(preview().findAllByType("Icon").some((node) => node.props.icon?.svg), false);
   assert.equal(saves.length, 0);
 });
@@ -347,9 +352,11 @@ test("a color tap saves only the activity color and updates the running row and 
   const { renderer, saves, preview, press } = settingsScreen(t, { runningIndicator: "cat", textSize: 14 });
   const colors = () => preview().findAllByType("Icon").filter((node) => node.props.icon?.svg)
     .map((node) => node.props.color);
-  assert.deepEqual(colors(), [theme.colors.foreground, theme.colors.foreground]);
+  press("Colors and icons");
+  assert.deepEqual(colors(), Array(4).fill(theme.colors.foreground));
+  press("Working, Default color");
   press("Pink");
-  assert.deepEqual(colors(), ["#D6409F", "#D6409F"]);
+  assert.deepEqual(colors(), Array(4).fill("#D6409F"));
   assert.ok(renderer.root.findByProps({ accessibilityLabel: "Pink" }).props.accessibilityState.selected);
   await act(async () => {});
   assert.equal(saves[0].runningColor, "#D6409F");
@@ -359,6 +366,8 @@ test("a color tap saves only the activity color and updates the running row and 
 
 test("default color restores the theme without resetting the mark", async (t) => {
   const { saves, preview, press } = settingsScreen(t, { runningIndicator: "spinner", runningColor: "#D6409F" });
+  press("Colors and icons");
+  press("Working, Pink");
   press("Default color");
   await act(async () => {});
   assert.equal(saves[0].runningColor, null);
@@ -368,7 +377,7 @@ test("default color restores the theme without resetting the mark", async (t) =>
 
 test("line choices update both examples, persist independently of running color, and reset", async (t) => {
   const { renderer, saves, preview, press } = settingsScreen(t, { runningColor: "#30A46C", language: "en" }, true);
-  press("Lines");
+  press("Size and spacing");
   const example = () => preview().findAllByType("View").map((node) => node.props.style)
     .find((style) => style?.borderBottomLeftRadius === 5);
   assert.equal(example().borderLeftWidth, 2);
@@ -376,6 +385,8 @@ test("line choices update both examples, persist independently of running color,
   press("3 px");
   assert.equal(example().borderLeftWidth, 3);
   await act(async () => {});
+  press("Colors and icons");
+  press("Lines, By parent");
   press("Pink");
   assert.equal(example().borderColor, "#D6409F");
   await act(async () => {});
@@ -385,6 +396,7 @@ test("line choices update both examples, persist independently of running color,
   press("Default color");
   assert.notEqual(example().borderColor, "#D6409F");
   await act(async () => {});
+  press("What to show");
   act(() => renderer.root.findByProps({ label: "Lines between workspaces" }).props.onValueChange(false));
   assert.equal(preview().findAllByProps({ testID: "rail-child-node" }).length, 0);
   assert.equal(example().borderLeftWidth, 3);
@@ -396,14 +408,12 @@ test("line choices update both examples, persist independently of running color,
   assert.equal(saves.at(-1).language, "en");
 });
 
-test("LinePreview keeps pet status slots clear of the relationship rail halo when relations are enabled", (t) => {
-  const { renderer, preview, press, load } = settingsScreen(t, {
+test("the preview keeps pet status slots clear of the relationship rail halo when relations are enabled", (t) => {
+  const { renderer, preview, load } = settingsScreen(t, {
     runningIndicator: "cat",
     showRelations: true,
     language: "en",
   });
-  press("Lines");
-
   const { StatusDot } = load("client/rows.tsx");
   const parentHalo = preview().findByProps({ testID: "rail-parent-halo" });
   const parentNode = preview().findByProps({ testID: "rail-parent-node" });
@@ -413,14 +423,17 @@ test("LinePreview keeps pet status slots clear of the relationship rail halo whe
   const childRight = childNode.props.style.left + childNode.props.style.width;
 
   const sampleDots = preview().findAllByType(StatusDot).filter((dot) => !dot.props.inTree);
-  assert.equal(sampleDots.length, 2, "LinePreview renders two workspace sample rows");
+  assert.equal(sampleDots.length, 2, "the sample has two workspace rows");
   for (const dot of sampleDots) {
     const rowStyle = flattenStyle(dot.parent.props.style);
     const slotStyle = flattenStyle(dot.children[0].props.style);
-    const slotLeft = (rowStyle.marginHorizontal ?? 0) + (rowStyle.paddingLeft ?? 0) + (slotStyle.marginLeft ?? 0);
-    assert.ok(slotLeft > haloRight, `LinePreview StatusDot left (${slotLeft}) must clear rail-parent-halo right (${haloRight})`);
-    assert.ok(slotLeft > parentRight, `LinePreview StatusDot left (${slotLeft}) must clear rail-parent-node right (${parentRight})`);
-    assert.ok(slotLeft > childRight, `LinePreview StatusDot left (${slotLeft}) must clear rail-child-node right (${childRight})`);
+    // The lane moves the rows over, not the line.
+    const lane = flattenStyle(dot.parent.parent.props.style).paddingLeft;
+    assert.equal(lane, 8);
+    const slotLeft = lane + (rowStyle.marginHorizontal ?? 0) + (rowStyle.paddingLeft ?? 0) + (slotStyle.marginLeft ?? 0);
+    assert.ok(slotLeft > haloRight, `StatusDot left (${slotLeft}) must clear rail-parent-halo right (${haloRight})`);
+    assert.ok(slotLeft > parentRight, `StatusDot left (${slotLeft}) must clear rail-parent-node right (${parentRight})`);
+    assert.ok(slotLeft > childRight, `StatusDot left (${slotLeft}) must clear rail-child-node right (${childRight})`);
   }
 
   // Turning off relations restores the default -11px pet overhang.
