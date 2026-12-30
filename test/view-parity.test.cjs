@@ -133,8 +133,9 @@ test("the per-project limit shortens project lists but never cuts the relation t
   const { renderer } = mountFixture(t, { workspaceLimit: "1" });
   const change = (label) => act(() => renderer.root.findByProps({ accessibilityLabel: label, accessibilityRole: "button" }).props.onPress());
   assert.deepEqual(workspaceRowTitles(renderer), ["Alpha task", "Beta task"]);
+  // Every section has its own list of a project's workspaces.
   change("By status");
-  assert.deepEqual(workspaceRowTitles(renderer), ["Alpha task", "Beta task"]);
+  assert.deepEqual(workspaceRowTitles(renderer), ["Alpha task", "Mid task", "Zeta task", "Beta task"]);
   change("By relation");
   assert.deepEqual(workspaceRowTitles(renderer), ["Mid task", "Zeta task", "Alpha task", "Beta task"]);
 });
@@ -850,6 +851,8 @@ test("By status honours every display option like By project", (t) => {
       .findAll((node) => node.type === "Pressable" && String(node.props.accessibilityLabel ?? "").startsWith("Open "))
       .map((node) => [text(node), node.findAllByType(StatusDot).map(({ props }) => [props.color, props.running])]);
   };
+  // The sections take the rows out of their projects, so only the order differs.
+  const sorted = (list) => list.map((row) => JSON.stringify(row)).sort();
   const defaults = rows("project", {});
   for (const appearance of [
     {}, { workspaceSort: "created" }, { workspaceSort: "lastPrompt" }, { workspaceSort: "manual" },
@@ -858,7 +861,7 @@ test("By status honours every display option like By project", (t) => {
   ]) {
     const name = JSON.stringify(appearance);
     const byProject = rows("project", appearance);
-    assert.deepEqual(rows("status", appearance), byProject, name);
+    assert.deepEqual(sorted(rows("status", appearance)), sorted(byProject), name);
     if (name !== "{}") assert.notDeepEqual(byProject, defaults, `${name} changes the fixture's rows`);
   }
 });

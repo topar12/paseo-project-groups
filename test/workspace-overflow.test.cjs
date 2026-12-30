@@ -172,6 +172,18 @@ test("By status lets a sub-project show more without expanding its parent's list
   assert.deepEqual(rows(), [...parent, "Web1", "Web2", "Web3", "Web4", "Web5", "Web6", "Web7", "Show less"]);
 });
 
+test("a project in two sections of By status shows more in one of them", (t) => {
+  const workspaces = tasks(api, "123456789");
+  for (const item of workspaces.slice(0, 3)) item.indicator = item.status = "running";
+  const appearance = { workspaceLimit: "2" };
+  const { harness, rows, press } = mount(t, workspaces, { mode: "status", projects: [api], appearance });
+  assert.deepEqual(rows(), ["Api1", "Api2", "Show 1 more", "Api4", "Api5", "Show 4 more"]);
+  press("Show 1 more");
+  assert.deepEqual(rows(), ["Api1", "Api2", "Api3", "Show less", "Api4", "Api5", "Show 4 more"]);
+  act(() => { workspaces[0].indicator = "done"; harness.rerender(); });
+  assert.deepEqual(rows(), ["Api2", "Api3", "Api1", "Api4", "Show 5 more"]);
+});
+
 for (const mode of ["project", "status"]) {
   test(`Expand all opens projects at the chosen count (${mode})`, (t) => {
     const { rows, press } = mount(t, [...tasks(api, "123456"), ...tasks(web, "1234567")], {

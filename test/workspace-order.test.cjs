@@ -83,12 +83,12 @@ const workspaceSlots = [
   { slot: { kind: "project", projectKey: "pB", groupId: "g1" }, y: 130, height: 60 },
   { slot: { kind: "workspace", workspaceKey: "w4", projectKey: "pB" }, y: 160, height: 30 },
 ];
-const draggedWorkspace = (key, projectKey = "pA") => ({
+const draggedWorkspace = (key, shown = ["w1", "w2", "w3"]) => ({
   kind: "workspace",
   key,
-  projectKey,
+  projectKey: "pA",
   label: key,
-  shown: [],
+  shown,
 });
 
 test("hitTest for workspaces draws a line between rows of the same project", () => {
@@ -122,6 +122,14 @@ test("hitTest for workspaces ignores drops that leave the order as it is", () =>
   assert.equal(hit.hitTest(draggedWorkspace("w3"), workspaceSlots, 125), null);
   // A workspace with no slot, such as one that scrolled out of the list.
   assert.equal(hit.hitTest(draggedWorkspace("gone"), workspaceSlots, 40), null);
+});
+
+test("hitTest for workspaces leaves out the project's rows in another section of By status", () => {
+  // w3 is in the next section, so over it w1 goes below w2, the last row of its own section.
+  assert.deepEqual(plain(hit.hitTest(draggedWorkspace("w1", ["w1", "w2"]), workspaceSlots, 120)), {
+    target: { kind: "workspace-end", projectKey: "pA" },
+    indicator: { kind: "line", y: 90 },
+  });
 });
 
 test("hitTest for projects and groups skips workspace rows inside a project", () => {

@@ -39,7 +39,7 @@ function mount(t, workspaces, options = {}) {
   };
 }
 
-test("each project shows once, whole, under its most urgent workspace", (t) => {
+test("every workspace shows under its own status, and its project in each of those sections", (t) => {
   const { rows } = mount(t, [
     workspace("idle", api, "done"),
     workspace("asks", api, "needs_input"),
@@ -48,33 +48,56 @@ test("each project shows once, whole, under its most urgent workspace", (t) => {
     workspace("loose", null, "waiting"),
   ]);
   assert.deepEqual(rows(), [
-    "- Needs input", "- Api", "asks", "idle",
-    "- Ready to review", "- Web", "runs", "unread",
+    "- Needs input", "- Api", "asks",
+    "- Ready to review", "- Web", "unread",
+    "- Working", "- Web", "runs",
     "- Waiting", "loose",
+    "- Done", "- Api", "idle",
   ]);
+});
+
+test("a status change moves only that workspace, and a section counts its workspaces", (t) => {
+  const workspaces = [
+    workspace("a", api, "running"), workspace("b", api, "running"), workspace("c", api, "done"), workspace("d", null, "done"),
+  ];
+  const { harness, button, rows } = mount(t, workspaces);
+  const count = (label) => button(label).findAllByType("Text").at(-1).props.children;
+  assert.deepEqual(rows(), ["- Working", "- Api", "a", "b", "- Done", "- Api", "c", "d"]);
+  assert.deepEqual([count("Collapse Working"), count("Collapse Done")], [2, 2]);
+  act(() => { workspaces[0].indicator = "attention"; harness.rerender(); });
+  assert.deepEqual(rows(), ["- Ready to review", "- Api", "a", "- Working", "- Api", "b", "- Done", "- Api", "c", "d"]);
+  assert.deepEqual([count("Collapse Ready to review"), count("Collapse Working")], [1, 1]);
+});
+
+test("in a section, a project's workspaces keep the order of By project", (t) => {
+  const workspaces = [["b", "1"], ["a", "2"], ["c", "3"]].map(([name, day]) =>
+    workspace(name, api, "running", { createdAt: `2026-01-0${day}T10:00:00Z` }));
+  for (const [appearance, order] of [[{}, ["a", "b", "c"]], [{ workspaceSort: "created" }, ["c", "a", "b"]]]) {
+    assert.deepEqual(mount(t, workspaces, { appearance }).rows(), ["- Working", "- Api", ...order]);
+  }
 });
 
 test("inside a section the latest change comes first, and an unknown status counts as done", (t) => {
   const at = (day) => ({ statusEnteredAt: `2026-01-0${day}T10:00:00Z` });
   const { rows } = mount(t, [
     workspace("old", api, "attention", at(1)),
-    // Newer, but not what puts Api in this section.
+    // Newer, but in another section.
     workspace("idle", api, "done", at(4)),
     workspace("new", web, "attention", at(2)),
     workspace("never", docs, "done"),
     workspace("from-the-future", null, "brand-new", at(3)),
   ]);
   assert.deepEqual(rows(), [
-    "- Ready to review", "- Web", "new", "- Api", "idle", "old",
-    "- Done", "from-the-future", "- Docs", "never",
+    "- Ready to review", "- Web", "new", "- Api", "old",
+    "- Done", "- Api", "idle", "from-the-future", "- Docs", "never",
   ]);
 });
 
-test("a sub-project moves its parent's row, and only listed sub-projects show", (t) => {
+test("a sub-project shows under its parent in the sections it has a workspace for", (t) => {
   const { rows } = mount(t, [workspace("asks", web, "needs_input"), workspace("idle", api, "done")], {
     parents: { [web.ref.key]: api.ref.key, [docs.ref.key]: api.ref.key },
   });
-  assert.deepEqual(rows(), ["- Needs input", "- Api", "idle", "- Web", "asks"]);
+  assert.deepEqual(rows(), ["- Needs input", "- Api", "- Web", "asks", "- Done", "- Api", "idle"]);
 });
 
 test("pinned workspaces stay on top, and projects with nothing else to show are left out", (t) => {
@@ -86,6 +109,8 @@ test("pinned workspaces stay on top, and projects with nothing else to show are 
   assert.deepEqual(rows(), ["pin", "- Working", "- Docs", "free"]);
 });
 
+const foldIn = (status, { ref: { key } }) => `p:s:${status}:${key}`;
+
 test("sections fold on their own, and Collapse all folds only what is on screen", async (t) => {
   // Web holds only an empty sub-project, so By project can fold it but By status does not show it.
   const { harness, rows, press } = mount(t, [workspace("a", api, "running")], {
@@ -95,19 +120,37 @@ test("sections fold on their own, and Collapse all folds only what is on screen"
   assert.deepEqual(rows(), ["+ Working"]);
   assert.deepEqual([...harness.savedLayouts.at(-1)], ["g:kept", "s:running"]);
   await press("Collapse all");
-  assert.deepEqual([...harness.savedLayouts.at(-1)].sort(), ["g:kept", `p:${api.ref.key}`, "s:running"].sort());
+  assert.deepEqual([...harness.savedLayouts.at(-1)].sort(), ["g:kept", foldIn("running", api), "s:running"].sort());
   await press("Expand all");
   assert.deepEqual(rows(), ["- Working", "- Api", "a"]);
   assert.deepEqual([...harness.savedLayouts.at(-1)], ["g:kept"]);
 });
 
-test("Expand all opens sections that are empty right now and leaves projects of other views folded", async (t) => {
+test("Expand all opens what is empty right now and leaves the folds of By project alone", async (t) => {
   const { harness, press } = mount(t, [workspace("a", api, "running")], {
-    parents: { [docs.ref.key]: web.ref.key },
-    collapsed: ["s:done", `p:${web.ref.key}`, "s:running", `p:${api.ref.key}`],
+    collapsed: ["s:done", foldIn("done", web), `p:${web.ref.key}`, "s:running", foldIn("running", api), `p:${api.ref.key}`],
   });
   await press("Expand all");
-  assert.deepEqual([...harness.savedLayouts.at(-1)], [`p:${web.ref.key}`]);
+  assert.deepEqual([...harness.savedLayouts.at(-1)], [`p:${web.ref.key}`, `p:${api.ref.key}`]);
+});
+
+test("a project in two sections folds and is renamed in one of them", async (t) => {
+  const { harness, renderer, rows } = mount(t, [workspace("a", api, "running"), workspace("b", api, "done")], {
+    collapsed: [`p:${api.ref.key}`],
+  });
+  const both = ["- Working", "- Api", "a", "- Done", "- Api", "b"];
+  assert.deepEqual(rows(), both);
+  const buttons = (label) => renderer.root.findAllByProps({ accessibilityLabel: label, accessibilityRole: "button" })
+    .filter((node) => node.type === "Pressable");
+  const [, done] = buttons("Collapse Api");
+  await act(async () => done.props.onPress());
+  assert.deepEqual(rows(), ["- Working", "- Api", "a", "- Done", "+ Api"]);
+  assert.deepEqual([...harness.savedLayouts.at(-1)], [`p:${api.ref.key}`, foldIn("done", api)]);
+  hoverRows(renderer.root);
+  act(() => buttons("Actions for Api")[1].props.onPress());
+  act(() => buttons("Rename")[0].props.onPress());
+  assert.equal(renderer.root.findAll((node) => node.type === "TextInput").length, 1);
+  assert.deepEqual(rows(), ["- Working", "- Api", "a", "- Done"]);
 });
 
 test("a status change waits until the row being renamed or dragged is let go", async (t) => {
@@ -180,7 +223,28 @@ test("Rename does not hold the sections when the sub-project left while its menu
   await press("Rename");
   workspaces[2].indicator = "needs_input";
   act(() => harness.rerender());
-  assert.deepEqual(rows().slice(0, 3), ["sub", "- Needs input", "- Docs"]);
+  assert.deepEqual(rows(), ["sub", "- Needs input", "- Docs", "d", "- Working", "- Api", "a"]);
+});
+
+test("a workspace without a project that is pinned while the sections are held shows only in Pinned", async (t) => {
+  const workspaces = [workspace("a", api, "running"), workspace("loose", null, "running"), workspace("other", null, "running")];
+  const { harness, rows, press, renderer } = mount(t, workspaces);
+  await press("Actions for Api");
+  workspaces[1] = { ...workspaces[1], pinnedAt: "2026-01-02T10:00:00Z" };
+  act(() => harness.rerender());
+  assert.deepEqual(rows().filter((row) => row === "loose"), ["loose"]);
+  const { StatusHeader } = harness.load("client/rows.tsx");
+  assert.equal(renderer.root.findByType(StatusHeader).props.members.length, 2);
+});
+
+test("a project put under another unfolds only the headings it lands under", async (t) => {
+  const { harness, rows, press } = mount(t, [
+    workspace("a", api, "running"), workspace("idle", api, "done"), workspace("b", web, "running"),
+  ], { collapsed: [foldIn("running", api), foldIn("done", api)] });
+  await press("Actions for Web");
+  await press("Api");
+  assert.deepEqual(harness.layout().collapsed, [foldIn("done", api)]);
+  assert.deepEqual(rows(), ["- Working", "- Api", "a", "- Web", "b", "- Done", "+ Api"]);
 });
 
 test("moving a project in By status leaves the folds of By project alone", async (t) => {
@@ -201,10 +265,11 @@ test("the view can be switched while its settings cannot be read", async (t) => 
 
 test("a folded project's badge matches its section", (t) => {
   const workspaces = [workspace("runs", api, "running"), workspace("unread", api, "attention")];
-  const badge = (mode) => mount(t, workspaces, { mode, collapsed: [`p:${api.ref.key}`] }).button("Expand Api")
+  const badge = (mode, fold) => mount(t, workspaces, { mode, collapsed: [fold] }).button("Expand Api")
     .findAllByProps({ accessibilityRole: "text" }).map((node) => node.props.accessibilityLabel);
-  assert.deepEqual([...new Set(badge("status"))], ["Ready to review"]);
-  assert.deepEqual([...new Set(badge("project"))], ["Working"]);
+  assert.deepEqual([...new Set(badge("status", foldIn("attention", api)))], ["Ready to review"]);
+  assert.deepEqual([...new Set(badge("status", foldIn("running", api)))], ["Working"]);
+  assert.deepEqual([...new Set(badge("project", `p:${api.ref.key}`))], ["Working"]);
 });
 
 test("projects cannot be dragged between sections, and workspaces keep their manual order", (t) => {

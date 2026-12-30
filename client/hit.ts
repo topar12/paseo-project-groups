@@ -1,4 +1,4 @@
-import type { DragSubject, DropTarget } from "./model";
+import type { DragSubject, DropTarget, WorkspaceDragSubject } from "./model";
 
 /** A row that can receive a drop. Rows register in render order. */
 export type Slot =
@@ -129,13 +129,18 @@ function hitGroup(id: string, sorted: readonly MeasuredSlot[], y: number): Hit |
 }
 
 /**
- * A workspace moves only among its own project's rows. The line goes above the row whose upper
- * half holds the pointer, or below the last row.
+ * A workspace moves only among the rows of its own list: its project's, or in By status the ones its
+ * project has in that section. The line goes above the row whose upper half holds the pointer, or
+ * below the last row.
  */
-function hitWorkspace(key: string, projectKey: string, sorted: readonly MeasuredSlot[], y: number): Hit | null {
+function hitWorkspace(
+  { key, projectKey, shown }: WorkspaceDragSubject,
+  sorted: readonly MeasuredSlot[],
+  y: number,
+): Hit | null {
   const rows: { workspaceKey: string; y: number; height: number }[] = [];
   for (const item of sorted) {
-    if (item.slot.kind === "workspace" && item.slot.projectKey === projectKey) {
+    if (item.slot.kind === "workspace" && item.slot.projectKey === projectKey && shown.includes(item.slot.workspaceKey)) {
       rows.push({ workspaceKey: item.slot.workspaceKey, y: item.y, height: item.height });
     }
   }
@@ -159,7 +164,7 @@ function hitWorkspace(key: string, projectKey: string, sorted: readonly Measured
 export function hitTest(subject: DragSubject, slots: readonly MeasuredSlot[], y: number): Hit | null {
   if (slots.length === 0) return null;
   const sorted = [...slots].sort((a, b) => a.y - b.y);
-  if (subject.kind === "workspace") return hitWorkspace(subject.key, subject.projectKey, sorted, y);
+  if (subject.kind === "workspace") return hitWorkspace(subject, sorted, y);
   // Workspace rows sit inside their project's slot, which already covers them for these drags.
   const blocks = sorted.filter((item) => item.slot.kind !== "workspace");
   return subject.kind === "project" ? hitProject(subject.key, blocks, y) : hitGroup(subject.id, blocks, y);

@@ -35,41 +35,69 @@ export function agentIndicator(agent: {
 }
 
 /** The most urgent of the given workspace statuses. Unknown values are ignored. */
-export function mostUrgent(statuses: Iterable<string>, order: readonly Indicator[] = URGENCY): Indicator {
-  let best = order.length - 1;
+export function mostUrgent(statuses: Iterable<string>): Indicator {
+  let best = URGENCY.length - 1;
   for (const status of statuses) {
-    const rank = order.indexOf(status as Indicator);
+    const rank = URGENCY.indexOf(status as Indicator);
     if (rank !== -1 && rank < best) best = rank;
   }
-  return order[best];
+  return URGENCY[best];
 }
 
-/** A row of By status: a whole project, or a workspace without one (`project` is null). */
+/** A row of By status: a project's heading, or a workspace without a project (`project` is null). */
 export interface StatusRow<Workspace> {
   readonly project: string | null;
   readonly workspace: Workspace;
 }
 
+/** A section of By status, with only the workspaces that have its status. */
+export interface StatusSection<Workspace> {
+  readonly status: Indicator;
+  readonly foldKey: string;
+  readonly rows: readonly StatusRow<Workspace>[];
+  /** Project ref key -> its workspaces in this section, in the order they have in By project. */
+  readonly lists: ReadonlyMap<string, readonly Workspace[]>;
+}
+
 /**
- * The sections of By status. A project shows once, where its most urgent workspace puts it.
- * `workspacesIn` lists the workspaces with a status, latest change first, and the rows keep that
- * order. `projectOf` names the project a workspace shows under, null when it has none, or undefined
- * when that project is not in the list.
+ * Names one project's list of workspaces. By status can show a project in several sections, and each
+ * of those lists folds and shows more on its own. Elsewhere the list goes by the project's key.
  */
-export function statusSections<Workspace>(
+export const listKeyIn = (section: string | undefined, project: string) =>
+  section === undefined ? project : `${section}:${project}`;
+
+/**
+ * The sections of By status. Every workspace is in the section of its own status, under its project,
+ * so a project shows in each section it has a workspace for. `workspacesIn` lists the workspaces with
+ * a status, latest change first, and the projects keep that order. `placeOf` names a workspace's
+ * project and the one that shows under (its parent, or itself), null when it has none, or undefined
+ * when that project is not in the list. `listed` holds each project's workspaces in order.
+ */
+export function statusSections<Workspace extends { readonly key: string }>(
   workspacesIn: (status: Indicator) => readonly Workspace[],
-  projectOf: (workspace: Workspace) => string | null | undefined,
-) {
-  const placed = new Set<string>();
+  placeOf: (workspace: Workspace) => { project: string; top: string } | null | undefined,
+  listed: ReadonlyMap<string, readonly Workspace[]>,
+): StatusSection<Workspace>[] {
   return STATUS_SECTIONS.flatMap((status) => {
     const rows: StatusRow<Workspace>[] = [];
-    for (const workspace of workspacesIn(status)) {
-      const project = projectOf(workspace);
-      if (project === undefined || (project !== null && placed.has(project))) continue;
-      if (project !== null) placed.add(project);
-      rows.push({ project, workspace });
+    const lists = new Map<string, readonly Workspace[]>();
+    const tops = new Set<string>();
+    const workspaces = workspacesIn(status);
+    const here = new Set(workspaces.map((workspace) => workspace.key));
+    for (const workspace of workspaces) {
+      const place = placeOf(workspace);
+      if (place === undefined) continue;
+      if (place === null) {
+        rows.push({ project: null, workspace });
+        continue;
+      }
+      const { project, top } = place;
+      if (!lists.has(project)) lists.set(project, (listed.get(project) ?? []).filter((item) => here.has(item.key)));
+      if (tops.has(top)) continue;
+      tops.add(top);
+      rows.push({ project: top, workspace });
     }
-    return rows.length ? [{ status, foldKey: `s:${status}`, rows }] : [];
+    return rows.length ? [{ status, foldKey: `s:${status}`, rows, lists }] : [];
   });
 }
 

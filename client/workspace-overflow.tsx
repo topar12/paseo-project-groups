@@ -9,11 +9,11 @@ import { useRowStyles } from "./rows";
 import { useReducedMotion } from "./running-spinner";
 import { sidebarNavProps } from "./web";
 
-export function WorkspaceOverflow({ project, count, expanded, onChange, sidebar, indent, children }: {
-  project: string;
+export function WorkspaceOverflow({ listKey, count, expanded, onChange, sidebar, indent, children }: {
+  listKey: string;
   count: number;
   expanded: boolean;
-  onChange: (project: string, expanded: boolean) => void;
+  onChange: (listKey: string, expanded: boolean) => void;
   sidebar: RelationshipActions;
   indent: number;
   children: () => ReactNode;
@@ -30,12 +30,12 @@ export function WorkspaceOverflow({ project, count, expanded, onChange, sidebar,
   const label = open ? t("project.showLess") : t("project.showMore", { count });
 
   const toggle = () => {
-    if (reduced) return onChange(project, !expanded);
+    if (reduced) return onChange(listKey, !expanded);
     if (!motion) {
       progress.setValue(expanded ? 1 : 0);
       if (!expanded) setHeight(0);
     }
-    if (expanded) onChange(project, false);
+    if (expanded) onChange(listKey, false);
     setMotion(open ? "closing" : "opening");
   };
 
@@ -48,7 +48,7 @@ export function WorkspaceOverflow({ project, count, expanded, onChange, sidebar,
     }
     const finish = () => {
       setMotion(null);
-      if (open) onChange(project, true);
+      if (open) onChange(listKey, true);
     };
     if (reduced || (!open && !height)) {
       finish();
@@ -60,7 +60,7 @@ export function WorkspaceOverflow({ project, count, expanded, onChange, sidebar,
     });
     animation.start(({ finished }) => { if (finished) finish(); });
     return () => animation.stop();
-  }, [expanded, height, motion, onChange, open, progress, project, reduced]);
+  }, [expanded, height, motion, onChange, open, progress, listKey, reduced]);
 
   return (
     <>
@@ -86,7 +86,7 @@ export function WorkspaceOverflow({ project, count, expanded, onChange, sidebar,
           </View>
         </Animated.View>
       )}
-      <FoldAnchor foldKey={`more:${project}`} sidebar={sidebar}>
+      <FoldAnchor foldKey={`more:${listKey}`} sidebar={sidebar}>
         {({ highlighted, onHover }) => (
           <Pressable
             {...sidebarNavProps({ pgNav: "" })}

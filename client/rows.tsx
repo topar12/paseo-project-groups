@@ -22,7 +22,6 @@ import {
   mostUrgent,
   NO_PROJECT_KEY,
   projectKeyOf,
-  STATUS_SECTIONS,
   type Indicator,
 } from "./model";
 import { usePullRequest, type CheckSummary, type PullRequest } from "./pull-requests";
@@ -40,6 +39,7 @@ export interface WorkspaceOrderState {
   projects: Readonly<Record<string, readonly string[]>>;
   /** Workspace ref key -> project ref key for every workspace not being archived, hidden ones included. */
   projectOf: ReadonlyMap<string, string>;
+  /** The shown lists of workspaces, their short versions and the ones opened in full, by `listKeyIn`. */
   listed: ReadonlyMap<string, readonly WorkspaceRef[]>;
   previews: ReadonlyMap<string, readonly WorkspaceRef[]>;
   expandedProjects: ReadonlySet<string>;
@@ -57,10 +57,10 @@ export interface WorkspaceDrag {
   shown: readonly string[];
 }
 
-export function useListedWorkspaces(projectKey: string) {
+export function useListedWorkspaces(listKey: string) {
   const { previews, listed, expandedProjects } = useContext(WorkspaceOrders);
-  const preview = previews.get(projectKey);
-  return preview && !expandedProjects.has(projectKey) ? preview : listed.get(projectKey) ?? NO_WORKSPACES;
+  const preview = previews.get(listKey);
+  return preview && !expandedProjects.has(listKey) ? preview : listed.get(listKey) ?? NO_WORKSPACES;
 }
 
 const ROUNDED_INSET = 4;
@@ -701,16 +701,14 @@ export function UngroupedHeader({
 export function StatusHeader({
   status,
   members,
-  count,
   collapsed,
   view,
   onToggle,
   relation,
 }: {
   status: Indicator;
-  /** Ref keys of the section's projects, their sub-projects and its workspaces without a project. */
+  /** Ref keys of the section's workspaces. */
   members: readonly string[];
-  count: number;
   collapsed: boolean;
   view: PluginSidebarViewProps;
   onToggle: () => void;
@@ -720,8 +718,7 @@ export function StatusHeader({
   const styles = useRowStyles(view.theme);
   const t = useT();
   const title = t(`status.${status}`);
-  const inside = (item: PluginWorkspaceSnapshot) =>
-    (members.includes(projectKeyOf(item)) || members.includes(item.ref.key)) && isListed(item, look);
+  const inside = (item: PluginWorkspaceSnapshot) => members.includes(item.ref.key);
   const holdsActive = useHoldsActive(view, collapsed ? inside : null);
   return (
     <Pressable
@@ -746,7 +743,7 @@ export function StatusHeader({
         {title}
       </Text>
       <Text selectable={false} style={styles.detail}>
-        {count}
+        {members.length}
       </Text>
     </Pressable>
   );
@@ -837,12 +834,9 @@ const NOOP = () => {};
  * Most urgent workspace status for a folded row, or "done" when `where` is null.
  * Grouping by indicator returns only the statuses present, not every workspace.
  */
-function useFoldedStatus(
-  where: ((item: PluginWorkspaceSnapshot) => boolean) | null,
-  order?: readonly Indicator[],
-): Indicator {
+function useFoldedStatus(where: ((item: PluginWorkspaceSnapshot) => boolean) | null): Indicator {
   const groups = useWorkspaces({ where: where ?? (() => false), groupBy: (item) => item.indicator });
-  return mostUrgent(groups.map((group) => group.key), order);
+  return mostUrgent(groups.map((group) => group.key));
 }
 
 /** True when the open workspace matches `where`, so a folded row can show it is inside. */
@@ -1645,7 +1639,7 @@ const ProjectHeading = memo(function ProjectHeading({
 });
 
 type RenderWorkspace = (workspace: WorkspaceRef, indent: number, rowIndex?: number, drag?: WorkspaceDrag) => ReactNode;
-type RenderOverflow = (projectKey: string, indent: number, count: number, expanded: boolean, rows: () => ReactNode) => ReactNode;
+type RenderOverflow = (listKey: string, indent: number, count: number, expanded: boolean, rows: () => ReactNode) => ReactNode;
 
 // A status change can rebuild every project's list. Only a change of order or membership affects dragging.
 function useSteadyWorkspaces(rows: readonly WorkspaceRef[]) {
@@ -1657,16 +1651,18 @@ function useSteadyWorkspaces(rows: readonly WorkspaceRef[]) {
   return kept.current;
 }
 
-function useWorkspaceList(projectKey: string, look: Look) {
+/** One project's workspaces. `listKey` says which of its lists: By status can have several (`listKeyIn`). */
+function useWorkspaceList(projectKey: string, listKey: string, look: Look) {
   const { listed, previews, expandedProjects } = useContext(WorkspaceOrders);
-  const workspaces = listed.get(projectKey) ?? NO_WORKSPACES;
-  const preview = previews.get(projectKey);
-  const expanded = expandedProjects.has(projectKey);
+  const workspaces = listed.get(listKey) ?? NO_WORKSPACES;
+  const preview = previews.get(listKey);
+  const expanded = expandedProjects.has(listKey);
   const shown = useSteadyWorkspaces(preview && !expanded ? preview : workspaces);
   const drag = useMemo(() => ({ projectKey, shown: shown.map((item) => item.key) }), [projectKey, shown]);
   const hidden = preview && !expanded && look.workspaceLimit !== "auto" && look.showFoldedStatus
     ? (item: PluginWorkspaceSnapshot) =>
-        projectKeyOf(item) === projectKey && isListed(item, look) && !preview.some((row) => row.key === item.ref.key)
+        projectKeyOf(item) === projectKey && workspaces.some((row) => row.key === item.ref.key) &&
+        !preview.some((row) => row.key === item.ref.key)
     : null;
 
   function renderRows(indent: number, renderWorkspace: RenderWorkspace, renderOverflow: RenderOverflow) {
@@ -1682,18 +1678,19 @@ function useWorkspaceList(projectKey: string, look: Look) {
     return (
       <>
         {(expanded ? shown.slice(0, preview.length) : shown).map(row)}
-        {renderOverflow(projectKey, indent, workspaces.length - preview.length, expanded, overflowRows)}
+        {renderOverflow(listKey, indent, workspaces.length - preview.length, expanded, overflowRows)}
       </>
     );
   }
 
-  return { count: workspaces.length, hidden, renderRows };
+  return { workspaces, hidden, renderRows };
 }
 
 export function ProjectBlock({
   reference,
+  listKey = reference.key,
   groupId,
-  byStatus = false,
+  section,
   nested,
   subProjects,
   collapsed,
@@ -1713,9 +1710,14 @@ export function ProjectBlock({
   children,
 }: {
   reference: ProjectRef;
+  /** Which of the project's lists this block shows (`listKeyIn`). */
+  listKey?: string;
   groupId: string | null;
-  /** In By status the project's place follows its status: it cannot be dragged, and its folded badge matches the section. */
-  byStatus?: boolean;
+  /**
+   * The section of By status it shows in, with only its workspaces of that status. Its place follows
+   * them, so it cannot be dragged there.
+   */
+  section?: Indicator;
   /** Shown under its parent project, one indent step in. */
   nested: boolean;
   /** Ref keys of the projects shown under this one; folding rolls their status up. */
@@ -1725,8 +1727,8 @@ export function ProjectBlock({
   /** Number of this project's workspaces currently shown in the Pinned section. */
   pinnedCount?: number;
   view: PluginSidebarViewProps;
-  onToggle: (key: string) => void;
-  onMenu: (reference: ProjectRef) => void;
+  onToggle: (listKey: string) => void;
+  onMenu: (reference: ProjectRef, listKey: string) => void;
   /**
    * While renaming from the project's ⋯ menu, the name it showed then; the name becomes a text
    * field starting from it. Null otherwise.
@@ -1748,25 +1750,26 @@ export function ProjectBlock({
   const look = useLook();
   const styles = useRowStyles(view.theme);
   const project = useProject(reference, (item) => ({ name: item.displayName }));
-  const { count, hidden, renderRows } = useWorkspaceList(reference.key, look);
+  const { workspaces, hidden, renderRows } = useWorkspaceList(reference.key, listKey, look);
+  const count = workspaces.length;
   const expandable = hasListedRows(count, subProjects.length);
   const rolledUp = (item: PluginWorkspaceSnapshot) =>
-    (projectKeyOf(item) === reference.key || subProjects.includes(projectKeyOf(item))) && isListed(item, look);
-  const status = useFoldedStatus(collapsed && look.showFoldedStatus ? rolledUp : hidden,
-    byStatus ? STATUS_SECTIONS : undefined);
+    (projectKeyOf(item) === reference.key || subProjects.includes(projectKeyOf(item))) && isListed(item, look) &&
+    (!section || mostUrgent([item.indicator]) === section);
+  const status = useFoldedStatus(collapsed && look.showFoldedStatus ? rolledUp : hidden);
   const holdsActive = useHoldsActive(view, collapsed ? rolledUp : null);
   // A sub-project sits where its parent's workspaces start.
   const shift = nested ? look.workspaceIndent - look.projectIndent : 0;
   const slotRef = useOptionalDragSlot(
     `p:${reference.key}`,
-    byStatus ? null : { kind: "project", projectKey: reference.key, groupId },
+    section ? null : { kind: "project", projectKey: reference.key, groupId },
   );
   const t = useT();
   const actions = useLatest<ProjectHeadingActions>({
     onHover: (hovered) => relation?.onHover(hovered),
-    toggle: () => onToggle(reference.key),
+    toggle: () => onToggle(listKey),
     create: () => view.navigation.openProject(reference),
-    menu: () => onMenu(reference),
+    menu: () => onMenu(reference, listKey),
   });
   const indent = look.projectIndent + shift;
   const workspaceIndent = look.workspaceIndent + shift;
@@ -1793,7 +1796,7 @@ export function ProjectBlock({
           reference={reference}
           name={project.name}
           indent={indent}
-          draggable={!byStatus}
+          draggable={!section}
           expandable={expandable}
           collapsed={collapsed}
           status={status}
@@ -1836,7 +1839,7 @@ export function NoProjectSection({
   renderOverflow: RenderOverflow;
 }) {
   const t = useT();
-  const { hidden, renderRows } = useWorkspaceList(NO_PROJECT_KEY, useLook());
+  const { hidden, renderRows } = useWorkspaceList(NO_PROJECT_KEY, NO_PROJECT_KEY, useLook());
   const status = useFoldedStatus(hidden);
   return (
     <View>
