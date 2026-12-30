@@ -29,6 +29,12 @@ Installing the plugin adds a view. Select it on the device you’re using. You c
 
 </details>
 
+## New: see what needs you first
+
+**By status** lists every workspace under its own status, the most urgent on top. When an agent finishes, its workspace slides to **Ready to review**. Click a running subagent to open it beside its parent’s conversation.
+
+![By status in 15 seconds: workspaces sorted by status, one slides to Ready to review, and a subagent opens beside its parent](https://github.com/user-attachments/assets/7cb366ec-7fc8-4e09-a8d9-c186a53da41a)
+
 ## Follow a task across projects
 
 The screenshots use sample projects and conversations. In **Launch checkout v2**, two subagents check the mobile layout and payment flow in `orbit-web`. Follow the pink line to related work in `orbit-api` and `orbit-ios`.
