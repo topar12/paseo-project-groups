@@ -11,7 +11,11 @@ function mountSections(t, { platform = "web", still = false } = {}) {
   const { MovingRow, SectionMoves } = load("client/section-moves.tsx");
   const slides = [];
   const tops = {};
-  const Row = () => null;
+  // A row that stays the same view is at its new place once the update is on the page.
+  const Row = ({ id }) => {
+    React.useLayoutEffect(() => { if (nodes[id]) nodes[id].top = tops[id]; });
+    return null;
+  };
   const nodes = {};
   const list = { style: {}, parentElement: null };
   /** The document. `taken` gets the focus when the focused row leaves, instead of the body. */
@@ -32,9 +36,9 @@ function mountSections(t, { platform = "web", still = false } = {}) {
     const node = {
       style: {}, parentElement: block, contains: (other) => other === node || rows.includes(other),
       rows, ownerDocument: page, querySelectorAll: () => rows,
-      getBoundingClientRect: () => ({ top, height: 28 }),
+      top, getBoundingClientRect: () => ({ top: node.top, height: 28 }),
       animate(frames) {
-        const animation = { effect: { getComputedTiming: () => ({ progress: 0.25 }) }, onfinish: null };
+        const animation = { effect: { getComputedTiming: () => ({ progress: 0.25 }) }, onfinish: null, cancel() { this.cancelled = true; } };
         slides.push({ id, from: frames[0].transform, node, block, animation });
         return animation;
       },
@@ -42,14 +46,23 @@ function mountSections(t, { platform = "web", still = false } = {}) {
     return (nodes[id] = node);
   };
   // As in By status: a row in another section is drawn anew.
-  const tree = (places) => React.createElement(SectionMoves, { places: new Map(Object.entries(places)), still, ground: "#123456" },
+  const dropped = { current: null };
+  // One list per place that is named after a project.
+  const asLists = (places) => {
+    const lists = new Map();
+    for (const [key, place] of Object.entries(places)) {
+      if (place.startsWith("p:")) lists.set(place, [...(lists.get(place) ?? []), { key }]);
+    }
+    return lists;
+  };
+  const tree = (places) => React.createElement(SectionMoves, { places: new Map(Object.entries(places)), lists: asLists(places), dropped, still, ground: "#123456" },
     [...new Set(Object.values(places))].map((section) => React.createElement(React.Fragment, { key: section },
       Object.keys(places).filter((id) => places[id] === section).map((id) =>
         React.createElement(MovingRow, { key: id, id }, React.createElement(Row, { id }))))));
   let renderer;
   t.after(() => act(() => renderer.unmount()));
   return {
-    slides, nodes, page, web: load("client/web.ts"),
+    slides, nodes, page, dropped, web: load("client/web.ts"),
     draw(places, next) {
       Object.assign(tops, next);
       act(() => {
@@ -66,7 +79,62 @@ test("only the workspace whose section changed slides, from where it was", (t) =
   assert.deepEqual(draw({ a: "running", b: "running", c: "done" }, { a: 100, b: 130, c: 200 }), []);
   // The order inside a section is no move, nor is a new workspace.
   assert.deepEqual(draw({ b: "running", a: "running", c: "done", d: "done" }, { a: 130, b: 100, d: 230 }), []);
-  assert.deepEqual(draw({ b: "running", c: "done", d: "done", a: "done" }, { a: 260 }), ["a translateY(-160px)"]);
+  assert.deepEqual(draw({ b: "running", c: "done", d: "done", a: "done" }, { a: 260 }), ["a translateY(-130px)"]);
+});
+
+test("movedKeys finds the fewest moves between two orders", () => {
+  const { movedKeys } = createLoader()("client/model.ts");
+  const moved = (before, after) => [...movedKeys([...before], [...after])].join("");
+  assert.equal(moved("abcde", "abcde"), "");
+  assert.equal(moved("abcde", "xacdye"), "", "new and missing keys are no move");
+  assert.equal(moved("abcde", "eabcd"), "e");
+  assert.equal(moved("abcde", "bcdea"), "a");
+  assert.equal(moved("nabpc", "abpnc"), "n");
+  assert.equal(moved("xaybz", "abxyz").length, 2);
+});
+
+test("a new order in a project slides the moved row over the ones that make room", (t) => {
+  const { draw, nodes, web } = mountSections(t);
+  draw({ a: "p:1", b: "p:1", c: "p:1", d: "p:1", other: "p:2" }, { a: 100, b: 130, c: 160, d: 190, other: 300 });
+  // c goes to the top: a and b make room, d and the other project stay.
+  assert.deepEqual(draw({ c: "p:1", a: "p:1", b: "p:1", d: "p:1", other: "p:2" }, { c: 100, a: 130, b: 160 }),
+    ["a translateY(-30px)", "b translateY(-30px)", "c translateY(60px)"]);
+  assert.deepEqual({ ...nodes.c.style }, { zIndex: "1", backgroundColor: "#123456" });
+  assert.deepEqual({ ...nodes.a.style }, {}, "rows that make room stay below");
+  assert.equal(web.slideOffset(nodes.a), -22.5);
+});
+
+test("a row that comes, goes or is dropped by hand does not slide", (t) => {
+  const { draw, dropped } = mountSections(t);
+  draw({ a: "p:1", b: "p:1", c: "p:1" }, { a: 100, b: 130, c: 160 });
+  assert.deepEqual(draw({ x: "p:1", a: "p:1", b: "p:1", c: "p:1" }, { x: 100, a: 130, b: 160, c: 190 }), []);
+  assert.deepEqual(draw({ a: "p:1", b: "p:1", c: "p:1" }, { a: 100, b: 130, c: 160 }), []);
+  dropped.current = "c";
+  assert.deepEqual(draw({ c: "p:1", a: "p:1", b: "p:1" }, { c: 100, a: 130, b: 160 }),
+    ["a translateY(-30px)", "b translateY(-30px)"]);
+  assert.equal(dropped.current, null);
+  // The next move of the same row is not by hand.
+  assert.deepEqual(draw({ a: "p:1", b: "p:1", c: "p:1" }, { a: 100, b: 130, c: 160 }),
+    ["c translateY(-60px)", "a translateY(30px)", "b translateY(30px)"]);
+});
+
+test("a row that has to turn round leaves nothing of its first slide behind", (t) => {
+  const { draw, nodes, slides } = mountSections(t);
+  const started = [];
+  const { push } = slides;
+  slides.push = (slide) => { started.push(slide); return push.call(slides, slide); };
+  draw({ a: "p:1", b: "p:1", c: "p:1" }, { a: 100, b: 130, c: 160 });
+  draw({ c: "p:1", a: "p:1", b: "p:1" }, { c: 100, a: 130, b: 160 });
+  const first = started.find((slide) => slide.id === "c" );
+  const node = first.node;
+  draw({ a: "p:1", b: "p:1", c: "p:1" }, { a: 100, b: 130, c: 160 });
+  assert.equal(first.animation.cancelled, true);
+  assert.equal(first.animation.onfinish, null);
+  const second = started.filter((slide) => slide.id === "c").at(-1);
+  assert.equal(nodes.c, node, "the same row");
+  assert.equal(node.style.zIndex, "1", "still on its way");
+  second.animation.onfinish();
+  assert.deepEqual({ ...node.style }, { zIndex: "", backgroundColor: "" });
 });
 
 test("a row slides above the others on the sidebar's ground, and nothing of that stays", (t) => {

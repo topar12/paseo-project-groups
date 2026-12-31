@@ -233,6 +233,34 @@ export function placeBelowParents<Item extends { readonly key: string }>(
   return next.every((item, index) => item === items[index]) ? items : next;
 }
 
+/**
+ * The fewest keys whose move turns the order `before` into `after`, counting only keys in both. The
+ * others keep their order among themselves (a longest increasing run of their old places).
+ */
+export function movedKeys(before: readonly string[], after: readonly string[]): Set<string> {
+  const placeOf = new Map(before.map((key, index) => [key, index]));
+  const keys = after.filter((key) => placeOf.has(key));
+  const places = keys.map((key) => placeOf.get(key)!);
+  const moved = new Set<string>();
+  if (places.every((place, index) => index === 0 || place > places[index - 1]!)) return moved;
+  // ends[n]: the index that ends the run of n + 1 keys with the lowest place. from: the one before it.
+  const ends: number[] = [];
+  const from = places.map((place, index) => {
+    let low = 0;
+    let high = ends.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (places[ends[middle]!]! < place) low = middle + 1;
+      else high = middle;
+    }
+    ends[low] = index;
+    return low > 0 ? ends[low - 1]! : -1;
+  });
+  for (const key of keys) moved.add(key);
+  for (let index = ends.at(-1) ?? -1; index >= 0; index = from[index]!) moved.delete(keys[index]!);
+  return moved;
+}
+
 /** `shown` with `key` moved before `before`, or to the end for null. Null when nothing moves. */
 export function moveWorkspace(shown: readonly string[], key: string, before: string | null): string[] | null {
   if (!shown.includes(key) || key === before || (before !== null && !shown.includes(before))) return null;

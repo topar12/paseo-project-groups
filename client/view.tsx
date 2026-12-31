@@ -1019,7 +1019,15 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
   const viewportRef = useRef<View>(null);
   const contentRef = useRef<View>(null);
   const scrollRef = useRef<NativeScrollView>(null);
-  const drag = useDragController(viewportRef, scrollRef, onDrop);
+  const dropped = useRef<string | null>(null);
+  const dropByHand = useCallback(
+    (subject: DragSubject, target: DropTarget) => {
+      dropped.current = subject.kind === "workspace" ? subject.key : null;
+      onDrop(subject, target);
+    },
+    [onDrop],
+  );
+  const drag = useDragController(viewportRef, scrollRef, dropByHand);
   const still = useReducedMotion();
   // A status can change at any moment. It must not pull away the row being dragged or renamed, nor
   // the one whose menu is open: Rename there continues in the row.
@@ -1715,9 +1723,9 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
           dragging={draggedWorkspace === reference.key}
         />
       );
-      return byStatus ? <MovingRow key={reference.key} id={reference.key}>{row}</MovingRow> : row;
+      return <MovingRow key={reference.key} id={reference.key}>{row}</MovingRow>;
     },
-    [archiveWorkspace, byStatus, collapsed, draggedWorkspace, openWorkspaceMenu, sidebar, toggle],
+    [archiveWorkspace, collapsed, draggedWorkspace, openWorkspaceMenu, sidebar, toggle],
   );
   const renderNoProjectWorkspace = useCallback(
     (reference: WorkspaceRef, indent: number, rowIndex?: number, order?: WorkspaceDrag) =>
@@ -1896,7 +1904,17 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
                     sidebar={sidebar}
                     hostLabel={multiHost && look.showHostTags ? hostLabel : undefined}
                   />
-                ) : byStatus ? <SectionMoves places={statusOf} still={still} ground={sidebarGround(view.theme)}>
+                ) : (
+                  // Its own list per view, so that a change of view moves no rows.
+                  <SectionMoves
+                    key={mode}
+                    places={statusOf}
+                    lists={lists}
+                    dropped={dropped}
+                    still={still}
+                    ground={sidebarGround(view.theme)}
+                  >
+                  {byStatus ? <>
                   {pinnedSection}
 
                   {sections.length || pinned.length ? null : (
@@ -1931,7 +1949,7 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
                           )}
                     </Fragment>
                   ))}
-                </SectionMoves> : <>
+                </> : <>
                   {pinnedSection}
 
                   {groups.length === 0 ? (
@@ -2011,6 +2029,8 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
                     </>
                   ) : null}
                 </>}
+                </SectionMoves>
+                )}
                 <LiveRelationshipRail
                   rails={rails}
                   laneCount={laneCount}

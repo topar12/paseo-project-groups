@@ -40,11 +40,11 @@ interface SlidingElement {
   animate(
     keyframes: TransformKeyframe[],
     options: { duration: number; easing: string },
-  ): { effect: { getComputedTiming(): { progress: number | null } } | null; onfinish: (() => void) | null };
+  ): { effect: { getComputedTiming(): { progress: number | null } } | null; onfinish: (() => void) | null; cancel(): void };
 }
 
-/** The views that `slideOnWeb` is moving, with how far each still has to go. */
-const slides = new Map<SlidingElement, () => number>();
+/** The views that `slideOnWeb` is moving: how far each still has to go, and how to stop it. */
+const slides = new Map<SlidingElement, { raised: boolean; left(): number; end(): void }>();
 
 /** Where a view is in the window, or null when it is not drawn or in the phone apps. */
 export function topOnWeb(view: unknown): number | null {
@@ -54,11 +54,13 @@ export function topOnWeb(view: unknown): number | null {
 }
 
 /**
- * Slides a view from `from`, an earlier `topOnWeb`, to where it is now. On its way it is above
- * everything else in `list`, on `ground`. Does nothing when both places are out of sight.
+ * Slides a view from `from`, an earlier `topOnWeb`, to where it is now. With a `ground` it is above
+ * everything else in `list` on its way, on that color. Does nothing when both places are out of sight.
  */
-export function slideOnWeb(view: unknown, list: unknown, from: number, ground: string): void {
+export function slideOnWeb(view: unknown, list: unknown, from: number, ground: string | null): void {
   const element = view as SlidingElement | null | undefined;
+  // A view that is still sliding goes on from there, and its place is only measured right at rest.
+  if (element) slides.get(element)?.end();
   const to = topOnWeb(element);
   if (!element || to === null || typeof element.animate !== "function") return;
   const { height } = element.getBoundingClientRect();
@@ -75,22 +77,34 @@ export function slideOnWeb(view: unknown, list: unknown, from: number, ground: s
   );
   // Every view is a layer of its own to react-native-web, so the ones around it have to rise too.
   const raised: SlidingElement[] = [];
-  for (let layer: SlidingElement | null = element; layer && layer !== list; layer = layer.parentElement) raised.push(layer);
-  for (const layer of raised) layer.style.zIndex = "1";
-  element.style.backgroundColor = ground;
-  slides.set(element, () => distance * (1 - (animation.effect?.getComputedTiming().progress ?? 1)));
-  animation.onfinish = () => {
+  if (ground !== null) {
+    for (let layer: SlidingElement | null = element; layer && layer !== list; layer = layer.parentElement) raised.push(layer);
+    for (const layer of raised) layer.style.zIndex = "1";
+    element.style.backgroundColor = ground;
+  }
+  const settle = () => {
     slides.delete(element);
+    if (ground === null) return;
     // Rows of one project share the layers around them: those stay up for a row that is still on its way.
-    const moving = [...slides.keys()];
+    const moving = [...slides].flatMap(([other, slide]) => (slide.raised ? [other] : []));
     for (const layer of raised) if (!moving.some((other) => layer.contains(other))) layer.style.zIndex = "";
     element.style.backgroundColor = "";
   };
+  animation.onfinish = settle;
+  slides.set(element, {
+    raised: ground !== null,
+    left: () => distance * (1 - (animation.effect?.getComputedTiming().progress ?? 1)),
+    end() {
+      animation.onfinish = null;
+      animation.cancel();
+      settle();
+    },
+  });
 }
 
 /** How far a view is from its place while it slides there, so it can be measured as if it had arrived. */
 export function slideOffset(view: unknown): number {
-  for (const [element, left] of slides) if (element.contains(view)) return left();
+  for (const [element, slide] of slides) if (element.contains(view)) return slide.left();
   return 0;
 }
 
