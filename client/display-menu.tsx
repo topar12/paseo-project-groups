@@ -1,4 +1,4 @@
-import { useSettings, type PluginSidebarViewProps } from "@getpaseo/plugin/client";
+import { useHosts, useSettings, type PluginSidebarViewProps } from "@getpaseo/plugin/client";
 import { Icon, Modal } from "@getpaseo/plugin/client/ui";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Modal as NativeModal, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
@@ -31,6 +31,7 @@ export function DisplayMenuButton({ view }: { view: PluginSidebarViewProps }) {
   const look = useLook();
   // Read here: the compact sheet renders outside the plugin's tree, where context falls back to its default.
   const { openAppearanceSettings } = useViewActions();
+  const multiHost = useHosts().length > 1;
   const triggerRef = useRef<View>(null);
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   const [open, setOpen] = useState(false);
@@ -62,13 +63,13 @@ export function DisplayMenuButton({ view }: { view: PluginSidebarViewProps }) {
       {open && compact ? (
         <Modal title={t("display.heading")} open onOpenChange={(next) => (next ? undefined : close())}>
           <Modal.Content contentContainerStyle={{ padding: 8, gap: 0 }}>
-            <DisplayMenu theme={view.theme} compact onClose={close} onOpenSettings={openAppearanceSettings} />
+            <DisplayMenu theme={view.theme} compact onClose={close} multiHost={multiHost} onOpenSettings={openAppearanceSettings} />
           </Modal.Content>
         </Modal>
       ) : null}
       {open && !compact && anchor ? (
         <Dropdown anchor={anchor} theme={view.theme} onClose={close}>
-          <DisplayMenu theme={view.theme} compact={false} onClose={close} onOpenSettings={openAppearanceSettings} />
+          <DisplayMenu theme={view.theme} compact={false} onClose={close} multiHost={multiHost} onOpenSettings={openAppearanceSettings} />
         </Dropdown>
       ) : null}
     </>
@@ -130,11 +131,14 @@ function Dropdown({
 function DisplayMenu({
   theme,
   compact,
+  multiHost,
   onClose,
   onOpenSettings,
 }: {
   theme: Theme;
   compact: boolean;
+  /** With one host there are no tags to show or hide. */
+  multiHost: boolean;
   onClose: () => void;
   onOpenSettings: () => void;
 }) {
@@ -247,13 +251,15 @@ function DisplayMenu({
           checked={values.showLabels}
           onPress={() => update({ showLabels: !values.showLabels })}
         />
-        <Item
-          {...row}
-          label={t("display.hostTags")}
-          icon="Server"
-          checked={values.showHostTags}
-          onPress={() => update({ showHostTags: !values.showHostTags })}
-        />
+        {multiHost && (
+          <Item
+            {...row}
+            label={t("display.hostTags")}
+            icon="Server"
+            checked={values.showHostTags}
+            onPress={() => update({ showHostTags: !values.showHostTags })}
+          />
+        )}
         <Separator theme={theme} />
         <Item
           {...row}

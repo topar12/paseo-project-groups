@@ -14,11 +14,14 @@ const DEFAULTS = {
   showBackground: false,
 };
 
-function loadMenu(values) {
+const TWO_HOSTS = [{ serverId: "a", label: "A" }, { serverId: "b", label: "B" }];
+
+function loadMenu(values, hosts) {
   const saved = [];
   const opened = [];
   const load = createLoader({
     "@getpaseo/plugin/client": {
+      useHosts: () => hosts,
       useSettings: (doc) => ({
         status: "ready",
         revision: "r1",
@@ -41,8 +44,8 @@ function loadMenu(values) {
   return { DisplayMenuButton, ViewActionsContext, saved, opened };
 }
 
-async function openMenu({ compact = true, values = {} } = {}) {
-  const menu = loadMenu(values);
+async function openMenu({ compact = true, values = {}, hosts = TWO_HOSTS } = {}) {
+  const menu = loadMenu(values, hosts);
   const view = { theme, layout: { compact, platform: "web" } };
   const actions = { openAppearanceSettings: () => menu.opened.push("appearance") };
   let renderer;
@@ -192,5 +195,17 @@ test("Show > Host tags saves independently in the sheet and dropdown", async (t)
     assert.equal(item(reopened.renderer, "display.hostTags").props["aria-checked"], true);
     assert.equal(reopened.saved.at(-1).showHostTags, true);
     assert.equal(isOpen(reopened.renderer), true);
+  }
+});
+
+test("Show offers Host tags only with more than one host connected", async (t) => {
+  for (const compact of [true, false]) {
+    for (const count of [0, 1, 2]) {
+      const { renderer, press } = await openMenu({ compact, hosts: TWO_HOSTS.slice(0, count) });
+      t.after(() => act(() => renderer.unmount()));
+      await press("display.show");
+      assert.equal(labels(renderer).includes("display.hostTags"), count > 1, `${count} hosts`);
+      assert.ok(labels(renderer).includes("display.labels"));
+    }
   }
 });
