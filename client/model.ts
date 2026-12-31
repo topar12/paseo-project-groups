@@ -198,6 +198,41 @@ export function compareManual(
   return (a, b) => (rank.get(a.ref.key) ?? -1) - (rank.get(b.ref.key) ?? -1) || newest(a, b);
 }
 
+/**
+ * `items` with each one that has its parent in the list moved right below that parent, or below the
+ * children already there. A family stands where its topmost parent stood. The same list when
+ * nothing moves.
+ */
+export function placeBelowParents<Item extends { readonly key: string }>(
+  items: readonly Item[],
+  parentOf: ReadonlyMap<string, string>,
+): readonly Item[] {
+  const here = new Set(items.map((item) => item.key));
+  const children = new Map<string, Item[]>();
+  for (const item of items) {
+    const parent = parentOf.get(item.key);
+    if (parent === undefined || parent === item.key || !here.has(parent)) continue;
+    const siblings = children.get(parent);
+    if (siblings) siblings.push(item);
+    else children.set(parent, [item]);
+  }
+  if (!children.size) return items;
+  const nested = new Set([...children.values()].flat());
+  const placed = new Set<Item>();
+  // The second pass takes the items whose parents form a ring, which no topmost parent leads to.
+  for (const start of [...items.filter((item) => !nested.has(item)), ...items]) {
+    const stack = [start];
+    while (stack.length) {
+      const item = stack.pop()!;
+      if (placed.has(item)) continue;
+      placed.add(item);
+      stack.push(...[...(children.get(item.key) ?? [])].reverse());
+    }
+  }
+  const next = [...placed];
+  return next.every((item, index) => item === items[index]) ? items : next;
+}
+
 /** `shown` with `key` moved before `before`, or to the end for null. Null when nothing moves. */
 export function moveWorkspace(shown: readonly string[], key: string, before: string | null): string[] | null {
   if (!shown.includes(key) || key === before || (before !== null && !shown.includes(before))) return null;

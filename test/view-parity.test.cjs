@@ -132,7 +132,7 @@ function statusOfRow(renderer, load, title) {
 test("the per-project limit shortens project lists but never cuts the relation tree", (t) => {
   const { renderer } = mountFixture(t, { workspaceLimit: "1" });
   const change = (label) => act(() => renderer.root.findByProps({ accessibilityLabel: label, accessibilityRole: "button" }).props.onPress());
-  assert.deepEqual(workspaceRowTitles(renderer), ["Alpha task", "Beta task"]);
+  assert.deepEqual(workspaceRowTitles(renderer), ["Mid task", "Beta task"]);
   // Every section has its own list of a project's workspaces.
   change("By status");
   assert.deepEqual(workspaceRowTitles(renderer), ["Alpha task", "Mid task", "Zeta task", "Beta task"]);
@@ -144,13 +144,14 @@ test("the per-project limit shortens project lists but never cuts the relation t
 
 test("By project honours workspaceSort: name, created, and lastPrompt", (t) => {
   const byName = mountFixture(t, { workspaceSort: "name" });
-  assert.deepEqual(workspaceRowTitles(byName.renderer), ["Alpha task", "Mid task", "Zeta task", "Beta task"]);
+  // Zeta's agent started Alpha, so Alpha follows Zeta in every sort.
+  assert.deepEqual(workspaceRowTitles(byName.renderer), ["Mid task", "Zeta task", "Alpha task", "Beta task"]);
 
   const byCreated = mountFixture(t, { workspaceSort: "created" });
-  assert.deepEqual(workspaceRowTitles(byCreated.renderer), ["Mid task", "Alpha task", "Zeta task", "Beta task"]);
+  assert.deepEqual(workspaceRowTitles(byCreated.renderer), ["Mid task", "Zeta task", "Alpha task", "Beta task"]);
 
   const byLastPrompt = mountFixture(t, { workspaceSort: "lastPrompt" });
-  assert.deepEqual(workspaceRowTitles(byLastPrompt.renderer), ["Zeta task", "Mid task", "Alpha task", "Beta task"]);
+  assert.deepEqual(workspaceRowTitles(byLastPrompt.renderer), ["Zeta task", "Alpha task", "Mid task", "Beta task"]);
 });
 
 test(
@@ -869,6 +870,8 @@ test("By status honours every display option like By project", (t) => {
   data.workspaces.push(
     extra("w-pinned", "Pinned task", { pinnedAt: "2026-01-06T10:00:00Z", diffStat: { additions: 3, deletions: 1 } }),
     extra("w-helper", "Helper task", { background: true }),
+    // First by name and last by time, so that every sort has its own order.
+    extra("w-early", "Early task", { createdAt: "2025-12-01T10:00:00Z", lastPromptAt: null }),
   );
   const rows = (mode, appearance) => {
     const harness = makeHarness({ locale: "en", ...data, mode, appearance, workspaceOrder: manualOrder });

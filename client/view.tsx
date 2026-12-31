@@ -74,6 +74,7 @@ import {
   nestProject,
   nextGroupName,
   NO_PROJECT_KEY,
+  placeBelowParents,
   placeProject,
   parseProjectKey,
   projectKeyOf,
@@ -111,7 +112,7 @@ import {
   type WorkspaceOrderState,
 } from "./rows";
 import { useOptimisticSettings, useSettingsSaver, useSettingsValues, type SettingsTransform } from "./save";
-import { agentRelationships, foldFamilies, relationshipFamilies } from "./relationship-model";
+import { agentRelationships, foldFamilies, relationshipFamilies, type AgentRelationships } from "./relationship-model";
 import { assignFamilyColors, useRelationshipRail } from "./relationship-rail";
 import {
   FoldAnchor,
@@ -464,6 +465,24 @@ function useHeld<T>(value: T, hold: boolean): T {
 }
 
 /**
+ * The workspace each workspace was started from, by the parent of its first agent that has one. The
+ * same map until a parent changes, since agents change status far more often.
+ */
+function useParentWorkspaces({ parents, workspaces }: AgentRelationships): ReadonlyMap<string, string> {
+  const held = useRef<ReadonlyMap<string, string>>(new Map());
+  return useMemo(() => {
+    const next = new Map<string, string>();
+    for (const [child, parent] of parents) {
+      const from = workspaces.get(parent.key);
+      const to = workspaces.get(child);
+      if (from !== undefined && to !== undefined && from !== to && !next.has(to)) next.set(to, from);
+    }
+    const same = next.size === held.current.size && [...next].every(([key, from]) => held.current.get(key) === from);
+    return same ? held.current : (held.current = next);
+  }, [parents, workspaces]);
+}
+
+/**
  * The view props, the same object until one of them changes. The app passes an equal theme as a new
  * object whenever it draws the view again, for example when a toast opens.
  */
@@ -631,12 +650,6 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
     return { workspaceProjects: projectsByWorkspace, listedProjects: listed, unfinished };
   }, [visibleWorkspaces]);
   const pinnedKeys = useMemo(() => new Set(pinned.map((workspace) => workspace.key)), [pinned]);
-  /** Every project's workspaces below its heading, in the chosen order. */
-  const listed = useMemo(
-    () => new Map(byRelation ? [] : allWorkspaces.map(({ key, items }) =>
-      [key, items.filter((item) => workspaceProjects.has(item.key) && !pinnedKeys.has(item.key))] as const)),
-    [allWorkspaces, byRelation, pinnedKeys, workspaceProjects],
-  );
   const pinnedCountByProject = useMemo(() => {
     const counts = new Map<string, number>();
     for (const workspace of pinned) {
@@ -659,6 +672,18 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
     () => agentRelationships(agentGroups, byRelation ? "relation" : "project", providerRows),
     [agentGroups, byRelation, providerRows],
   );
+  const parentWorkspaces = useParentWorkspaces(relationships);
+  /**
+   * Every project's workspaces below its heading, in the chosen order, with the workspaces an agent
+   * started below the one it works in. In Manual that holds until a move saves their own places.
+   */
+  const listed = useMemo(() => {
+    if (byRelation) return new Map<string, readonly WorkspaceRef[]>();
+    const moved = new Set(look.workspaceSort === "manual" ? Object.values(orders).flat() : []);
+    const parentOf = new Map([...parentWorkspaces].filter(([key]) => !moved.has(key)));
+    return new Map(allWorkspaces.map(({ key, items }) =>
+      [key, placeBelowParents(items.filter((item) => workspaceProjects.has(item.key) && !pinnedKeys.has(item.key)), parentOf)] as const));
+  }, [allWorkspaces, byRelation, look.workspaceSort, orders, parentWorkspaces, pinnedKeys, workspaceProjects]);
   const families = useMemo(() => relationshipFamilies(relationships), [relationships]);
   const shownColors = useRef<ReadonlyMap<string, string>>(undefined);
   const familyColors = useMemo(

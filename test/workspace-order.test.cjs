@@ -73,6 +73,22 @@ test("placeManually reorders each project inside the places its workspaces hold"
   );
 });
 
+test("placeBelowParents keeps each family together where its topmost parent stood", () => {
+  const place = (keys, parents) => {
+    const items = keys.map((key) => ({ key }));
+    const placed = model.placeBelowParents(items, new Map(Object.entries(parents)));
+    return { keys: plain(placed.map((item) => item.key)), same: placed === items };
+  };
+  // Children keep their own order, and a child's children follow it.
+  assert.deepEqual(place(["c2", "grand", "other", "c1", "parent", "last"], { c1: "parent", c2: "parent", grand: "c2" }).keys,
+    ["other", "parent", "c2", "grand", "c1", "last"]);
+  // A parent that is pinned or in another project is not in the list.
+  assert.equal(place(["a", "b"], { a: "elsewhere" }).same, true);
+  assert.equal(place(["parent", "child"], { child: "parent" }).same, true, "already in place");
+  // Two workspaces whose agents started each other still show once each.
+  assert.deepEqual(place(["a", "b", "own"], { a: "b", b: "a", own: "own" }).keys.sort(), ["a", "b", "own"]);
+});
+
 // --- client/hit.ts ---
 
 const workspaceSlots = [
@@ -182,7 +198,7 @@ const wPinned = workspace("w-pinned", "Pinned", pAlpha, "2026-01-04T10:00:00Z", 
 const wHidden = workspace("w-hidden", "Hidden", pAlpha, "2026-01-05T10:00:00Z", { background: true });
 const wOther = workspace("w-other", "Other", pBeta, "2026-01-06T10:00:00Z");
 
-function mountSidebar(t, { appearance, workspaceOrder, workspaces = [wOne, wTwo, wThree, wPinned, wHidden, wOther] } = {}) {
+function mountSidebar(t, { appearance, workspaceOrder, agents, mode, workspaces = [wOne, wTwo, wThree, wPinned, wHidden, wOther] } = {}) {
   // Window y of each workspace's drop slot, filled in from the rendered order after mount.
   const tops = new Map();
   const harness = makeHarness({
@@ -192,6 +208,8 @@ function mountSidebar(t, { appearance, workspaceOrder, workspaces = [wOne, wTwo,
       { ref: pBeta, hostId: "host-a", displayName: "Beta", rootPath: "/beta", iconRevision: null },
     ],
     workspaces,
+    agents,
+    mode,
     groups: [{ id: "g1", name: "Work", projects: [pAlpha.key, pBeta.key] }],
     appearance,
     workspaceOrder,
@@ -303,6 +321,40 @@ test("a drag keeps every workspace once when one leaves the list before the drop
     });
     assert.deepEqual(sidebar.harness.savedWorkspaceOrders, saved ? [{ projects: { [pAlpha.key]: saved } }] : []);
   }
+});
+
+const agentIn = (entry, parentAgent = null) => ({
+  ref: ref("agent", "host-a", `agent-${entry.id}`), hostId: "host-a", id: `agent-${entry.id}`, workspace: entry.ref,
+  workspaceId: entry.id, parentAgent, status: "idle", background: false, title: entry.title, provider: "codex",
+  createdAt: entry.createdAt, model: null, thinkingOptionId: null,
+});
+
+test("a workspace that an agent started shows right below the one it works in", (t) => {
+  // One started Three. By time, Three is on top and Two is between them.
+  const agents = [agentIn(wOne), agentIn(wTwo), agentIn(wThree, agentIn(wOne).ref)];
+  for (const workspaceSort of ["created", "lastPrompt", "manual"]) {
+    const { renderer } = mountSidebar(t, { appearance: { workspaceSort }, agents });
+    assert.deepEqual(projectRowTitles(renderer), ["Two", "One", "Three", "Other"], workspaceSort);
+  }
+  const byName = mountSidebar(t, { appearance: { workspaceSort: "name" }, agents: [agentIn(wTwo), agentIn(wOne, agentIn(wTwo).ref)] });
+  assert.deepEqual(projectRowTitles(byName.renderer), ["Three", "Two", "One", "Other"]);
+  const byStatus = mountSidebar(t, { appearance: { workspaceSort: "created" }, agents, mode: "status" });
+  const inStatus = projectRowTitles(byStatus.renderer).filter((title) => title !== "Other");
+  assert.deepEqual(inStatus, ["Two", "One", "Three"]);
+});
+
+test("in Manual a started workspace leaves its parent only after a move saves its place", async (t) => {
+  const agents = [agentIn(wOne), agentIn(wThree, agentIn(wOne).ref)];
+  const sidebar = mountSidebar(t, {
+    appearance: { workspaceSort: "manual" }, agents, workspaceOrder: { [pAlpha.key]: [wOne.ref.key, wTwo.ref.key] },
+  });
+  const { harness, renderer, tops } = sidebar;
+  assert.deepEqual(projectRowTitles(renderer), ["One", "Three", "Two", "Other"]);
+  await drag(sidebar, "Three", tops.get(wTwo.ref.key) + 26);
+  assert.deepEqual(harness.savedWorkspaceOrders, [
+    { projects: { [pAlpha.key]: [wOne.ref.key, wTwo.ref.key, wThree.ref.key] } },
+  ]);
+  assert.deepEqual(projectRowTitles(renderer), ["One", "Two", "Three", "Other"]);
 });
 
 test("a workspace dropped on another project's rows goes to the end of its own project", async (t) => {

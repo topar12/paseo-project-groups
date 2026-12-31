@@ -46,6 +46,12 @@ function mount(t, workspaces, options = {}) {
   };
 }
 
+/** Manual with every place saved, so a child stays where it is instead of below its parent. */
+const savedPlaces = (workspaces) => ({
+  appearance: { workspaceLimit: "5", workspaceSort: "manual" },
+  workspaceOrder: { [api.ref.key]: workspaces.map((item) => item.ref.key) },
+});
+
 test("a device with no saved limit shows every workspace, including No project", (t) => {
   const workspaces = [...tasks(api, "123456789"), ...tasks(null, "123456789")];
   const { rows } = mount(t, workspaces, { appearance: {} });
@@ -205,7 +211,7 @@ test("a keyboard jump reveals a child beyond the preview and the project can be 
     ref: ref("agent", "host-a", title), workspace, title, background: false, status: "idle",
   }));
   agents[1].parentAgent = agents[0].ref;
-  const { harness, rows, press } = mount(t, workspaces, { agents });
+  const { harness, rows, press } = mount(t, workspaces, { agents, ...savedPlaces(workspaces) });
   assert.ok(!rows().includes("Api7"));
   act(() => assert.equal(harness.fireKeyOnAgent(agents[0].ref.key, "]"), true));
   assert.deepEqual(harness.openedAgents, [agents[1].ref]);
@@ -221,7 +227,7 @@ test("clipped children share the button's rail until visible, including when rev
   }));
   for (const child of agents.slice(1)) child.parentAgent = agents[0].ref;
   const { root, press, measure } = mount(t, workspaces, {
-    projects: [api, web], agents, syncRect: true,
+    projects: [api, web], agents, syncRect: true, ...savedPlaces(workspaces),
     rowTop(element) {
       const row = element.props.children?.props;
       if (row?.accessibilityLabel?.startsWith("Show ")) return 150;
