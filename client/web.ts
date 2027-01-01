@@ -1,5 +1,7 @@
 import { Platform, type ViewProps } from "react-native";
 
+const TOUCH_OS = Platform.OS === "ios" || Platform.OS === "android";
+
 /** A Web Animations keyframe: a CSS transform, with optional offset and easing to the next one. */
 export interface TransformKeyframe {
   transform: string;
@@ -132,7 +134,8 @@ export function focusedRowOnWeb(view: unknown): number | null {
 /** Gives the focus back to a workspace's row that was drawn anew, unless something else has it by now. */
 export function focusRowOnWeb(view: unknown, row: number): void {
   const element = view as WorkspaceRows | null | undefined;
-  if (!element || element.ownerDocument.activeElement !== element.ownerDocument.body) return;
+  if (Platform.OS !== "web" || !element?.ownerDocument) return;
+  if (element.ownerDocument.activeElement !== element.ownerDocument.body) return;
   const rows = rowsOnWeb(element);
   (rows[row] ?? rows[0])?.focus({ preventScroll: true });
 }
@@ -157,16 +160,16 @@ export function currentProps(current: boolean): object {
 export type RowFocus = "seen" | "held" | null;
 
 interface FocusTarget {
-  matches(selector: string): boolean;
-  closest(selector: string): unknown;
-  contains(other: FocusTarget | null): boolean;
-  ownerDocument: { activeElement: FocusTarget | null };
+  matches?(selector: string): boolean;
+  closest?(selector: string): unknown;
+  contains?(other: FocusTarget | null): boolean;
+  ownerDocument?: { activeElement: FocusTarget | null };
 }
 
 interface RowFocusEvent {
-  target: FocusTarget;
-  currentTarget: FocusTarget;
-  relatedTarget: FocusTarget | null;
+  target?: FocusTarget;
+  currentTarget?: FocusTarget;
+  relatedTarget?: FocusTarget | null;
 }
 
 /**
@@ -178,22 +181,22 @@ export function rowFocusProps(onChange: (focus: RowFocus) => void): Pick<ViewPro
   return {
     onFocus: (event) => {
       const { target } = event as unknown as RowFocusEvent;
-      onChange(target.matches(":focus-visible") ? "seen" : "held");
+      onChange(target?.matches?.(":focus-visible") ? "seen" : "held");
     },
     onBlur: (event) => {
       const { target, currentTarget, relatedTarget } = event as unknown as RowFocusEvent;
       // When the whole window loses focus nothing takes over, and the page returns to this element.
-      const next = relatedTarget ?? target.ownerDocument.activeElement;
-      if (currentTarget.contains(next)) return;
-      onChange(next?.closest('[aria-modal="true"]') ? "held" : null);
+      const next = relatedTarget ?? target?.ownerDocument?.activeElement ?? null;
+      if (typeof currentTarget?.contains === "function" && currentTarget.contains(next)) return;
+      onChange(next?.closest?.('[aria-modal="true"]') ? "held" : null);
     },
   };
 }
 
 interface MenuEvent {
-  nativeEvent: { pointerType?: string };
-  preventDefault(): void;
-  stopPropagation(): void;
+  nativeEvent?: { pointerType?: string };
+  preventDefault?(): void;
+  stopPropagation?(): void;
 }
 
 /**
@@ -202,12 +205,12 @@ interface MenuEvent {
  * on a row that starts a drag.
  */
 export function rowMenuProps(open: () => void): object {
-  if (Platform.OS !== "web") return {};
+  if (TOUCH_OS) return {};
   return {
     onContextMenu: (event: MenuEvent) => {
-      if (event.nativeEvent.pointerType === "touch") return;
-      event.preventDefault();
-      event.stopPropagation();
+      if (event.nativeEvent?.pointerType === "touch") return;
+      event.preventDefault?.();
+      event.stopPropagation?.();
       open();
     },
   };
@@ -341,12 +344,12 @@ interface PageDocument {
  */
 export function takeEscape(action: () => void): () => void {
   if (Platform.OS !== "web") return () => {};
-  const { window, document } = globalThis as { window?: SidebarElement; document?: PageDocument };
-  const layer = document?.createElement("div");
+  const { window, document } = globalThis as { window?: Partial<SidebarElement>; document?: Partial<PageDocument> };
+  const layer = typeof document?.createElement === "function" ? document.createElement("div") : undefined;
   if (layer?.showPopover) {
     layer.style.display = "none";
     layer.setAttribute("popover", "manual");
-    document?.body.appendChild(layer);
+    document?.body?.appendChild?.(layer);
     layer.showPopover();
   }
   const onKey = (event: SidebarKeyEvent) => {
@@ -355,9 +358,13 @@ export function takeEscape(action: () => void): () => void {
     event.stopPropagation();
     action();
   };
-  window?.addEventListener("keydown", onKey, true);
+  if (typeof window?.addEventListener === "function") {
+    window.addEventListener("keydown", onKey, true);
+  }
   return () => {
-    window?.removeEventListener("keydown", onKey, true);
+    if (typeof window?.removeEventListener === "function") {
+      window.removeEventListener("keydown", onKey, true);
+    }
     layer?.remove();
   };
 }

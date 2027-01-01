@@ -17,6 +17,7 @@ import {
   type View,
 } from "react-native";
 import { hitTest, sameHit, type Hit, type MeasuredSlot, type Slot } from "./hit";
+import { TOUCH_OS } from "./look";
 import type { DragSubject, DropTarget } from "./model";
 import { createStore, type Store } from "./store";
 import { takeEscape } from "./web";
@@ -42,8 +43,8 @@ const WEB = Platform.OS === "web";
 /** The part of the browser window the drag reads. The plugin builds without DOM types. */
 interface PointerTarget {
   window?: {
-    addEventListener(type: "pointerdown", listener: (event: { pointerType: string }) => void, capture: boolean): void;
-    removeEventListener(type: "pointerdown", listener: (event: { pointerType: string }) => void, capture: boolean): void;
+    addEventListener?(type: "pointerdown", listener: (event: { pointerType: string }) => void, capture: boolean): void;
+    removeEventListener?(type: "pointerdown", listener: (event: { pointerType: string }) => void, capture: boolean): void;
   };
 }
 
@@ -274,7 +275,7 @@ export function useDragController(
       press(next) {
         pressed = next;
         touchArmed = false;
-        mousePress = WEB && lastPointerType === "mouse";
+        mousePress = !TOUCH_OS && lastPointerType === "mouse";
       },
       armTouch() {
         if (mousePress) return false;
@@ -346,9 +347,13 @@ export function useDragController(
     // pointerdown fires before the touch or mouse events the responder system reads.
     const target = WEB ? (globalThis as unknown as PointerTarget).window : undefined;
     const onPointerDown = (event: { pointerType: string }) => engine.notePointer(event.pointerType);
-    target?.addEventListener("pointerdown", onPointerDown, true);
+    if (typeof target?.addEventListener === "function") {
+      target.addEventListener("pointerdown", onPointerDown, true);
+    }
     return () => {
-      target?.removeEventListener("pointerdown", onPointerDown, true);
+      if (typeof target?.removeEventListener === "function") {
+        target.removeEventListener("pointerdown", onPointerDown, true);
+      }
       engine.cancel();
     };
   }, [engine]);

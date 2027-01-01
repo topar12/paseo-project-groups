@@ -135,10 +135,17 @@ const WEB = Platform.OS === "web";
 function navigateTo(path: string) {
   // The plugin builds without DOM types.
   const browser = globalThis as unknown as {
-    history: { pushState(state: null, unused: string, url: string): void };
-    dispatchEvent(event: unknown): void;
-    PopStateEvent: new (type: string) => unknown;
+    history?: { pushState?(state: null, unused: string, url: string): void };
+    dispatchEvent?(event: unknown): void;
+    PopStateEvent?: new (type: string) => unknown;
   };
+  if (
+    typeof browser.history?.pushState !== "function" ||
+    typeof browser.dispatchEvent !== "function" ||
+    typeof browser.PopStateEvent !== "function"
+  ) {
+    return;
+  }
   browser.history.pushState(null, "", path);
   browser.dispatchEvent(new browser.PopStateEvent("popstate"));
 }

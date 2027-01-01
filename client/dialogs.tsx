@@ -10,11 +10,11 @@ import {
 } from "@getpaseo/plugin/client";
 import { Icon, Modal, ScrollView, TextInput, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Platform, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { DialogButton } from "./dialog-button";
 import { openFolderOn } from "./host-folder";
 import { useT } from "./i18n";
-import { DIALOG } from "./look";
+import { DIALOG, TOUCH_OS } from "./look";
 import { labelColors, labelKey, useLabelCatalog } from "./labels";
 import { groupOfProject, projectKeyOf, type Parents } from "./model";
 import { isBusyIndicator } from "./rows";
@@ -31,7 +31,7 @@ type PressState = { pressed: boolean; hovered?: boolean };
  * On the web a field lets go of the focus on Return. The dialog gives it to its close button, and the
  * next Return closes the dialog. Phones close the keyboard that way, to show the buttons below it.
  */
-const BLUR_ON_RETURN = Platform.OS !== "web";
+const BLUR_ON_RETURN = TOUCH_OS;
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);

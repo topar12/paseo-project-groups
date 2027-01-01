@@ -363,11 +363,11 @@ export function useHover(
 }
 
 /**
- * False on narrow layouts, in the native apps and in touch-only browsers. Hover-only buttons such
+ * False on narrow layouts, on mobile touch apps and in touch-only browsers. Hover-only buttons such
  * as Archive are left out there: those layouts show row buttons all the time.
  */
 export function canHover(layout: PluginSidebarViewProps["layout"]): boolean {
-  return !layout.compact && layout.platform === "web" && !FINGER;
+  return !layout.compact && layout.platform !== "ios" && layout.platform !== "android" && !FINGER;
 }
 
 /** Always holds what the latest render passed. Handlers read it when they run, so a new one does not draw a row again. */

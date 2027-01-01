@@ -268,6 +268,7 @@ function hoverRows(root) {
 
 function makeHarness({
   platform = "web",
+  os = platform,
   compact = false,
   locale = "zh-CN",
   syncRect = false,
@@ -437,7 +438,7 @@ function makeHarness({
 
   const load = createLoader({
     "react-native": {
-      Platform: { OS: platform },
+      Platform: { OS: os },
       // The test renderer has no gesture system. Keep the drag surface's handlers so a test can
       // play a drag through them: see `dragSurface()`.
       PanResponder: {

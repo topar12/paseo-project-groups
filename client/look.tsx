@@ -56,12 +56,15 @@ export interface Look {
   openSubagentsInSidePanel: boolean;
 }
 
+/** True only on mobile touch operating systems, not native desktop builds (macos/linux/windows). */
+export const TOUCH_OS = Platform.OS === "ios" || Platform.OS === "android";
+
 /**
- * True where everything is pressed with a finger: the native apps, and browsers whose main pointer
- * cannot hover, as on phones and tablets. `matchMedia` is called on the global object itself because
- * a detached one throws in browsers.
+ * True where everything is pressed with a finger: mobile touch operating systems, and browsers whose
+ * main pointer cannot hover, as on phones and tablets. `matchMedia` is called on the global object
+ * itself because a detached one throws in browsers.
  */
-export const FINGER = Platform.OS !== "web" || (() => {
+export const FINGER = TOUCH_OS || (() => {
   const target = globalThis as { matchMedia?: (query: string) => { matches: boolean } };
   return typeof target.matchMedia === "function" && target.matchMedia("(hover: none)").matches;
 })();
