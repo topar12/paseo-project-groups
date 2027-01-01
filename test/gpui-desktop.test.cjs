@@ -705,3 +705,13 @@ test("GPUI (macos): RunningSpinner uses NativeMover and custom SVG icons (ORBIT,
     assert.equal(findSvgIconProblem(node.props.icon.svg), null);
   }
 });
+
+test("the list hides its scroll bar only in the native desktop app, where the bar covers the row buttons", (t) => {
+  for (const [os, platform, shown] of [
+    ...DESKTOP_OS.map((os) => [os, "web", false]), ["web", "web", true], ...MOBILE_OS.map((os) => [os, os, true]),
+  ]) {
+    const { root } = mountSidebar(t, { os, platform });
+    const list = root.find((node) => node.props.scrollEventThrottle === 16 && typeof node.type === "string");
+    assert.equal(list.props.showsVerticalScrollIndicator, shown, os);
+  }
+});
