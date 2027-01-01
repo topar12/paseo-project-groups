@@ -55,7 +55,7 @@ import { DragProvider, useDragController } from "./drag";
 import type { Hit } from "./hit";
 import { useT } from "./i18n";
 import { DisplayMenuButton } from "./display-menu";
-import { appFontSize, DEFAULT_APPEARANCE, LookContext, lookFrom, toolPadding, useLook, useViewActions } from "./look";
+import { appFontSize, DEFAULT_APPEARANCE, LookContext, lookFrom, toolPadding, TOUCH_OS, useLook, useViewActions } from "./look";
 import { PullRequests, usePullRequests } from "./pull-requests";
 import { useProviderSubagents } from "./provider-subagents";
 import { ProjectIcon } from "./project-icon";
@@ -1885,6 +1885,8 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
               ref={scrollRef}
               scrollEnabled={!drag.scrollLocked}
               scrollEventThrottle={16}
+              // The native desktop app draws its bar over the rows, on top of their buttons.
+              showsVerticalScrollIndicator={WEB || TOUCH_OS}
               onScroll={(event) => {
                 const y = event.nativeEvent.contentOffset.y;
                 drag.controller.onScroll(y);
